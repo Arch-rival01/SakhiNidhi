@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import LandingPage from './pages/LandingPage';
@@ -8,6 +9,7 @@ import AppShell from './layouts/AppShell';
 import Home from './pages/Home';
 import Meeting from './pages/Meeting';
 import Loans from './pages/Loans';
+import CKYC from './pages/CKYC';
 import Reports from './pages/Reports';
 import Onboarding from './pages/Onboarding';
 import { db } from './lib/db';
@@ -15,6 +17,7 @@ import { syncNow } from './lib/sync';
 import { showToast } from './components/Toast';
 
 export default function App() {
+  const { t, i18n } = useTranslation();
   const [currentRoute, setCurrentRoute] = useState('landing'); // 'landing' | 'download' | 'bank' | 'app'
   const [appTab, setAppTab] = useState('home');
   const [group, setGroup] = useState(null);
@@ -219,8 +222,11 @@ export default function App() {
     };
 
     const getTabNarration = () => {
-      if (appTab === 'meeting') return 'साप्ताहिक बैठक स्क्रीन। उपस्थिति मार्क करें और सदस्यों की बचत दर्ज करें। बोलकर भी दर्ज कर सकते हैं।';
+      const localized = t(`narration.${appTab}`, '');
+      if (localized) return localized;
+      if (appTab === 'meeting') return 'साप्ताहिक बैठक स्क्रीन। उपस्थिति मार्क करें और सदस्यों की बचत दर्ज करें।';
       if (appTab === 'loans') return 'ऋण और किस्त स्क्रीन। सदस्यों के चालू ऋण और मासिक किस्तें देखें।';
+      if (appTab === 'ckyc') return 'सचिव CKYC केंद्र। सदस्यों का केंद्रीय केवाईसी, आधार, पैन व बैंक खाता दस्तावेज़ सत्यापन करें।';
       if (appTab === 'reports') return 'रिपोर्ट और पासबुक स्क्रीन। सदस्य पासबुक, रोकड़ बही और उपस्थिति रजिस्टर डाउनलोड करें।';
       return `सखीनिधि। ${group?.name || 'सखी मंडल'} का डिजिटल खाता। बैठक शुरू करने के लिए बैठक बटन दबाएं।`;
     };
@@ -236,6 +242,7 @@ export default function App() {
         {appTab === 'home' && <Home group={group} onNavigate={setAppTab} />}
         {appTab === 'meeting' && <Meeting group={group} onFinish={() => setAppTab('home')} />}
         {appTab === 'loans' && <Loans group={group} />}
+        {appTab === 'ckyc' && <CKYC group={group} onNavigate={setAppTab} />}
         {appTab === 'reports' && (
           <Reports
             group={group}

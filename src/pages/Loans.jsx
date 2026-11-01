@@ -338,16 +338,16 @@ export default function Loans({ group }) {
                         setRepayModal({ loan, borrower, emi: suggestedEmi });
                         setRepayAmount(String(suggestedEmi));
                       }}
-                      className="flex-1 min-h-[40px] rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95"
+                      className="flex-1 min-w-0 min-h-[40px] rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 px-2"
                     >
-                      <HandCoins className="w-4 h-4" />
-                      <span>{t('meeting.take_emi')} (₹{suggestedEmi})</span>
+                      <HandCoins className="w-4 h-4 flex-shrink-0" />
+                      <span className="truncate">{t('meeting.take_emi')} (₹{suggestedEmi})</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => handleSendSms(loan)}
-                      className="min-h-[40px] px-3.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1"
+                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 flex-shrink-0"
                       title="SMS"
                     >
                       <Send className="w-3.5 h-3.5 text-slate-600" />

@@ -467,22 +467,31 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
   return { type: 'UNKNOWN', raw };
 }
 
+const OL_CHIKI_PHONETICS = {
+  'ᱚ': 'ओ', 'ᱛ': 'त', 'ᱜ': 'ग', 'ᱝ': 'ङ', 'ᱞ': 'ल',
+  'ᱟ': 'आ', 'ᱠ': 'क', 'ᱡ': 'ज', 'ᱢ': 'म', 'ᱣ': 'व',
+  'ᱤ': 'इ', 'ᱥ': 'स', 'ᱦ': 'ह', 'ᱧ': 'ञ', 'ᱨ': 'र',
+  'ᱩ': 'उ', 'ᱪ': 'च', 'ᱫ': 'द', 'ᱬ': 'ण', 'ᱭ': 'य',
+  'ᱮ': 'ए', 'ᱯ': 'प', 'ᱰ': 'ड', 'ᱱ': 'न', 'ᱲ': 'ड़',
+  'ᱳ': 'ओ', 'ᱴ': 'ट', 'ᱵ': 'ब', 'ᱶ': 'व', 'ᱷ': 'ह',
+  'ᱸ': 'ं', 'ᱹ': '', 'ᱺ': ':', 'ᱻ': '', 'ᱼ': '-',
+  'ᱽ': '्', '᱾': '।', '᱿': '॥',
+  '᱐': '0', '᱑': '1', '᱒': '2', '᱓': '3', '᱔': '4',
+  '᱕': '5', '᱖': '6', '᱗': '7', '᱘': '8', '᱙': '9'
+};
+
 /**
  * Sanitizes and adapts text for Text-to-Speech across multiple languages.
- * Critical: Mobile TTS engines crash or stall when given unsupported Ol Chiki (Santhali),
- * Ho, or Mundari script characters. This function ensures smooth speech without errors.
+ * Critical: Mobile TTS engines lack native Ol Chiki font support and crash on raw glyphs.
+ * This function transliterates Ol Chiki into Indian phonetic sounds so Santhali is spoken aloud naturally.
  */
 export function sanitizeSpokenText(text, lang = 'hi') {
   if (!text) return '';
   let str = String(text);
 
-  // If text contains Ol Chiki script (U+1C50 to U+1C7F)
+  // If text contains Ol Chiki script (U+1C50 to U+1C7F), convert phonetically for Indian TTS engine
   if (/[\u1C50-\u1C7F]/.test(str)) {
-    const numbers = str.match(/\d+/g);
-    if (numbers && numbers.length > 0) {
-      return `सखीनिधि। राशि ${numbers.join(' ')} रुपये।`;
-    }
-    return 'सखीनिधि मोबाइल रिकॉर्ड।';
+    str = str.split('').map(char => OL_CHIKI_PHONETICS[char] !== undefined ? OL_CHIKI_PHONETICS[char] : char).join('');
   }
 
   // Remove markdown formatting and raw symbols that make TTS glitch

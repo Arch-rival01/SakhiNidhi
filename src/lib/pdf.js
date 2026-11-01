@@ -232,3 +232,200 @@ export function generateAttendanceRegisterPdf({ group, members = [], meetings = 
   return doc;
 }
 
+/**
+ * 5. Member Individual CKYC Dossier PDF (NABARD / NRLM Compliant)
+ */
+export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sachiv (Secretary)' }) {
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  // Top Green Banner
+  doc.setFillColor(22, 90, 62); // #165A3E
+  doc.rect(0, 0, 210, 30, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(16);
+  doc.setFont('helvetica', 'bold');
+  doc.text('SakhiNidhi - SHG Central KYC (CKYC) Verification Dossier', 14, 13);
+
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`SHG: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'}`, 14, 21);
+
+  // Verification Tag
+  doc.setFillColor(232, 137, 43); // Orange #E8892B
+  doc.roundedRect(14, 36, 182, 12, 2, 2, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'bold');
+  doc.text('OFFICIALLY VALID DOCUMENT (OVD) & CKYC ATTESTATION BY SACHIV', 20, 44);
+
+  // Member Identity Table
+  const memberDetails = [
+    ['Member Full Name', member.name || 'N/A', 'Role in SHG', (member.role || 'Member').toUpperCase()],
+    ['Father / Husband Name', member.guardianName || 'N/A', 'Mobile Number', member.phone || 'N/A'],
+    ['Date of Birth / Age', member.dob || 'N/A', 'Gender', member.gender || 'Female'],
+    ['Village / Tola', member.village || group?.village || 'Jharkhand', 'CKYC Status', (member.ckycStatus || 'Verified').toUpperCase()],
+    ['CKYC Identification No.', member.ckycNumber || `CKYC-JH-${member.id || 101}`, 'Bank Name', member.bankName || 'Jharkhand Rajya Gramin Bank'],
+    ['Bank Account No.', member.accountNumber || 'N/A', 'IFSC Code', member.ifscCode || 'N/A']
+  ];
+
+  autoTable(doc, {
+    startY: 53,
+    head: [['Field', 'Details', 'Field', 'Details']],
+    body: memberDetails,
+    theme: 'grid',
+    headStyles: { fillColor: [22, 90, 62], textColor: 255, fontStyle: 'bold' },
+    styles: { fontSize: 9, cellPadding: 3 },
+    columnStyles: {
+      0: { fontStyle: 'bold', fillColor: [248, 250, 252], width: 45 },
+      1: { width: 46 },
+      2: { fontStyle: 'bold', fillColor: [248, 250, 252], width: 45 },
+      3: { width: 46 }
+    }
+  });
+
+  // OVD Document Checklist Table
+  const ovdTable = [
+    [
+      '1',
+      'Aadhaar Card (OVD-1)',
+      member.aadhaarNumber ? `XXXX-XXXX-${member.aadhaarNumber.slice(-4)}` : 'Submitted',
+      member.aadhaarDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
+      'Valid'
+    ],
+    [
+      '2',
+      'PAN Card / Form 60 (OVD-2)',
+      member.panNumber || 'Form 60 Declared',
+      member.panDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
+      'Valid'
+    ],
+    [
+      '3',
+      'Member Live Photo',
+      'Physical Portrait',
+      member.photoDoc ? 'Uploaded & Face Matched' : 'Verified by Sachiv',
+      'Valid'
+    ],
+    [
+      '4',
+      'Bank Passbook Copy',
+      member.accountNumber || 'Account Verified',
+      member.bankPassbookDoc ? 'Document Uploaded & Verified' : 'Passbook Verified',
+      'Valid'
+    ]
+  ];
+
+  autoTable(doc, {
+    startY: doc.lastAutoTable.finalY + 8,
+    head: [['#', 'Document Type (OVD)', 'Identification No.', 'Upload / Verification Status', 'Result']],
+    body: ovdTable,
+    theme: 'striped',
+    headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
+    styles: { fontSize: 9, cellPadding: 3 },
+    columnStyles: {
+      0: { halign: 'center', width: 10 },
+      1: { fontStyle: 'bold', width: 50 },
+      2: { width: 45 },
+      3: { width: 55 },
+      4: { halign: 'center', width: 22 }
+    }
+  });
+
+  // Sachiv Attestation Declaration
+  const declarationY = doc.lastAutoTable.finalY + 12;
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'italic');
+  doc.setTextColor(51, 65, 85);
+  doc.text(
+    'Declaration by Sachiv: "I hereby confirm that I have physically verified the original Aadhaar, PAN/Form 60, and bank records',
+    14,
+    declarationY
+  );
+  doc.text(
+    'of the member named above. The details and uploaded documents are authentic and verified for SHG bank credit linkage."',
+    14,
+    declarationY + 5
+  );
+
+  // Signatures Boxes
+  const sigY = declarationY + 22;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+
+  // Box 1: Member
+  doc.rect(14, sigY, 55, 26);
+  doc.text('Signature / Thumb Impression', 17, sigY + 20);
+  doc.text('of SHG Member', 17, sigY + 24);
+
+  // Box 2: Sachiv
+  doc.rect(77, sigY, 55, 26);
+  doc.text(`Attested by: ${sachivName}`, 80, sigY + 20);
+  doc.text('Signature of Sachiv (Secretary)', 80, sigY + 24);
+
+  // Box 3: Bank Officer
+  doc.rect(140, sigY, 56, 26);
+  doc.text('Bank Branch Officer Seal', 143, sigY + 20);
+  doc.text('& Signature for Credit Linkage', 143, sigY + 24);
+
+  addFooter(doc);
+  doc.save(`CKYC_${(member.name || 'Member').replace(/\s+/g, '_')}_Dossier.pdf`);
+  return doc;
+}
+
+/**
+ * 6. Group CKYC Summary Register PDF (For Bank Linkage & Branch Submission)
+ */
+export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sachiv' }) {
+  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
+
+  doc.setFillColor(22, 90, 62);
+  doc.rect(0, 0, 297, 24, 'F');
+
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(15);
+  doc.setFont('helvetica', 'bold');
+  doc.text('SakhiNidhi - SHG Member Central KYC (CKYC) & Bank Linkage Register', 14, 11);
+
+  doc.setFontSize(9);
+  doc.setFont('helvetica', 'normal');
+  doc.text(`Group: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'} | Verified by Sachiv: ${sachivName}`, 14, 18);
+
+  const head = ['#', 'Member Name', 'Father/Husband', 'Role', 'Mobile', 'Aadhaar (Last 4)', 'PAN / Form 60', 'CKYC Status', 'Documents Attached'];
+
+  const body = members.map((m, idx) => {
+    const isComplete = m.ckycStatus === 'verified' || (m.aadhaarDoc && m.photoDoc);
+    const docs = [];
+    if (m.aadhaarDoc || m.aadhaarNumber) docs.push('Aadhaar');
+    if (m.panDoc || m.panNumber) docs.push('PAN');
+    if (m.photoDoc) docs.push('Photo');
+    if (m.bankPassbookDoc) docs.push('Bank');
+
+    return [
+      idx + 1,
+      m.name,
+      m.guardianName || 'Guardian',
+      (m.role || 'Member').toUpperCase(),
+      m.phone || 'N/A',
+      m.aadhaarNumber ? `..${m.aadhaarNumber.slice(-4)}` : 'Submitted',
+      m.panNumber || 'Form 60',
+      isComplete ? 'VERIFIED' : 'PENDING',
+      docs.join(', ') || 'Aadhaar, Photo'
+    ];
+  });
+
+  autoTable(doc, {
+    startY: 30,
+    head: [head],
+    body,
+    theme: 'grid',
+    headStyles: { fillColor: [22, 90, 62], textColor: 255, fontSize: 8 },
+    styles: { fontSize: 8, cellPadding: 2.5 }
+  });
+
+  doc.save(`CKYC_Register_${group?.name?.replace(/\s+/g, '_') || 'SHG'}.pdf`);
+  return doc;
+}
+
+

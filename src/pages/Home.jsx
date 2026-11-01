@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Calendar, PiggyBank, HandCoins, FileText, AlertTriangle, Send, ChevronRight, Award, Sparkles, CheckCircle2, Volume2 } from 'lucide-react';
+import { Calendar, PiggyBank, HandCoins, FileText, AlertTriangle, Send, ChevronRight, Award, Sparkles, CheckCircle2, Volume2, UserCheck } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { db } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
@@ -198,6 +198,36 @@ export default function Home({ onNavigate, group }) {
               {t('home.passbook_score', 'पासबुक व स्कोर')}
             </div>
           </button>
+        </div>
+
+        {/* Secretary CKYC & Member Document Hub Banner */}
+        <div
+          onClick={() => { playChime('tap'); triggerHaptic('tap'); onNavigate('ckyc'); }}
+          className="mt-3 p-3 sm:p-4 rounded-2xl bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-300/80 shadow-2xs hover:border-[#165A3E] cursor-pointer flex items-center justify-between gap-2.5 active:scale-[0.98] transition-all min-w-0 overflow-hidden"
+        >
+          <div className="flex items-center gap-2.5 sm:gap-3 min-w-0 flex-1">
+            <div className="w-9 h-9 sm:w-11 sm:h-11 rounded-xl bg-[#165A3E] text-white flex items-center justify-center flex-shrink-0 shadow-xs">
+              <UserCheck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.2]" />
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                <span className="font-black text-slate-900 text-xs sm:text-base truncate">
+                  {t('ckyc.title', 'सचिव CKYC व सदस्य केंद्र')}
+                </span>
+                <span className="text-[8px] sm:text-[9px] font-black bg-amber-400 text-slate-900 px-1 py-0.5 rounded uppercase flex-shrink-0">
+                  CKYC
+                </span>
+              </div>
+              <div className="text-[10px] sm:text-[11px] text-slate-600 font-semibold truncate mt-0.5">
+                {t('ckyc.subtitle', 'आधार, पैन व बैंक खाता सत्यापन')}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-1 text-[#165A3E] font-extrabold text-[11px] sm:text-xs bg-white border border-emerald-200 px-2.5 py-1.5 rounded-xl flex-shrink-0 shadow-2xs">
+            <span>{t('common.view', 'खोलें')}</span>
+            <ChevronRight className="w-3.5 h-3.5" />
+          </div>
         </div>
       </div>
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Home, Calendar, HandCoins, FileText, Landmark, Globe, Volume2, WifiOff, Check } from 'lucide-react';
+import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import SpeakButton from '../components/SpeakButton';
@@ -61,6 +61,7 @@ export default function AppShell({
     { id: 'home', labelKey: 'nav.home', icon: Home },
     { id: 'meeting', labelKey: 'nav.meeting', icon: Calendar },
     { id: 'loans', labelKey: 'nav.loans', icon: HandCoins },
+    { id: 'ckyc', labelKey: 'nav.ckyc', icon: UserCheck },
     { id: 'reports', labelKey: 'nav.reports', icon: FileText },
   ];
 
@@ -282,9 +283,9 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) - 4 optimized tabs */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] px-2 pt-1 pb-1.5 safe-bottom-inset">
-        <div className="grid grid-cols-4 gap-1 max-w-md mx-auto">
+      {/* Mobile Bottom Navigation Bar (< 1024px) - 5 optimized tabs */}
+      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] px-1 pt-1 pb-1.5 safe-bottom-inset w-full max-w-full overflow-hidden">
+        <div className="grid grid-cols-5 gap-0.5 max-w-lg mx-auto w-full">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = currentTab === item.id;
@@ -293,16 +294,16 @@ export default function AppShell({
                 key={item.id}
                 type="button"
                 onClick={() => handleNavClick(item.id)}
-                className={`min-h-[54px] py-1 px-1 rounded-2xl flex flex-col items-center justify-center transition-all select-none touch-manipulation focus:outline-none ${
+                className={`min-h-[52px] py-1 px-0.5 rounded-xl flex flex-col items-center justify-center transition-all select-none touch-manipulation focus:outline-none min-w-0 ${
                   active
                     ? 'text-[#165A3E] font-black'
-                    : 'text-slate-400 hover:text-slate-600 font-semibold'
+                    : 'text-slate-500 hover:text-slate-800 font-semibold'
                 }`}
               >
-                <div className={`p-1.5 rounded-xl transition-colors ${active ? 'bg-emerald-100/80' : 'bg-transparent'}`}>
+                <div className={`p-1.5 rounded-xl transition-colors ${active ? 'bg-emerald-100/90' : 'bg-transparent'}`}>
                   <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5] text-[#165A3E]' : 'stroke-[1.8]'}`} />
                 </div>
-                <span className="text-[11px] leading-tight text-center truncate max-w-[72px] mt-0.5">
+                <span className="text-[9.5px] sm:text-[10.5px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
                   {t(item.labelKey)}
                 </span>
               </button>

@@ -8,16 +8,16 @@
 import { db, logAudit } from './db';
 
 export const DEMO_MEMBERS = [
-  { name: 'Sita Hansda', role: 'leader', phone: '+919835123401', avatarColor: '#1B6B4A' },
-  { name: 'Parvati Murmu', role: 'treasurer', phone: '+919835123402', avatarColor: '#E8892B' },
-  { name: 'Malati Soren', role: 'member', phone: '+919835123403', avatarColor: '#2563EB' },
-  { name: 'Sumitra Tudu', role: 'member', phone: '+919835123404', avatarColor: '#7C3AED' },
-  { name: 'Birbaha Hembram', role: 'member', phone: '+919835123405', avatarColor: '#DB2777' },
-  { name: 'Jasmani Mundu', role: 'member', phone: '+919835123406', avatarColor: '#059669' },
-  { name: 'Sukurmani Purty', role: 'member', phone: '+919835123407', avatarColor: '#D97706' },
-  { name: 'Salomi Soy', role: 'member', phone: '+919835123408', avatarColor: '#475569' },
-  { name: 'Champa Samad', role: 'member', phone: '+919835123409', avatarColor: '#0284C7' },
-  { name: 'Mani Gagrai', role: 'member', phone: '+919835123410', avatarColor: '#9333EA' },
+  { name: 'Sita Hansda', role: 'leader', phone: '+919835123401', avatarColor: '#1B6B4A', guardianName: 'Birsa Hansda', dob: '1988-04-12', aadhaarNumber: '984523126789', panNumber: 'BHKPH1234A', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827361', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1001', ckycStatus: 'pending' },
+  { name: 'Parvati Murmu', role: 'treasurer', phone: '+919835123402', avatarColor: '#E8892B', guardianName: 'Shibu Murmu', dob: '1991-08-23', aadhaarNumber: '782349102834', panNumber: 'CKYPM5678B', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827362', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1002', ckycStatus: 'pending' },
+  { name: 'Malati Soren', role: 'member', phone: '+919835123403', avatarColor: '#2563EB', guardianName: 'Mangal Soren', dob: '1994-02-15', aadhaarNumber: '891234567890', panNumber: 'FORM-60', bankName: 'State Bank of India', accountNumber: '20192837461', ifscCode: 'SBIN0004567', ckycNumber: 'CKYC-JH-2026-1003', ckycStatus: 'pending' },
+  { name: 'Sumitra Tudu', role: 'member', phone: '+919835123404', avatarColor: '#7C3AED', guardianName: 'Sunil Tudu', dob: '1989-11-05', aadhaarNumber: '672345891234', panNumber: 'DMPST9012C', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827364', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1004', ckycStatus: 'pending' },
+  { name: 'Birbaha Hembram', role: 'member', phone: '+919835123405', avatarColor: '#DB2777', guardianName: 'Diku Hembram', dob: '1995-06-30', aadhaarNumber: '561234789012', panNumber: 'FORM-60', bankName: 'Bank of India', accountNumber: '40192837465', ifscCode: 'BKID0007890', ckycNumber: 'CKYC-JH-2026-1005', ckycStatus: 'pending' },
+  { name: 'Jasmani Mundu', role: 'member', phone: '+919835123406', avatarColor: '#059669', guardianName: 'Somra Mundu', dob: '1992-09-18', aadhaarNumber: '451234890123', panNumber: 'FORM-60', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827366', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1006', ckycStatus: 'pending' },
+  { name: 'Sukurmani Purty', role: 'member', phone: '+919835123407', avatarColor: '#D97706', guardianName: 'Gura Purty', dob: '1987-12-10', aadhaarNumber: '341234901234', panNumber: 'FORM-60', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827367', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1007', ckycStatus: 'pending' },
+  { name: 'Salomi Soy', role: 'member', phone: '+919835123408', avatarColor: '#475569', guardianName: 'Kande Soy', dob: '1996-03-25', aadhaarNumber: '231234012345', panNumber: 'FORM-60', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827368', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1008', ckycStatus: 'pending' },
+  { name: 'Champa Samad', role: 'member', phone: '+919835123409', avatarColor: '#0284C7', guardianName: 'Ramu Samad', dob: '1993-07-14', aadhaarNumber: '121234123456', panNumber: 'FORM-60', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827369', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1009', ckycStatus: 'pending' },
+  { name: 'Mani Gagrai', role: 'member', phone: '+919835123410', avatarColor: '#9333EA', guardianName: 'Soma Gagrai', dob: '1990-10-01', aadhaarNumber: '901234234567', panNumber: 'FORM-60', bankName: 'Jharkhand Rajya Gramin Bank', accountNumber: '30491827370', ifscCode: 'JHAR0001234', ckycNumber: 'CKYC-JH-2026-1010', ckycStatus: 'pending' },
 ];
 
 export async function loadDemoData() {
@@ -57,7 +57,7 @@ export async function loadDemoData() {
       synced: false
     });
 
-    // 2. Add 10 tribal members
+    // 2. Add 10 tribal members with CKYC records
     const memberIdMap = [];
     for (const m of DEMO_MEMBERS) {
       const id = await db.members.add({
@@ -66,6 +66,18 @@ export async function loadDemoData() {
         role: m.role,
         phone: m.phone,
         avatarColor: m.avatarColor,
+        guardianName: m.guardianName,
+        dob: m.dob,
+        gender: 'Female',
+        aadhaarNumber: m.aadhaarNumber,
+        panNumber: m.panNumber,
+        bankName: m.bankName,
+        accountNumber: m.accountNumber,
+        ifscCode: m.ifscCode,
+        ckycNumber: m.ckycNumber,
+        ckycStatus: m.ckycStatus,
+        verifiedBy: m.ckycStatus === 'verified' ? 'सचिव (Sachiv)' : null,
+        verifiedAt: m.ckycStatus === 'verified' ? new Date().toISOString() : null,
         active: true,
         joinedDate: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
         synced: false
