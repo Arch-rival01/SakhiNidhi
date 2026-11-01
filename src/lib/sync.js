@@ -1,29 +1,36 @@
 /**
- * SakhiNidhi Supabase Cloud Sync Engine
+ * SakhiNidhi Secure Cloud Sync Engine
  * Seamless, automatic, 100% backend-driven offline-to-cloud synchronization.
  * Handles automatic bi-directional mapping between Dexie (camelCase) and Postgres (snake_case).
- * Ensures zero technical credentials or keys are exposed in the user interface.
+ * 
+ * SECURITY ARCHITECTURE:
+ * Zero API keys, JWT tokens, or database credentials exist on the client side.
+ * Requests are securely proxied via the backend (/api/sync) so credentials can never
+ * be intercepted or inspected in the browser Developer Tools.
  */
 
 import { db } from './db';
 
-// Project Supabase Cloud Backend Endpoints
-const DEFAULT_SUPABASE_URL = 'https://yeqjeslifyxvnjxxkjps.supabase.co';
-const DEFAULT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InllcWplc2xpZnl4dm5qeHhranBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMDM0NDcsImV4cCI6MjEwODY3OTQ0N30.Z5Ue5-vqYe5cqPgl8JsV_bz8Jb9ywkfNvUnCSi-y_LU';
-
-export function getSupabaseConfig() {
-  const envUrl = import.meta.env.VITE_SUPABASE_URL || '';
-  const envKey = import.meta.env.VITE_SUPABASE_ANON_KEY || '';
-
-  const url = (envUrl || DEFAULT_SUPABASE_URL).trim().replace(/\/+$/, '');
-  const key = (envKey || DEFAULT_SUPABASE_ANON_KEY).trim();
-
-  return { url, key };
+function getSyncApiEndpoint() {
+  if (typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    // When running inside Android Capacitor local origin or offline file protocol, route to production domain
+    if (
+      origin.includes('localhost') ||
+      origin.startsWith('capacitor://') ||
+      origin.startsWith('file://') ||
+      origin.startsWith('http://localhost') ||
+      origin.startsWith('https://localhost')
+    ) {
+      return 'https://sakhi-nidhi.vercel.app/api/sync';
+    }
+  }
+  return '/api/sync';
 }
 
 export function isSyncConfigured() {
-  const { url, key } = getSupabaseConfig();
-  return Boolean(url && key && url.startsWith('http'));
+  // Backend sync API is always configured and secured server-side
+  return true;
 }
 
 // Data Mappers: Dexie (camelCase) <-> Supabase (snake_case)
@@ -232,7 +239,7 @@ const tableMappers = {
 
 let syncStatusListeners = [];
 let currentSyncState = {
-  isConfigured: isSyncConfigured(),
+  isConfigured: true,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
   status: typeof navigator !== 'undefined' && navigator.onLine ? 'synced' : 'offline',
   lastSyncedAt: null,
@@ -254,23 +261,17 @@ function notifySyncState() {
 }
 
 /**
- * Pushes unsynced local records to Supabase & pulls all latest records to Dexie.
- * Guarantees cross-device synchronization of groups, members, and transactions.
+ * Pushes unsynced local records to backend API & pulls all latest records to Dexie.
+ * Guarantees cross-device synchronization without exposing database keys to client inspection.
  */
 export async function syncNow() {
-  const { url, key } = getSupabaseConfig();
-
-  if (!isSyncConfigured()) {
-    currentSyncState = { ...currentSyncState, isConfigured: false, status: 'unconfigured' };
-    notifySyncState();
-    return { success: false, reason: 'Sync unconfigured' };
-  }
-
   if (typeof navigator !== 'undefined' && !navigator.onLine) {
     currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
     notifySyncState();
     return { success: false, reason: 'Device is offline' };
   }
+
+  const endpoint = getSyncApiEndpoint();
 
   try {
     currentSyncState = { ...currentSyncState, status: 'syncing' };
@@ -279,26 +280,26 @@ export async function syncNow() {
     const tables = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'audit_log'];
     let syncedTotal = 0;
 
-    // 1. PUSH: Send unsynced local records to Supabase with proper snake_case mapping
+    // 1. PUSH: Send unsynced local records to secure backend proxy
     for (const table of tables) {
       if (!db[table] || !tableMappers[table]) continue;
 
-      // Find unsynced rows
       const allLocal = await db[table].toArray();
       const unsynced = allLocal.filter(r => !r.synced);
 
       if (unsynced.length > 0) {
         const payload = unsynced.map(r => tableMappers[table].toRemote(r));
 
-        const response = await fetch(`${url}/rest/v1/${table}`, {
+        const response = await fetch(endpoint, {
           method: 'POST',
           headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`,
-            'Content-Type': 'application/json',
-            'Prefer': 'resolution=merge-duplicates'
+            'Content-Type': 'application/json'
           },
-          body: JSON.stringify(payload)
+          body: JSON.stringify({
+            action: 'push',
+            table,
+            payload
+          })
         });
 
         if (response.ok) {
@@ -307,35 +308,39 @@ export async function syncNow() {
           }
           syncedTotal += unsynced.length;
         } else {
-          console.warn(`Supabase push error for ${table}:`, response.status, await response.text());
+          console.warn(`Sync push notice for ${table}:`, response.status);
         }
       }
     }
 
-    // 2. PULL: Fetch remote cloud records and update local Dexie database
+    // 2. PULL: Fetch remote cloud records through backend proxy and update Dexie
     for (const table of tables) {
       if (!db[table] || !tableMappers[table]) continue;
 
       try {
-        const resp = await fetch(`${url}/rest/v1/${table}?select=*`, {
+        const resp = await fetch(endpoint, {
+          method: 'POST',
           headers: {
-            'apikey': key,
-            'Authorization': `Bearer ${key}`
-          }
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            action: 'pull',
+            table
+          })
         });
 
         if (resp.ok) {
-          const remoteRows = await resp.json();
+          const resJson = await resp.json();
+          const remoteRows = resJson.rows || [];
           if (Array.isArray(remoteRows) && remoteRows.length > 0) {
             for (const remoteRow of remoteRows) {
               const localRow = tableMappers[table].toLocal(remoteRow);
-              // Use put to insert or update existing record by primary key (id)
               await db[table].put(localRow);
             }
           }
         }
       } catch (err) {
-        console.warn(`Supabase pull failed for ${table}:`, err);
+        console.warn(`Sync pull notice for ${table}:`, err.message);
       }
     }
 
@@ -349,7 +354,7 @@ export async function syncNow() {
 
     return { success: true, syncedCount: syncedTotal };
   } catch (err) {
-    console.warn('Sync failed gracefully:', err);
+    console.warn('Sync notice:', err.message);
     currentSyncState = {
       ...currentSyncState,
       status: 'error',
@@ -361,19 +366,13 @@ export async function syncNow() {
 }
 
 /**
- * Fetches all groups available in the cloud
+ * Fetches all groups available in the cloud via secure backend proxy
  */
 export async function fetchCloudGroups() {
-  const { url, key } = getSupabaseConfig();
-  if (!url || !key) return [];
+  const endpoint = getSyncApiEndpoint();
 
   try {
-    const resp = await fetch(`${url}/rest/v1/groups?select=*`, {
-      headers: {
-        'apikey': key,
-        'Authorization': `Bearer ${key}`
-      }
-    });
+    const resp = await fetch(`${endpoint}?action=groups`);
     if (resp.ok) {
       const rows = await resp.json();
       if (Array.isArray(rows)) {
@@ -381,7 +380,7 @@ export async function fetchCloudGroups() {
       }
     }
   } catch (err) {
-    console.warn('Fetch cloud groups failed:', err);
+    console.warn('Fetch cloud groups notice:', err.message);
   }
   return [];
 }

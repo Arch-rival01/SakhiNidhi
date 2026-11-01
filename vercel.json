@@ -32,7 +32,7 @@
       "destination": "/index.html"
     },
     {
-      "source": "/((?!downloads|icons|assets).*)",
+      "source": "/((?!api|downloads|icons|assets).*)",
       "destination": "/index.html"
     }
   ]
