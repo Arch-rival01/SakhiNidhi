@@ -314,6 +314,7 @@ export default function CKYC({ group, onNavigate }) {
   const [isEditing, setIsEditing] = useState(false);
   const [previewDoc, setPreviewDoc] = useState(null); // { title: '', dataUrl: '' }
   const [isSignaturePadOpen, setIsSignaturePadOpen] = useState(false);
+  const [viewingPdf, setViewingPdf] = useState(null); // null | { type: 'group_register' } | { type: 'member_dossier', member: Object }
 
   // New / Edit Member Form State
   const [formState, setFormState] = useState({
@@ -563,6 +564,19 @@ export default function CKYC({ group, onNavigate }) {
     }
   };
 
+  // In-App PDF View Handlers (Opens document directly inside app)
+  const handleOpenMemberPdf = (member) => {
+    playChime('tap');
+    triggerHaptic('tap');
+    setViewingPdf({ type: 'member_dossier', member });
+  };
+
+  const handleOpenGroupRegisterPdf = () => {
+    playChime('tap');
+    triggerHaptic('tap');
+    setViewingPdf({ type: 'group_register' });
+  };
+
   // Download Individual Member CKYC Dossier PDF
   const handleDownloadMemberPdf = (member) => {
     playChime('tap');
@@ -626,10 +640,10 @@ export default function CKYC({ group, onNavigate }) {
 
           <button
             type="button"
-            onClick={handleDownloadGroupRegisterPdf}
+            onClick={handleOpenGroupRegisterPdf}
             className="hidden sm:flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-xs font-bold border border-white/20 transition-all active:scale-95 flex-shrink-0"
           >
-            <Download className="w-4 h-4 text-amber-300" />
+            <FileText className="w-4 h-4 text-amber-300" />
             <span>{t('ckyc.group_register', 'CKYC रजिस्टर PDF')}</span>
           </button>
         </div>
@@ -670,10 +684,10 @@ export default function CKYC({ group, onNavigate }) {
 
         <button
           type="button"
-          onClick={handleDownloadGroupRegisterPdf}
+          onClick={handleOpenGroupRegisterPdf}
           className="sm:hidden min-h-[40px] px-3 rounded-xl bg-white border border-slate-200 text-[#165A3E] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 truncate"
         >
-          <Download className="w-3.5 h-3.5 text-[#165A3E] flex-shrink-0" />
+          <FileText className="w-3.5 h-3.5 text-[#165A3E] flex-shrink-0" />
           <span className="truncate">{t('ckyc.group_register', 'CKYC रजिस्टर (PDF)')}</span>
         </button>
       </div>
@@ -822,8 +836,8 @@ export default function CKYC({ group, onNavigate }) {
 
                 <button
                   type="button"
-                  onClick={() => handleDownloadMemberPdf(member)}
-                  title="CKYC Dossier PDF डाउनलोड करें"
+                  onClick={() => handleOpenMemberPdf(member)}
+                  title={t('ckyc.view_pdf_in_app', 'ऐप में CKYC Dossier देखें')}
                   className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 flex-shrink-0"
                 >
                   <FileText className="w-4 h-4 text-[#165A3E]" />
@@ -961,16 +975,16 @@ export default function CKYC({ group, onNavigate }) {
                   </h4>
 
                   <div className="space-y-2.5">
-                    {/* A. Aadhaar Card */}
+                    {/* A. Aadhaar Card / Other Identity Document */}
                     <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <label className="block text-xs font-bold text-slate-800">
-                          {t('ckyc.aadhaar', 'आधार कार्ड')} *
+                          {t('ckyc.aadhaar_or_other', 'आधार कार्ड / अन्य (Aadhaar / Others)')} *
                         </label>
                         <input
                           type="text"
-                          maxLength={14}
-                          placeholder={t('ckyc.aadhaar_placeholder', '12-अंकों का आधार नंबर')}
+                          maxLength={30}
+                          placeholder={t('ckyc.id_number_placeholder', 'पहचान पत्र नंबर दर्ज करें (ID / Doc No.)')}
                           value={formState.aadhaarNumber}
                           onChange={(e) => setFormState({ ...formState, aadhaarNumber: e.target.value })}
                           className="mt-1 w-full max-w-xs px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
@@ -981,7 +995,7 @@ export default function CKYC({ group, onNavigate }) {
                         {formState.aadhaarDoc && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: t('ckyc.aadhaar', 'आधार कार्ड'), dataUrl: formState.aadhaarDoc })}
+                            onClick={() => setPreviewDoc({ title: t('ckyc.aadhaar_or_other', 'आधार कार्ड / अन्य (Aadhaar / Others)'), dataUrl: formState.aadhaarDoc })}
                             className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -1352,6 +1366,376 @@ export default function CKYC({ group, onNavigate }) {
                   className="px-5 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
                 >
                   {t('ckyc.close', 'बंद करें (Close)')}
+                </button>
+              </div>
+            </motion.div>
+          </div>
+        )}
+      </AnimatePresence>
+
+      {/* 8. In-App PDF / CKYC Document Viewer Modal */}
+      <AnimatePresence>
+        {viewingPdf && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-4 bg-black/75 backdrop-blur-xs overflow-y-auto">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              exit={{ scale: 0.95, opacity: 0 }}
+              className="max-w-3xl w-full bg-slate-100 rounded-2xl sm:rounded-3xl overflow-hidden shadow-2xl flex flex-col max-h-[92vh] border border-slate-300"
+            >
+              {/* Header Bar */}
+              <div className="p-3 sm:p-4 bg-[#165A3E] text-white flex items-center justify-between gap-2 flex-shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-5 h-5 text-amber-300 flex-shrink-0" />
+                  <div className="min-w-0">
+                    <h3 className="font-bold text-xs sm:text-sm truncate">
+                      {viewingPdf.type === 'group_register'
+                        ? t('ckyc.group_register_title', 'समूह CKYC रजिस्टर (Group Register)')
+                        : `${viewingPdf.member?.name || 'सदस्य'} - ${t('ckyc.member_dossier_title', 'CKYC Dossier (OVD)')}`}
+                    </h3>
+                    <p className="text-[10px] text-emerald-200 truncate">
+                      {t('ckyc.view_pdf_in_app', 'ऐप में आधिकारिक दस्तावेज़ पूर्वावलोकन')}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-1.5 flex-shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (viewingPdf.type === 'group_register') {
+                        handleDownloadGroupRegisterPdf();
+                      } else {
+                        handleDownloadMemberPdf(viewingPdf.member);
+                      }
+                    }}
+                    className="px-2.5 py-1.5 rounded-xl bg-[#E8892B] hover:bg-[#d4781e] text-white text-xs font-bold flex items-center gap-1 shadow-xs active:scale-95 transition-all"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">{t('ckyc.download_pdf', 'PDF डाउनलोड करें')}</span>
+                    <span className="sm:hidden">PDF</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setViewingPdf(null)}
+                    className="p-1.5 text-white/80 hover:text-white rounded-lg hover:bg-white/10"
+                  >
+                    <X className="w-5 h-5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Scrollable Document Canvas */}
+              <div className="flex-1 overflow-y-auto p-3 sm:p-5 space-y-4">
+                {viewingPdf.type === 'group_register' ? (
+                  /* GROUP CKYC REGISTER IN-APP VIEW */
+                  <div className="bg-white rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 text-slate-800 space-y-4">
+                    {/* Header */}
+                    <div className="border-b-2 border-[#165A3E] pb-3">
+                      <div className="flex items-center justify-between">
+                        <div>
+                          <h2 className="text-sm sm:text-base font-black text-[#165A3E]">
+                            SakhiNidhi - SHG Member Central KYC (CKYC) & Bank Linkage Register
+                          </h2>
+                          <p className="text-[11px] text-slate-600 mt-0.5">
+                            National Rural Livelihood Mission (NRLM) / NABARD Compliance Format
+                          </p>
+                        </div>
+                        <span className="text-[10px] bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-md font-bold uppercase">
+                          Bank Copy
+                        </span>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-3 text-[11px] bg-slate-50 p-2.5 rounded-xl">
+                        <div><strong className="text-slate-500">समूह (SHG):</strong> <span className="font-bold">{group?.name || 'सखी मंडल'}</span></div>
+                        <div><strong className="text-slate-500">गांव / टोला:</strong> <span className="font-bold">{group?.village || 'झारखंड'}</span></div>
+                        <div><strong className="text-slate-500">कुल सदस्य:</strong> <span className="font-bold">{members.length}</span></div>
+                        <div><strong className="text-slate-500">सत्यापित सदस्य:</strong> <span className="font-bold text-[#165A3E]">{verifiedCount}</span></div>
+                      </div>
+                    </div>
+
+                    {/* Member List Table */}
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-[11px] border-collapse">
+                        <thead>
+                          <tr className="bg-[#165A3E] text-white">
+                            <th className="p-2 font-bold rounded-l-lg">#</th>
+                            <th className="p-2 font-bold">सदस्य का नाम</th>
+                            <th className="p-2 font-bold">पति/पिता</th>
+                            <th className="p-2 font-bold">पद</th>
+                            <th className="p-2 font-bold">मोबाइल</th>
+                            <th className="p-2 font-bold">पहचान पत्र (OVD)</th>
+                            <th className="p-2 font-bold">पैन / Form 60</th>
+                            <th className="p-2 font-bold">CKYC स्थिति</th>
+                            <th className="p-2 font-bold rounded-r-lg">दस्तावेज़</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          {members.map((m, idx) => {
+                            const isV = isMemberStrictlyVerified(m);
+                            return (
+                              <tr key={m.id || idx} className="hover:bg-slate-50">
+                                <td className="p-2 font-bold text-slate-500">{idx + 1}</td>
+                                <td className="p-2 font-bold text-slate-900">{m.name}</td>
+                                <td className="p-2 text-slate-600">{m.guardianName || '—'}</td>
+                                <td className="p-2 font-semibold text-slate-700 uppercase">{(m.role || 'Member')}</td>
+                                <td className="p-2 font-mono text-slate-600">{m.phone || '—'}</td>
+                                <td className="p-2 font-mono text-slate-700">
+                                  {m.aadhaarNumber ? (m.aadhaarNumber.length >= 4 ? `..${m.aadhaarNumber.slice(-4)}` : m.aadhaarNumber) : (m.aadhaarDoc ? 'अपलोड किया गया' : '—')}
+                                </td>
+                                <td className="p-2 font-mono text-slate-700">{m.hasNoPan ? 'Form 60' : (m.panNumber || '—')}</td>
+                                <td className="p-2">
+                                  <span className={`px-2 py-0.5 rounded text-[10px] font-bold ${isV ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-900'}`}>
+                                    {isV ? 'सत्यापित' : 'बाकी है'}
+                                  </span>
+                                </td>
+                                <td className="p-2 text-[10px] text-slate-500">
+                                  {[
+                                    m.aadhaarDoc && 'आधार/ID',
+                                    (m.panDoc || m.hasNoPan) && (m.hasNoPan ? 'F60' : 'PAN'),
+                                    m.photoDoc && 'फोटो',
+                                    m.bankPassbookDoc && 'पासबुक',
+                                    m.signatureDoc && 'सही'
+                                  ].filter(Boolean).join(', ') || '—'}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Official Signatures Section */}
+                    <div className="pt-4 border-t border-slate-200 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center text-[10px] text-slate-600">
+                      <div className="border border-slate-300 rounded-xl p-3 h-20 flex flex-col justify-end">
+                        <span className="font-bold text-slate-800">सचिव (Secretary) हस्ताक्षर व मुहर</span>
+                        <span>सखी मंडल समिति</span>
+                      </div>
+                      <div className="border border-slate-300 rounded-xl p-3 h-20 flex flex-col justify-end">
+                        <span className="font-bold text-slate-800">अध्यक्ष (President) हस्ताक्षर</span>
+                        <span>सखी मंडल समिति</span>
+                      </div>
+                      <div className="border border-slate-300 rounded-xl p-3 h-20 flex flex-col justify-end">
+                        <span className="font-bold text-slate-800">बैंक शाखा प्रबंधक / फील्ड ऑफिसर</span>
+                        <span>मुहर व हस्ताक्षर (Credit Linkage)</span>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  /* MEMBER INDIVIDUAL CKYC DOSSIER IN-APP VIEW */
+                  <div className="bg-white rounded-xl sm:rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200 text-slate-800 space-y-4">
+                    {/* Header */}
+                    <div className="bg-[#165A3E] text-white p-3 sm:p-4 rounded-xl flex items-center justify-between">
+                      <div>
+                        <h2 className="text-sm sm:text-base font-black">
+                          SakhiNidhi - SHG Member Central KYC (CKYC) Dossier
+                        </h2>
+                        <p className="text-[11px] text-emerald-100">
+                          {group?.name || 'सखी मंडल'} | {viewingPdf.member?.village || group?.village || 'झारखंड'}
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-[9px] bg-[#E8892B] text-white px-2 py-0.5 rounded font-black uppercase block">
+                          NABARD / OVD Form
+                        </span>
+                        <span className="text-[10px] text-emerald-200 font-mono mt-0.5 block">
+                          {viewingPdf.member?.ckycNumber || `CKYC-JH-${viewingPdf.member?.id || 101}`}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Member Info Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-[11px] bg-slate-50 p-3 rounded-xl border border-slate-200">
+                      <div><strong className="text-slate-500 block">सदस्य का नाम:</strong> <span className="font-bold text-sm text-slate-900">{viewingPdf.member?.name}</span></div>
+                      <div><strong className="text-slate-500 block">पति / पिता:</strong> <span className="font-bold">{viewingPdf.member?.guardianName || '—'}</span></div>
+                      <div><strong className="text-slate-500 block">पद:</strong> <span className="font-bold uppercase">{(viewingPdf.member?.role || 'Member')}</span></div>
+                      <div><strong className="text-slate-500 block">मोबाइल नंबर:</strong> <span className="font-mono font-bold">{viewingPdf.member?.phone || '—'}</span></div>
+                      <div><strong className="text-slate-500 block">जन्म तिथि:</strong> <span>{viewingPdf.member?.dob || '—'}</span></div>
+                      <div><strong className="text-slate-500 block">गांव / टोला:</strong> <span>{viewingPdf.member?.village || group?.village || 'झारखंड'}</span></div>
+                      <div><strong className="text-slate-500 block">बैंक का नाम:</strong> <span>{viewingPdf.member?.bankName || 'झारखंड राज्य ग्रामीण बैंक'}</span></div>
+                      <div><strong className="text-slate-500 block">खाता संख्या:</strong> <span className="font-mono">{viewingPdf.member?.accountNumber || '—'}</span></div>
+                    </div>
+
+                    {/* OVD Verification Status Checklist Table */}
+                    <div>
+                      <h4 className="text-xs font-black text-slate-900 mb-1.5">
+                        आधिकारिक मान्य दस्तावेज़ सत्यापन (OVD Checklist)
+                      </h4>
+                      <table className="w-full text-left text-[11px] border border-slate-200 rounded-lg overflow-hidden">
+                        <thead className="bg-slate-100 text-slate-700 font-bold">
+                          <tr>
+                            <th className="p-2 border-b">#</th>
+                            <th className="p-2 border-b">दस्तावेज़ का प्रकार</th>
+                            <th className="p-2 border-b">पहचान संख्या / विवरण</th>
+                            <th className="p-2 border-b">सत्यापन स्थिति</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-200">
+                          <tr>
+                            <td className="p-2 font-bold text-slate-500">1</td>
+                            <td className="p-2 font-bold">आधार कार्ड / अन्य OVD</td>
+                            <td className="p-2 font-mono">
+                              {viewingPdf.member?.aadhaarNumber ? `..${viewingPdf.member?.aadhaarNumber.slice(-4)}` : (viewingPdf.member?.aadhaarDoc ? 'दस्तावेज़ उपलब्ध' : 'बाकी')}
+                            </td>
+                            <td className="p-2">
+                              {viewingPdf.member?.aadhaarDoc ? (
+                                <span className="text-emerald-700 font-bold">✓ भौतिक जांच पूर्ण</span>
+                              ) : (
+                                <span className="text-amber-700 font-bold">⚠️ सत्यापन बाकी</span>
+                              )}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2 font-bold text-slate-500">2</td>
+                            <td className="p-2 font-bold">पैन कार्ड / Form 60</td>
+                            <td className="p-2 font-mono">{viewingPdf.member?.hasNoPan ? 'Form 60 स्व-घोषणा' : (viewingPdf.member?.panNumber || '—')}</td>
+                            <td className="p-2">
+                              {(viewingPdf.member?.hasNoPan || viewingPdf.member?.panDoc) ? (
+                                <span className="text-emerald-700 font-bold">✓ मान्य</span>
+                              ) : (
+                                <span className="text-amber-700 font-bold">⚠️ बाकी</span>
+                              )}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2 font-bold text-slate-500">3</td>
+                            <td className="p-2 font-bold">सदस्य की फ़ोटो (Live Photo)</td>
+                            <td className="p-2">लाइव पोर्ट्रेट फ़ोटो</td>
+                            <td className="p-2">
+                              {viewingPdf.member?.photoDoc ? (
+                                <span className="text-emerald-700 font-bold">✓ चेहरा मिलान पूर्ण</span>
+                              ) : (
+                                <span className="text-amber-700 font-bold">⚠️ फ़ोटो बाकी</span>
+                              )}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2 font-bold text-slate-500">4</td>
+                            <td className="p-2 font-bold">हस्ताक्षर / अंगूठे का निशान</td>
+                            <td className="p-2">स्क्रीन / पेपर नमूना</td>
+                            <td className="p-2">
+                              {viewingPdf.member?.signatureDoc ? (
+                                <span className="text-emerald-700 font-bold">✓ नमूना सुरक्षित</span>
+                              ) : (
+                                <span className="text-amber-700 font-bold">⚠️ हस्ताक्षर बाकी</span>
+                              )}
+                            </td>
+                          </tr>
+                          <tr>
+                            <td className="p-2 font-bold text-slate-500">5</td>
+                            <td className="p-2 font-bold">बैंक पासबुक प्रति</td>
+                            <td className="p-2 font-mono">{viewingPdf.member?.ifscCode || 'IFSC'}</td>
+                            <td className="p-2">
+                              {viewingPdf.member?.bankPassbookDoc ? (
+                                <span className="text-emerald-700 font-bold">✓ खाता सत्यापित</span>
+                              ) : (
+                                <span className="text-slate-500">वैकल्पिक / शाखा रिकॉर्ड</span>
+                              )}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+
+                    {/* Attached Visual Previews Gallery (Photo, Signature, Aadhaar, Passbook) */}
+                    <div>
+                      <h4 className="text-xs font-black text-slate-900 mb-1.5">
+                        संलग्न दस्तावेज़ पूर्वावलोकन (Uploaded Attachments)
+                      </h4>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                        {/* Photo */}
+                        <div className="p-2 border border-slate-200 rounded-xl bg-slate-50 text-center flex flex-col items-center">
+                          <span className="text-[10px] font-bold text-slate-600 mb-1">सदस्य फ़ोटो</span>
+                          {viewingPdf.member?.photoDoc ? (
+                            <img src={viewingPdf.member?.photoDoc} alt="Member" className="w-20 h-20 object-cover rounded-lg shadow-2xs border border-slate-200" />
+                          ) : (
+                            <div className="w-20 h-20 rounded-lg bg-slate-200 flex items-center justify-center text-[10px] text-slate-400">अनुपलब्ध</div>
+                          )}
+                        </div>
+
+                        {/* Signature */}
+                        <div className="p-2 border border-slate-200 rounded-xl bg-slate-50 text-center flex flex-col items-center">
+                          <span className="text-[10px] font-bold text-slate-600 mb-1">हस्ताक्षर / अंगूठा</span>
+                          {viewingPdf.member?.signatureDoc ? (
+                            <img src={viewingPdf.member?.signatureDoc} alt="Signature" className="w-24 h-20 object-contain bg-white rounded-lg p-1 shadow-2xs border border-slate-200" />
+                          ) : (
+                            <div className="w-24 h-20 rounded-lg bg-slate-200 flex items-center justify-center text-[10px] text-slate-400">अनुपलब्ध</div>
+                          )}
+                        </div>
+
+                        {/* Aadhaar / ID */}
+                        <div className="p-2 border border-slate-200 rounded-xl bg-slate-50 text-center flex flex-col items-center">
+                          <span className="text-[10px] font-bold text-slate-600 mb-1">आधार / OVD</span>
+                          {viewingPdf.member?.aadhaarDoc ? (
+                            <img src={viewingPdf.member?.aadhaarDoc} alt="Aadhaar" className="w-24 h-20 object-cover rounded-lg shadow-2xs border border-slate-200 cursor-pointer" onClick={() => setPreviewDoc({ title: 'Aadhaar / ID', dataUrl: viewingPdf.member.aadhaarDoc })} />
+                          ) : (
+                            <div className="w-24 h-20 rounded-lg bg-slate-200 flex items-center justify-center text-[10px] text-slate-400">अनुपलब्ध</div>
+                          )}
+                        </div>
+
+                        {/* Passbook / PAN */}
+                        <div className="p-2 border border-slate-200 rounded-xl bg-slate-50 text-center flex flex-col items-center">
+                          <span className="text-[10px] font-bold text-slate-600 mb-1">पासबुक / पैन</span>
+                          {viewingPdf.member?.bankPassbookDoc || viewingPdf.member?.panDoc ? (
+                            <img src={viewingPdf.member?.bankPassbookDoc || viewingPdf.member?.panDoc} alt="Passbook/PAN" className="w-24 h-20 object-cover rounded-lg shadow-2xs border border-slate-200 cursor-pointer" onClick={() => setPreviewDoc({ title: 'Doc', dataUrl: viewingPdf.member?.bankPassbookDoc || viewingPdf.member?.panDoc })} />
+                          ) : (
+                            <div className="w-24 h-20 rounded-lg bg-slate-200 flex items-center justify-center text-[10px] text-slate-400">अनुपलब्ध</div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Sachiv Attestation Declaration */}
+                    <div className="bg-emerald-50 border border-emerald-200 p-3 rounded-xl text-[11px] text-emerald-900 leading-relaxed">
+                      <strong>सचिव घोषणा:</strong> &quot;मैं (सचिव) प्रमाणित करती हूँ कि मैंने सदस्य के मूल आधार कार्ड/पहचान पत्र, पैन/फॉर्म 60 और बैंक पासबुक की भौतिक जांच कर ली है। उपरोक्त विवरण और अपलोड किए गए दस्तावेज़ प्रामाणिक हैं।&quot;
+                    </div>
+
+                    {/* Official Signatures Section */}
+                    <div className="pt-2 grid grid-cols-1 sm:grid-cols-3 gap-3 text-center text-[10px] text-slate-600">
+                      <div className="border border-slate-300 rounded-xl p-2.5 h-24 flex flex-col justify-between items-center">
+                        {viewingPdf.member?.signatureDoc ? (
+                          <img src={viewingPdf.member.signatureDoc} alt="Signature" className="h-10 object-contain" />
+                        ) : (
+                          <div className="h-10" />
+                        )}
+                        <span className="font-bold text-slate-800">सदस्य हस्ताक्षर / अंगूठा</span>
+                      </div>
+                      <div className="border border-slate-300 rounded-xl p-2.5 h-24 flex flex-col justify-end items-center">
+                        <span className="font-bold text-slate-800">सचिव (Secretary) सत्यापन</span>
+                        <span className="text-[9px] text-slate-500">भौतिक जांच पूर्ण</span>
+                      </div>
+                      <div className="border border-slate-300 rounded-xl p-2.5 h-24 flex flex-col justify-end items-center">
+                        <span className="font-bold text-slate-800">बैंक शाखा अधिकारी मुहर</span>
+                        <span className="text-[9px] text-slate-500">ऋण लिंकेज स्वीकृति</span>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div className="p-3 bg-white border-t border-slate-200 flex items-center justify-between gap-2 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setViewingPdf(null)}
+                  className="px-4 py-2 rounded-xl border border-slate-300 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                >
+                  {t('ckyc.close', 'बंद करें (Close)')}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (viewingPdf.type === 'group_register') {
+                      handleDownloadGroupRegisterPdf();
+                    } else {
+                      handleDownloadMemberPdf(viewingPdf.member);
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-[#165A3E] hover:bg-[#114631] text-white text-xs font-black flex items-center gap-1.5 shadow-md active:scale-95"
+                >
+                  <Download className="w-4 h-4" />
+                  <span>{t('ckyc.download_pdf', 'PDF डाउनलोड करें')}</span>
                 </button>
               </div>
             </motion.div>

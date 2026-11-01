@@ -235,7 +235,7 @@ export function generateAttendanceRegisterPdf({ group, members = [], meetings = 
 /**
  * 5. Member Individual CKYC Dossier PDF (NABARD / NRLM Compliant)
  */
-export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sachiv (Secretary)' }) {
+export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sachiv (Secretary)', save = true }) {
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
   // Top Green Banner
@@ -370,14 +370,16 @@ export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sach
   doc.text('& Signature for Credit Linkage', 143, sigY + 24);
 
   addFooter(doc);
-  doc.save(`CKYC_${(member.name || 'Member').replace(/\s+/g, '_')}_Dossier.pdf`);
+  if (save) {
+    doc.save(`CKYC_${(member.name || 'Member').replace(/\s+/g, '_')}_Dossier.pdf`);
+  }
   return doc;
 }
 
 /**
  * 6. Group CKYC Summary Register PDF (For Bank Linkage & Branch Submission)
  */
-export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sachiv' }) {
+export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sachiv', save = true }) {
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
 
   doc.setFillColor(22, 90, 62);
@@ -424,7 +426,9 @@ export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sach
     styles: { fontSize: 8, cellPadding: 2.5 }
   });
 
-  doc.save(`CKYC_Register_${group?.name?.replace(/\s+/g, '_') || 'SHG'}.pdf`);
+  if (save) {
+    doc.save(`CKYC_Register_${group?.name?.replace(/\s+/g, '_') || 'SHG'}.pdf`);
+  }
   return doc;
 }
 
