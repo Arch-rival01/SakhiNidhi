@@ -19,7 +19,7 @@ export default function TutorialModal({ isOpen, onClose }) {
       descKey: 'tutorial.card1_desc',
       icon: Users,
       color: 'bg-emerald-600',
-      spoken: 'सखीनिधि में आपका स्वागत है। यह महिला स्वयं सहायता समूह का डिजिटल खाता है, जो बिना इंटरनेट के भी सुरक्षित चलता है।'
+      spoken: `${t('tutorial.card1_title')}। ${t('tutorial.card1_desc')}`
     },
     {
       id: 1,
@@ -27,7 +27,7 @@ export default function TutorialModal({ isOpen, onClose }) {
       descKey: 'tutorial.card2_desc',
       icon: Volume2,
       color: 'bg-[#E8892B]',
-      spoken: 'बोलकर चलाएं। स्पीकर दबाकर हर हिसाब सुनें। आप बोलकर भी बचत और ऋण की राशि दर्ज कर सकती हैं।'
+      spoken: `${t('tutorial.card2_title')}। ${t('tutorial.card2_desc')}`
     },
     {
       id: 2,
@@ -35,7 +35,7 @@ export default function TutorialModal({ isOpen, onClose }) {
       descKey: 'tutorial.card3_desc',
       icon: ShieldCheck,
       color: 'bg-teal-700',
-      spoken: 'पारदर्शी साप्ताहिक बैठक। उपस्थिति, बचत और ऋण की तिहरी पुष्टि होगी - हरा टिक, आवाज और कंपन के साथ।'
+      spoken: `${t('tutorial.card3_title')}। ${t('tutorial.card3_desc')}`
     },
     {
       id: 3,
@@ -43,14 +43,14 @@ export default function TutorialModal({ isOpen, onClose }) {
       descKey: 'tutorial.card4_desc',
       icon: Landmark,
       color: 'bg-blue-600',
-      spoken: 'बैंक लोन में आसानी। समूह का मजबूत क्रेडिट स्कोर बनेगा, जिससे बैंक से आसानी से बड़ा लोन मिल सकेगा।'
+      spoken: `${t('tutorial.card4_title')}। ${t('tutorial.card4_desc')}`
     }
   ];
 
   useEffect(() => {
     if (isOpen) {
       speak(slides[currentSlide].spoken, {
-        lang: i18n.language === 'en' ? 'en-IN' : 'hi-IN'
+        lang: i18n.language || 'hi'
       });
     }
     return () => stopSpeaking();
@@ -115,7 +115,7 @@ export default function TutorialModal({ isOpen, onClose }) {
         {/* Voice replay button */}
         <button
           type="button"
-          onClick={() => speak(current.spoken)}
+          onClick={() => speak(current.spoken, { lang: i18n.language || 'hi' })}
           className="flex items-center gap-2 text-xs font-bold text-[#1B6B4A] bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full mb-6"
         >
           <Volume2 className="w-4 h-4" />

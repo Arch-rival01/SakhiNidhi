@@ -193,9 +193,14 @@ export default function Loans({ group }) {
       });
 
       const lang = i18n.language || 'hi';
-      const spoken = lang === 'en'
-        ? `${borrower.name}, installment ${amountPaid} rupees deposited`
-        : `${borrower.name}, किस्त ₹${amountPaid} रुपये जमा`;
+      const spokenMap = {
+        hi: `${borrower.name}, किस्त ₹${amountPaid} रुपये जमा`,
+        sat: `${borrower.name}, ᱠᱤᱥᱛᱤ ${amountPaid} ᱴᱟᱠᱟ ᱡᱚᱢᱟ ᱮᱱᱟ`,
+        ho: `${borrower.name}, किस्ती ${amountPaid} टका जमा हुबाएना`,
+        mun: `${borrower.name}, किस्ती ${amountPaid} टका जमा जाना`,
+        en: `${borrower.name}, installment ${amountPaid} rupees deposited`
+      };
+      const spoken = spokenMap[lang] || spokenMap.hi;
 
       setTripleModal({
         isOpen: true,

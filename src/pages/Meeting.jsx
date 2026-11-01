@@ -11,7 +11,7 @@ import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
 import { calculateLoanEligibility, splitRepayment, calculateMonthlyInterest } from '../lib/finance';
 import { showToast } from '../components/Toast';
-import { triggerHaptic, speak, playChime, startVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
+import { triggerHaptic, speak, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
 import confetti from 'canvas-confetti';
 
 export default function Meeting({ group, onFinish }) {
@@ -82,7 +82,6 @@ export default function Meeting({ group, onFinish }) {
     const all = {};
     members.forEach(m => { all[m.id] = 'present'; });
     setAttendanceMap(all);
-    showToast(t('meeting.mark_all_present'), 'info');
   };
 
   // Step 2: Open keypad for saving
@@ -108,39 +107,60 @@ export default function Meeting({ group, onFinish }) {
       }
     });
     setSavingsMap(updated);
-    showToast(`सभी उपस्थित सदस्यों की ₹${def} बचत तय की गई`, 'success');
     speak(`सभी उपस्थित सदस्यों की ${def} रुपये बचत तय की गई`);
   };
 
   // Voice Command Action Processor
   const handleStartVoiceCommand = () => {
     if (isListening) {
+      stopVoiceRecognition();
       setIsListening(false);
+      setVoiceFeedback('');
       return;
     }
 
     setIsListening(true);
-    setVoiceFeedback('सुन रहे हैं... (Listening)');
-    playChime('tap');
+    setVoiceFeedback(t('meeting.listening', 'सुन रहे हैं... बोलिए'));
     triggerHaptic('tap');
 
     startVoiceRecognition({
       lang: i18n.language === 'en' ? 'en-IN' : 'hi-IN',
       onResult: ({ transcript }) => {
+        stopVoiceRecognition();
         setIsListening(false);
         const command = parseMeetingVoiceCommand(transcript, members);
+        const lang = i18n.language || 'hi';
 
         if (command.type === 'ALL_PRESENT') {
           handleMarkAllPresent();
-          setVoiceFeedback(`पहचाना: 'सभी उपस्थित' ✅`);
-          speak(command.spokenFeedback || 'सभी सदस्य उपस्थित दर्ज');
+          setVoiceFeedback(`✅ ${t('meeting.mark_all_present', 'सभी उपस्थित')}`);
+          const allSpoken = {
+            hi: 'सभी सदस्य उपस्थित दर्ज किए गए।',
+            sat: 'ᱡᱚᱛᱚ ᱥᱚᱦᱮᱫ ᱦᱟᱡᱤᱨ ᱚᱞ ᱮᱱᱟ ᱾',
+            ho: 'सोबेन सदस्य हाजिर दर्ज हुबाएना।',
+            mun: 'सोबेन सदस्य हाजिर दर्ज जाना।',
+            en: 'All members marked present.'
+          };
+          setTimeout(() => {
+            speak(allSpoken[lang] || allSpoken.hi, { lang });
+          }, 200);
         } else if (command.type === 'MEMBER_ATTENDANCE') {
           const m = command.member;
+          const isPres = command.status === 'present';
           setAttendanceMap(prev => ({ ...prev, [m.id]: command.status }));
           playChime('tap');
           triggerHaptic('tap');
-          setVoiceFeedback(`पहचाना: ${m.name} ${command.status === 'present' ? 'उपस्थित' : 'अनुपस्थित'} ✅`);
-          speak(command.spokenFeedback);
+          setVoiceFeedback(`✅ ${m.name}: ${isPres ? t('meeting.mark_present', 'उपस्थित') : t('meeting.mark_absent', 'अनुपस्थित')}`);
+          const attSpoken = {
+            hi: `${m.name} ${isPres ? 'उपस्थित' : 'अनुपस्थित'} दर्ज हुई।`,
+            sat: `${m.name} ${isPres ? 'ᱢᱮᱱᱟᱭᱟ' : 'ᱵᱟᱹᱱᱩᱜ-ᱮᱭᱟ'} ᱚᱞ ᱮᱱᱟ ᱾`,
+            ho: `${m.name} ${isPres ? 'मेनाया' : 'बानूया'} दर्ज हुबाएना।`,
+            mun: `${m.name} ${isPres ? 'मेनाइया' : 'बानूइया'} दर्ज जाना।`,
+            en: `${m.name} marked ${isPres ? 'present' : 'absent'}.`
+          };
+          setTimeout(() => {
+            speak(attSpoken[lang] || attSpoken.hi, { lang });
+          }, 200);
         } else if (command.type === 'RECORD_SAVING') {
           const m = command.member;
           const amt = command.amount;
@@ -148,9 +168,17 @@ export default function Meeting({ group, onFinish }) {
           setSavingsMap(prev => ({ ...prev, [m.id]: amt }));
           playChime('cash');
           triggerHaptic('success');
-          setVoiceFeedback(`पहचाना: ${m.name} ₹${amt} बचत ✅`);
-          speak(command.spokenFeedback || `${m.name} की बचत ${amt} रुपये दर्ज`);
-          showToast(`${m.name}: ₹${amt} बचत दर्ज`, 'success');
+          setVoiceFeedback(`✅ ${m.name}: ₹${amt}`);
+          const savingSpoken = {
+            hi: `${m.name} की बचत ${amt} रुपये दर्ज हो गई।`,
+            sat: `${m.name} ᱟᱜ ᱵᱟᱪᱟᱣ ${amt} ᱴᱟᱠᱟ ᱚᱞ ᱮᱱᱟ ᱾`,
+            ho: `${m.name} आः बचत ${amt} टका दर्ज हुबाएना।`,
+            mun: `${m.name} आः बचत ${amt} टका दर्ज जाना।`,
+            en: `${m.name}'s savings ${amt} rupees recorded.`
+          };
+          setTimeout(() => {
+            speak(savingSpoken[lang] || savingSpoken.hi, { lang });
+          }, 200);
         } else if (command.type === 'NEXT_STEP') {
           setCurrentStep(prev => Math.min(prev + 1, 4));
           playChime('tap');
@@ -162,14 +190,32 @@ export default function Meeting({ group, onFinish }) {
         } else if (command.type === 'LOCK_MEETING') {
           setShowLockDialog(true);
         } else {
-          setVoiceFeedback(`'${transcript}' नहीं समझा। नाम व राशि बोलें जैसे 'सीता 100'`);
-          triggerHaptic('error');
-          playChime('error');
+          // Avoid feedback loop if transcript is empty, very short, or matches previous spoken phrase
+          const clean = (transcript || '').trim();
+          const isFeedbackEcho = clean.includes('बचत') || clean.includes('दर्ज') || clean.includes('रुपये') || clean.length < 2;
+          if (clean && !isFeedbackEcho) {
+            const notUnderstood = {
+              hi: `'${clean}' नहीं समझा। नाम व राशि बोलें जैसे 'सीता 100'`,
+              sat: `'${clean}' ᱵᱟᱝ ᱵᱩᱡᱷᱟᱹᱣ ᱞᱮᱱᱟ ᱾ 'ᱥᱤᱛᱟ 100' ᱞᱮᱠᱟ ᱢᱮᱱ ᱢᱮ ᱾`,
+              ho: `'${clean}' का बुझावेना। 'सीता 100' लेखा कजी मे।`,
+              mun: `'${clean}' का बुझाव जाना। 'सीता 100' लेखा कजी मे।`,
+              en: `Could not understand '${clean}'. Say name and amount like 'Sita 100'.`
+            };
+            const msg = notUnderstood[lang] || notUnderstood.hi;
+            setVoiceFeedback(msg);
+            triggerHaptic('error');
+            playChime('error');
+            setTimeout(() => {
+              speak(msg, { lang });
+            }, 250);
+          } else {
+            setVoiceFeedback('');
+          }
         }
       },
       onError: () => {
         setIsListening(false);
-        setVoiceFeedback('माइक शुरू नहीं हुआ, बटन से दर्ज करें');
+        setVoiceFeedback(i18n.language === 'en' ? 'Microphone error, please use keypad' : 'माइक शुरू नहीं हुआ, बटन से दर्ज करें');
       },
       onEnd: () => {
         setIsListening(false);
@@ -183,14 +229,19 @@ export default function Meeting({ group, onFinish }) {
     setKeypadConfig(null);
 
     const lang = i18n.language || 'hi';
-    const spoken = lang === 'en'
-      ? `${member.name}, savings ${amt} rupees recorded`
-      : `${member.name}, बचत ${amt} रुपये जमा हुए`;
+    const spokenMap = {
+      hi: `${member.name}, बचत ${amt} रुपये जमा हुए`,
+      sat: `${member.name}, ᱵᱟᱪᱟᱣ ${amt} ᱴᱟᱠᱟ ᱡᱚᱢᱟ ᱮᱱᱟ`,
+      ho: `${member.name}, बचत ${amt} टका जमा हुबाएना`,
+      mun: `${member.name}, बचत ${amt} टका जमा जाना`,
+      en: `${member.name}, savings ${amt} rupees recorded`
+    };
+    const spoken = spokenMap[lang] || spokenMap.hi;
 
     // Direct synchronous execution on button click
     playChime('cash');
     triggerHaptic('success');
-    speak(spoken);
+    speak(spoken, { lang });
 
     setTripleModal({
       isOpen: true,
@@ -237,14 +288,19 @@ export default function Meeting({ group, onFinish }) {
     setKeypadConfig(null);
 
     const lang = i18n.language || 'hi';
-    const spoken = lang === 'en'
-      ? `${member.name}, loan repayment ${amt} rupees recorded`
-      : `${member.name}, किस्त ${amt} रुपये जमा हुई`;
+    const spokenMap = {
+      hi: `${member.name}, किस्त ${amt} रुपये जमा हुई`,
+      sat: `${member.name}, ᱠᱤᱥᱛᱤ ${amt} ᱴᱟᱠᱟ ᱡᱚᱢᱟ ᱮᱱᱟ`,
+      ho: `${member.name}, किस्ती ${amt} टका जमा हुबाएना`,
+      mun: `${member.name}, किस्ती ${amt} टका जमा जाना`,
+      en: `${member.name}, loan repayment ${amt} rupees recorded`
+    };
+    const spoken = spokenMap[lang] || spokenMap.hi;
 
     // Direct synchronous execution on button click
     playChime('cash');
     triggerHaptic('success');
-    speak(spoken);
+    speak(spoken, { lang });
 
     setTripleModal({
       isOpen: true,
@@ -350,7 +406,16 @@ export default function Meeting({ group, onFinish }) {
   const totalRepaymentsToday = Object.values(repaymentsMap)
     .reduce((sum, r) => sum + (Number(r.amount) || 0), 0);
 
+  useEffect(() => {
+    return () => {
+      stopVoiceRecognition();
+    };
+  }, []);
+
   const goToStep = (step) => {
+    stopVoiceRecognition();
+    setIsListening(false);
+    setVoiceFeedback('');
     playChime('tap');
     triggerHaptic('tap');
     setCurrentStep(step);
@@ -363,49 +428,6 @@ export default function Meeting({ group, onFinish }) {
         currentStep={currentStep}
         onStepClick={(stepId) => goToStep(stepId)}
       />
-
-      {/* Voice Action Bar (Universal voice command input for Meeting) */}
-      <div className="bg-gradient-to-r from-emerald-50 via-teal-50 to-emerald-50 border border-emerald-300/80 rounded-2xl p-3 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <button
-            type="button"
-            onClick={handleStartVoiceCommand}
-            className={`min-h-[44px] px-3.5 py-2 rounded-xl font-black text-xs sm:text-sm flex items-center justify-center gap-2 transition-all shadow-xs flex-shrink-0 ${
-              isListening
-                ? 'bg-rose-600 hover:bg-rose-700 text-white animate-pulse ring-4 ring-rose-200'
-                : 'bg-[#165A3E] hover:bg-[#124933] text-white active:scale-95'
-            }`}
-          >
-            {isListening ? (
-              <>
-                <Mic className="w-4 h-4 animate-bounce text-white" />
-                <span>सुन रहे हैं... (Listening)</span>
-              </>
-            ) : (
-              <>
-                <Mic className="w-4 h-4 text-amber-300" />
-                <span>बोलकर काम करें (Voice Action)</span>
-              </>
-            )}
-          </button>
-
-          <div className="text-[11px] sm:text-xs text-slate-700 font-bold truncate">
-            {voiceFeedback ? (
-              <span className="text-emerald-800 font-extrabold">{voiceFeedback}</span>
-            ) : currentStep === 1 ? (
-              <span className="text-slate-600">बोलें: <span className="text-emerald-800 font-extrabold">"सब उपस्थित"</span> या <span className="text-emerald-800 font-extrabold">"सीता उपस्थित"</span></span>
-            ) : (
-              <span className="text-slate-600">बोलें: <span className="text-emerald-800 font-extrabold">"सीता 100"</span> या <span className="text-emerald-800 font-extrabold">"पार्वती 50"</span></span>
-            )}
-          </div>
-        </div>
-
-        {isListening && (
-          <span className="text-[11px] font-bold text-rose-600 bg-rose-100 px-2 py-0.5 rounded-full animate-pulse self-start sm:self-auto">
-            LIVE MIC
-          </span>
-        )}
-      </div>
 
       {/* STEP 1: ATTENDANCE */}
       {currentStep === 1 && (
@@ -476,13 +498,56 @@ export default function Meeting({ group, onFinish }) {
                 onClick={handleSetAllDefaultSavings}
                 className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3 py-1.5 rounded-xl border border-emerald-300/40 active:scale-95 transition-all"
               >
-                सबका ₹{group?.weeklySaving || 100} तय करें
+                {t('meeting.set_all_default', { amount: group?.weeklySaving || 100 })}
               </button>
               <div className="text-right flex-shrink-0 pl-2 border-l border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase">{t('meeting.total_saved')}</span>
                 <div className="text-lg sm:text-xl font-black text-emerald-800 leading-none">₹{totalSavingsToday}</div>
               </div>
             </div>
+          </div>
+
+          {/* Prominent "बोलकर बताएं" Quick Action Banner in Step 2 */}
+          <div className="p-3 bg-gradient-to-r from-[#165A3E] to-[#0E3D2A] rounded-2xl text-white shadow-sm flex items-center justify-between gap-2.5 border border-emerald-700/60">
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <button
+                type="button"
+                onClick={handleStartVoiceCommand}
+                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shadow-xs flex-shrink-0 transition-all ${
+                  isListening
+                    ? 'bg-rose-500 text-white animate-pulse ring-4 ring-rose-200'
+                    : 'bg-amber-400 hover:bg-amber-300 text-slate-900 active:scale-95'
+                }`}
+                title={t('meeting.voice_action', 'बोलकर बताएं')}
+              >
+                {isListening ? <MicOff className="w-5 h-5 text-white animate-bounce" /> : <Mic className="w-5 h-5 text-slate-900" />}
+              </button>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="font-black text-xs sm:text-sm text-white truncate">
+                    {isListening ? t('meeting.listening', 'सुन रहे हैं... बोलिए') : t('meeting.voice_action', 'बोलकर बताएं')}
+                  </span>
+                  <span className="text-[8px] font-black bg-amber-400 text-slate-900 px-1 py-0.5 rounded uppercase flex-shrink-0">
+                    बोलकर
+                  </span>
+                </div>
+                <div className="text-[10px] sm:text-[11px] text-emerald-200 font-semibold truncate mt-0.5">
+                  {voiceFeedback || t('meeting.voice_hint_savings', 'बोलें: "सीता 100" या "पार्वती 50"')}
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleStartVoiceCommand}
+              className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all active:scale-95 flex-shrink-0 shadow-xs ${
+                isListening
+                  ? 'bg-rose-500 text-white animate-pulse'
+                  : 'bg-white text-[#165A3E] hover:bg-emerald-50'
+              }`}
+            >
+              {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
+            </button>
           </div>
 
           {/* Member Savings Cards Grid - Optimized Media Queries */}
@@ -621,10 +686,15 @@ export default function Meeting({ group, onFinish }) {
               type="button"
               onClick={() => {
                 const lang = i18n.language || 'hi';
-                const text = lang === 'en'
-                  ? `Meeting summary: ${presentCount} members present. Total savings ${totalSavingsToday} rupees, loan repayment ${totalRepaymentsToday} rupees.`
-                  : `बैठक सारांश: आज ${presentCount} सदस्य उपस्थित हैं। कुल बचत ${totalSavingsToday} रुपये और ऋण वापसी ${totalRepaymentsToday} रुपये जमा हुई।`;
-                speak(text, { lang: lang === 'en' ? 'en-IN' : 'hi-IN' });
+                const summaryTexts = {
+                  hi: `बैठक सारांश: आज ${presentCount} सदस्य उपस्थित हैं। कुल बचत ${totalSavingsToday} रुपये और ऋण वापसी ${totalRepaymentsToday} रुपये जमा हुई।`,
+                  sat: `ᱫᱩᱯᱲᱩᱵ ᱥᱟᱨᱟᱝᱥ: ᱛᱮᱦᱮᱧ ${presentCount} ᱥᱚᱦᱮᱫ ᱦᱟᱡᱤᱨ ᱢᱮᱱᱟᱜ ᱠᱚᱣᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ ${totalSavingsToday} ᱴᱟᱠᱟ ᱟᱨ ᱨᱤᱬ ᱨᱩᱣᱟᱹᱲ ${totalRepaymentsToday} ᱴᱟᱠᱟ ᱾`,
+                  ho: `मितिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर लोन वापसी ${totalRepaymentsToday} टका।`,
+                  mun: `मीटिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर ऋण वापसी ${totalRepaymentsToday} टका।`,
+                  en: `Meeting summary: ${presentCount} members present. Total savings ${totalSavingsToday} rupees, loan repayment ${totalRepaymentsToday} rupees.`
+                };
+                const text = summaryTexts[lang] || summaryTexts.hi;
+                speak(text, { lang });
               }}
               className="flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 px-3 py-1.5 rounded-full"
             >
@@ -746,7 +816,15 @@ export default function Meeting({ group, onFinish }) {
         isOpen={showLockDialog}
         title={t('meeting.confirm_lock_title')}
         description={t('meeting.confirm_lock_desc')}
-        voicePrompt="क्या आप बैठक समाप्त करके सभी हिसाब लॉक करना चाहती हैं?"
+        voicePrompt={
+          {
+            hi: 'क्या आप बैठक समाप्त करके सभी हिसाब लॉक करना चाहती हैं?',
+            sat: 'ᱪᱮᱫ ᱟᱢ ᱫᱩᱯᱲᱩᱵ ᱢᱩᱪᱟᱹᱫ ᱠᱟᱛᱮ ᱦᱤᱥᱟᱹᱵᱽ ᱞᱚᱠ ᱥᱟᱱᱟᱭᱮᱫ ᱢᱮᱭᱟ?',
+            ho: 'चिमता आम मीटिंग मुचाद केते हिसाब लॉक सनम तना?',
+            mun: 'चिमता आम मीटिंग मुचाद केते हिसाब लॉक सनम तना?',
+            en: 'Do you want to end the meeting and lock all accounts?'
+          }[i18n.language || 'hi'] || 'क्या आप बैठक समाप्त करके सभी हिसाब लॉक करना चाहती हैं?'
+        }
         confirmText={t('meeting.end_and_lock')}
         cancelText={t('common.cancel')}
         onConfirm={handleLockMeeting}

@@ -8,6 +8,12 @@ describe('Multi-Language Speech Sanitizer', () => {
     const sanitized = sanitizeSpokenText(olChikiSample, 'sat');
     expect(sanitized).toContain('500');
     expect(sanitized).not.toMatch(/[\u1C50-\u1C7F]/);
+
+    // Tests Ol Chiki title conversion
+    const titleSample = 'ᱥᱟᱠᱷᱤᱱᱤᱫᱷᱤ ᱳᱲᱟᱜ';
+    const titleSanitized = sanitizeSpokenText(titleSample, 'sat');
+    expect(titleSanitized).toContain('साखिनिधि');
+    expect(titleSanitized).toContain('ओड़ाग');
   });
 
   it('preserves clean Hindi and English strings', () => {
@@ -55,10 +61,13 @@ describe('Intelligent Meeting Voice Command Parser', () => {
   const members = [
     { id: 1, name: 'Sita Hansda' },
     { id: 2, name: 'Parvati Murmu' },
-    { id: 3, name: 'Malati Soren' }
+    { id: 3, name: 'Malati Soren' },
+    { id: 4, name: 'Sumitra Tudu' },
+    { id: 5, name: 'Birbaha Hembram' },
+    { id: 6, name: 'Salomi Soy' }
   ];
 
-  it('recognizes "all present" attendance commands', () => {
+  it('recognizes "all present" attendance commands across languages', () => {
     const res1 = parseMeetingVoiceCommand('सब उपस्थित', members);
     expect(res1.type).toBe('ALL_PRESENT');
 
@@ -67,9 +76,12 @@ describe('Intelligent Meeting Voice Command Parser', () => {
 
     const res3 = parseMeetingVoiceCommand('all present', members);
     expect(res3.type).toBe('ALL_PRESENT');
+
+    const res4 = parseMeetingVoiceCommand('सोबेन मेनाको', members);
+    expect(res4.type).toBe('ALL_PRESENT');
   });
 
-  it('recognizes member savings recording command ("सीता 100", "Parvati 200")', () => {
+  it('recognizes member savings recording command across names and scripts', () => {
     const res1 = parseMeetingVoiceCommand('सीता 100', members);
     expect(res1.type).toBe('RECORD_SAVING');
     expect(res1.member.id).toBe(1);
@@ -84,6 +96,22 @@ describe('Intelligent Meeting Voice Command Parser', () => {
     expect(res3.type).toBe('RECORD_SAVING');
     expect(res3.member.id).toBe(3);
     expect(res3.amount).toBe(200);
+
+    // Tests previously failing names:
+    const res4 = parseMeetingVoiceCommand('सुमित्रा 100', members);
+    expect(res4.type).toBe('RECORD_SAVING');
+    expect(res4.member.id).toBe(4);
+    expect(res4.amount).toBe(100);
+
+    const res5 = parseMeetingVoiceCommand('बिरबाहा 200', members);
+    expect(res5.type).toBe('RECORD_SAVING');
+    expect(res5.member.id).toBe(5);
+    expect(res5.amount).toBe(200);
+
+    const res6 = parseMeetingVoiceCommand('सलोमी 50', members);
+    expect(res6.type).toBe('RECORD_SAVING');
+    expect(res6.member.id).toBe(6);
+    expect(res6.amount).toBe(50);
   });
 
   it('recognizes individual member attendance ("सीता उपस्थित", "पार्वती गैरहाजिर")', () => {

@@ -1,7 +1,7 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Delete, Mic, MicOff, RotateCcw, Volume2 } from 'lucide-react';
-import { triggerHaptic, startVoiceRecognition, speak, playChime } from '../lib/voice';
+import { triggerHaptic, startVoiceRecognition, stopVoiceRecognition, speak, playChime } from '../lib/voice';
 import { useTranslation } from 'react-i18next';
 
 /**
@@ -18,6 +18,12 @@ export default function AmountKeypad({
   const { t, i18n } = useTranslation();
   const [isListening, setIsListening] = useState(false);
   const [speechFeedback, setSpeechFeedback] = useState('');
+
+  useEffect(() => {
+    return () => {
+      stopVoiceRecognition();
+    };
+  }, []);
 
   const numValue = parseInt(value, 10) || 0;
 
@@ -43,11 +49,25 @@ export default function AmountKeypad({
     setSpeechFeedback('');
   };
 
+  const formatAmountSpoken = (amt) => {
+    const lang = i18n.language || 'hi';
+    const num = Number(amt) || 0;
+    const spokenMap = {
+      hi: `${num} रुपये`,
+      sat: `${num} ᱴᱟᱠᱟ`,
+      ho: `${num} टका`,
+      mun: `${num} टका`,
+      en: `${num} rupees`
+    };
+    return { text: spokenMap[lang] || spokenMap.hi, lang };
+  };
+
   const handleQuickChip = (chipAmount) => {
     playChime('coin');
     triggerHaptic('tap');
     onChange(String(chipAmount));
-    speak(`${chipAmount} रुपये`);
+    const { text, lang } = formatAmountSpoken(chipAmount);
+    speak(text, { lang });
   };
 
   // Convert amount to simple words
@@ -66,29 +86,35 @@ export default function AmountKeypad({
   const handleSpeakCurrentAmount = () => {
     playChime('coin');
     triggerHaptic('tap');
-    const msg = numValue > 0 ? `${numValue} रुपये` : 'शून्य रुपये';
-    speak(msg);
+    const { text, lang } = formatAmountSpoken(numValue);
+    speak(text, { lang });
   };
 
   const handleMicToggle = () => {
     if (isListening) {
+      stopVoiceRecognition();
       setIsListening(false);
+      setSpeechFeedback('');
       return;
     }
 
     setIsListening(true);
-    setSpeechFeedback('सुन रहे हैं... (Listening)');
+    setSpeechFeedback(t('meeting.listening', 'सुन रहे हैं... बोलिए'));
     triggerHaptic('tap');
 
     startVoiceRecognition({
       lang: i18n.language === 'en' ? 'en-IN' : 'hi-IN',
       onResult: ({ transcript, amount }) => {
+        stopVoiceRecognition();
         setIsListening(false);
         if (amount) {
           onChange(String(amount));
           setSpeechFeedback(`पहचाना: ₹${amount}`);
           triggerHaptic('success');
-          speak(`${amount} रुपये`);
+          const { text, lang } = formatAmountSpoken(amount);
+          setTimeout(() => {
+            speak(text, { lang });
+          }, 200);
         } else {
           setSpeechFeedback(`'${transcript}' नहीं समझा, बटन से दर्ज करें`);
           triggerHaptic('error');
@@ -96,7 +122,11 @@ export default function AmountKeypad({
       },
       onError: (err) => {
         setIsListening(false);
-        setSpeechFeedback('माइक शुरू नहीं हुआ, बटन का उपयोग करें');
+        if (err && (err.error === 'no-speech' || err.error === 'aborted')) {
+          setSpeechFeedback('');
+        } else {
+          setSpeechFeedback('माइक शुरू नहीं हुआ, बटन का उपयोग करें');
+        }
       },
       onEnd: () => {
         setIsListening(false);
@@ -110,8 +140,8 @@ export default function AmountKeypad({
     <div className="w-full flex flex-col items-center">
       {/* Big Display Window */}
       <div className="w-full bg-white border-2 border-emerald-600/30 rounded-3xl p-4 shadow-sm mb-4 text-center">
-        <div className="text-sm font-semibold text-slate-500 mb-1">
-          दर्ज राशि (Entered Amount)
+        <div className="text-xs sm:text-sm font-bold text-slate-500 mb-1">
+          {t('meeting.entered_amount', 'दर्ज राशि')}
         </div>
         <div className="flex items-center justify-center gap-2 text-4xl sm:text-5xl font-black text-emerald-900 tracking-tight">
           <span className="text-3xl text-emerald-700 font-bold">₹</span>
@@ -182,8 +212,8 @@ export default function AmountKeypad({
                 onClick={handleBackspace}
                 className="min-h-[62px] rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-base flex flex-col items-center justify-center border border-amber-200 shadow-sm"
               >
-                <Delete className="w-6 h-6" />
-                <span>हटाएं</span>
+                <Delete className="w-5 h-5" />
+                <span className="text-[11px] font-bold">{t('meeting.clear_btn', 'हटाएं')}</span>
               </motion.button>
             );
           }
@@ -202,20 +232,22 @@ export default function AmountKeypad({
         })}
       </div>
 
-      {/* Voice Mic Button */}
-      <div className="w-full flex gap-3">
+      {/* Voice Mic Button - Always visible with label on all screen sizes */}
+      <div className="w-full flex gap-2.5">
         <motion.button
           type="button"
           whileTap={{ scale: 0.95 }}
           onClick={handleMicToggle}
-          className={`min-h-[58px] px-4 rounded-2xl font-bold text-lg flex items-center justify-center gap-2 border-2 transition-all ${
+          className={`min-h-[56px] px-3.5 sm:px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border-2 transition-all flex-shrink-0 ${
             isListening
-              ? 'bg-red-500 text-white border-red-600 animate-pulse'
-              : 'bg-white text-slate-700 border-slate-300 hover:border-[#1B6B4A]'
+              ? 'bg-rose-600 text-white border-rose-700 animate-pulse ring-4 ring-rose-200'
+              : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
           }`}
         >
-          {isListening ? <MicOff className="w-6 h-6" /> : <Mic className="w-6 h-6 text-[#1B6B4A]" />}
-          <span className="hidden sm:inline">{isListening ? 'रुकें' : 'बोलकर बताएं'}</span>
+          {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-emerald-700" />}
+          <span className="whitespace-nowrap">
+            {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
+          </span>
         </motion.button>
 
         {onConfirm && (
@@ -227,7 +259,7 @@ export default function AmountKeypad({
               triggerHaptic('success');
               onConfirm(numValue);
             }}
-            className="flex-1 min-h-[58px] rounded-2xl bg-[#1B6B4A] hover:bg-[#155339] text-[#FFF9F0] font-bold text-xl flex items-center justify-center gap-2 shadow-md border-b-4 border-[#124933] disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex-1 min-h-[56px] rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-sm sm:text-base flex items-center justify-center gap-1.5 shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
           >
             <span>{confirmLabel}</span>
           </motion.button>

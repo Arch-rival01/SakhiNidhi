@@ -19,7 +19,7 @@ export default function SpeakButton({ text, ariaLabel = 'Read screen aloud', cla
 
     setIsPlaying(true);
     speak(text, {
-      lang: i18n.language === 'en' ? 'en-IN' : 'hi-IN',
+      lang: i18n.language || 'hi',
       onEnd: () => setIsPlaying(false)
     });
   };

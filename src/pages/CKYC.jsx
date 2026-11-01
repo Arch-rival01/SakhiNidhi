@@ -168,6 +168,8 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
     }
   };
 
+  const padCameraRef = useRef(null);
+
   const handleClear = () => {
     const canvas = canvasRef.current;
     if (!canvas) return;
@@ -181,12 +183,23 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
   const handleSave = () => {
     const canvas = canvasRef.current;
     if (!canvas || !hasDrawn) {
-      showToast('कृपया स्क्रीन पर हस्ताक्षर या अंगूठे का निशान लगाएं', 'info');
+      showToast(t('ckyc.draw_signature', 'कृपया स्क्रीन पर हस्ताक्षर या अंगूठे का निशान लगाएं'), 'info');
       return;
     }
     const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
     onSave(dataUrl);
     onClose();
+  };
+
+  const handlePadCameraCapture = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      onSave(ev.target.result);
+      onClose();
+    };
+    reader.readAsDataURL(file);
   };
 
   if (!isOpen) return null;
@@ -211,8 +224,18 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
         </div>
 
         <p className="text-[11px] text-slate-500 font-medium leading-tight">
-          उंगली या स्टाइलस पेन से बॉक्स के अंदर हस्ताक्षर करें या अंगूठे का निशान लगाएं।
+          {t('ckyc.signature_desc', 'उंगली या स्टाइलस पेन से बॉक्स के अंदर हस्ताक्षर करें या अंगूठे का निशान लगाएं।')}
         </p>
+
+        {/* Hidden Camera input for direct paper photo */}
+        <input
+          type="file"
+          accept="image/*"
+          capture="environment"
+          ref={padCameraRef}
+          onChange={handlePadCameraCapture}
+          className="hidden"
+        />
 
         {/* Canvas area */}
         <div className="w-full h-44 bg-slate-50 rounded-2xl border-2 border-dashed border-slate-300 relative overflow-hidden touch-none flex items-center justify-center">
@@ -231,34 +254,46 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
           {!hasDrawn && (
             <div className="absolute pointer-events-none text-center text-slate-400 text-xs font-semibold">
               <span className="block text-base">✍️</span>
-              यहां उंगली से हस्ताक्षर करें
+              {t('ckyc.draw_here', 'यहां उंगली से हस्ताक्षर करें')}
             </div>
           )}
         </div>
 
         {/* Action buttons */}
-        <div className="flex items-center justify-between gap-2 pt-1">
-          <button
-            type="button"
-            onClick={handleClear}
-            className="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{t('ckyc.clear_signature', 'साफ़ करें')}</span>
-          </button>
+        <div className="flex items-center justify-between gap-2 pt-1 flex-wrap">
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleClear}
+              className="px-2.5 py-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-700 text-xs font-bold flex items-center gap-1 active:scale-95"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>{t('ckyc.clear_signature', 'साफ़ करें')}</span>
+            </button>
 
-          <div className="flex items-center gap-2">
+            {/* Direct Camera Button */}
+            <button
+              type="button"
+              onClick={() => padCameraRef.current?.click()}
+              className="px-2.5 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#165A3E] border border-emerald-300 text-xs font-black flex items-center gap-1 active:scale-95 shadow-2xs"
+            >
+              <Camera className="w-3.5 h-3.5 text-[#165A3E]" />
+              <span>{t('ckyc.click_photo', 'फोटो खींचे')}</span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={onClose}
-              className="px-3 py-2 rounded-xl text-slate-500 text-xs font-bold hover:bg-slate-100"
+              className="px-2.5 py-1.5 rounded-xl text-slate-500 text-xs font-bold hover:bg-slate-100"
             >
-              रद्द
+              {t('ckyc.cancel', 'रद्द')}
             </button>
             <button
               type="button"
               onClick={handleSave}
-              className="px-4 py-2 rounded-xl bg-[#165A3E] text-white text-xs font-black shadow-xs hover:bg-[#114631] active:scale-95 flex items-center gap-1"
+              className="px-3.5 py-1.5 rounded-xl bg-[#165A3E] text-white text-xs font-black shadow-xs hover:bg-[#114631] active:scale-95 flex items-center gap-1"
             >
               <Check className="w-3.5 h-3.5" />
               <span>{t('ckyc.save_signature', 'सुरक्षित करें')}</span>
@@ -308,6 +343,7 @@ export default function CKYC({ group, onNavigate }) {
   const aadhaarInputRef = useRef(null);
   const panInputRef = useRef(null);
   const signatureInputRef = useRef(null);
+  const signatureCameraRef = useRef(null);
   const passbookInputRef = useRef(null);
 
   useEffect(() => {
@@ -459,12 +495,27 @@ export default function CKYC({ group, onNavigate }) {
           name: formState.name,
           ckycStatus
         });
+        const lang = i18n.language || 'hi';
         if (isFullyVerified) {
           showToast(`${formState.name} का CKYC पूर्ण रूप से सत्यापित हो गया!`, 'success');
-          speak(`${formState.name} का CKYC और दस्तावेज़ सचिव द्वारा पूर्ण सत्यापित हो गया।`);
+          const spokenVerified = {
+            hi: `${formState.name} का CKYC पूर्ण रूप से सत्यापित हो गया।`,
+            sat: `${formState.name} ᱟᱜ CKYC ᱯᱩᱨᱟᱹ ᱥᱟᱹᱨᱤ ᱮᱱᱟ ᱾`,
+            ho: `${formState.name} आः CKYC पूरा सत्यापित हुबाएना।`,
+            mun: `${formState.name} आः CKYC पूरा सत्यापित जाना।`,
+            en: `${formState.name}'s CKYC has been successfully verified.`
+          };
+          speak(spokenVerified[lang] || spokenVerified.hi, { lang });
         } else {
           showToast(`${formState.name} का विवरण सुरक्षित हुआ। सत्यापन अभी बाकी है।`, 'info');
-          speak(`${formState.name} का विवरण सहेज लिया गया है, लेकिन सत्यापन अभी बाकी है।`);
+          const spokenPending = {
+            hi: `${formState.name} का विवरण सहेज लिया गया है, लेकिन सत्यापन अभी बाकी है।`,
+            sat: `${formState.name} ᱟᱜ ᱚᱞ ᱥᱟᱧᱪᱟᱣ ᱮᱱᱟ, ᱢᱮᱱᱠᱷᱟᱱ ᱥᱟᱹᱨᱤ ᱵᱟᱹᱠᱤ ᱢᱮᱱᱟᱜ-ᱟ ᱾`,
+            ho: `${formState.name} आः विवरण सांचावेना, सत्यापन बाकी मेनाः।`,
+            mun: `${formState.name} आः विवरण सांचाव जाना, सत्यापन बाकी मेनाः।`,
+            en: `${formState.name}'s details saved, but verification is pending.`
+          };
+          speak(spokenPending[lang] || spokenPending.hi, { lang });
         }
       } else {
         // Add new member
@@ -477,12 +528,27 @@ export default function CKYC({ group, onNavigate }) {
           name: formState.name,
           ckycStatus
         });
+        const lang = i18n.language || 'hi';
         if (isFullyVerified) {
           showToast(`नया सदस्य ${formState.name} सत्यापित CKYC सहित जोड़ा गया!`, 'success');
-          speak(`नया सदस्य ${formState.name} पूर्ण CKYC सहित जुड़ गया।`);
+          const spokenAddVerified = {
+            hi: `नया सदस्य ${formState.name} पूर्ण CKYC सहित जुड़ गया।`,
+            sat: `ᱱᱟᱶᱟ ᱥᱚᱦᱮᱫ ${formState.name} ᱥᱟᱹᱨᱤ CKYC ᱥᱟᱶ ᱥᱮᱞᱮᱫ ᱮᱱᱟ ᱾`,
+            ho: `नवा सदस्य ${formState.name} पूरा CKYC सांचावेना।`,
+            mun: `नवा सदस्य ${formState.name} पूरा CKYC सांचाव जाना।`,
+            en: `New member ${formState.name} added with verified CKYC.`
+          };
+          speak(spokenAddVerified[lang] || spokenAddVerified.hi, { lang });
         } else {
           showToast(`नया सदस्य ${formState.name} जोड़ा गया। सत्यापन अभी बाकी है।`, 'info');
-          speak(`नया सदस्य ${formState.name} जोड़ा गया, लेकिन सत्यापन अभी बाकी है।`);
+          const spokenAddPending = {
+            hi: `नया सदस्य ${formState.name} जोड़ा गया, लेकिन सत्यापन अभी बाकी है।`,
+            sat: `ᱱᱟᱶᱟ ᱥᱚᱦᱮᱫ ${formState.name} ᱥᱮᱞᱮᱫ ᱮᱱᱟ, ᱢᱮᱱᱠᱷᱟᱱ ᱥᱟᱹᱨᱤ ᱵᱟᱹᱠᱤ ᱢᱮᱱᱟᱜ-ᱟ ᱾`,
+            ho: `नवा सदस्य ${formState.name} जोड़ायेना, सत्यापन बाकी मेनाः।`,
+            mun: `नवा सदस्य ${formState.name} जोड़ाव जाना, सत्यापन बाकी मेनाः।`,
+            en: `New member ${formState.name} added, but verification is pending.`
+          };
+          speak(spokenAddPending[lang] || spokenAddPending.hi, { lang });
         }
       }
 
@@ -688,22 +754,22 @@ export default function CKYC({ group, onNavigate }) {
                       </h3>
                       {member.role === 'leader' && (
                         <span className="text-[8px] font-black text-[#165A3E] bg-emerald-100 px-1 py-0.5 rounded uppercase flex-shrink-0">
-                          अध्यक्ष
+                          {t('ckyc.role_leader', 'अध्यक्ष')}
                         </span>
                       )}
                       {member.role === 'treasurer' && (
                         <span className="text-[8px] font-black text-[#E8892B] bg-amber-100 px-1 py-0.5 rounded uppercase flex-shrink-0">
-                          सचिव
+                          {t('ckyc.role_treasurer', 'सचिव')}
                         </span>
                       )}
                     </div>
 
                     <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
-                      {member.guardianName ? `पति/पिता: ${member.guardianName}` : `फोन: ${member.phone || 'उपलब्ध नहीं'}`}
+                      {member.guardianName ? `${t('ckyc.guardian_name', 'पति/पिता')}: ${member.guardianName}` : `${t('ckyc.mobile_no', 'फोन')}: ${member.phone || '—'}`}
                     </div>
 
                     <div className="text-[10px] font-mono text-slate-400 truncate">
-                      {member.ckycNumber ? `ID: ${member.ckycNumber}` : `गांव: ${member.village || group?.village || 'झारखंड'}`}
+                      {member.ckycNumber ? `ID: ${member.ckycNumber}` : `${t('ckyc.village', 'गांव')}: ${member.village || group?.village || 'झारखंड'}`}
                     </div>
                   </div>
                 </div>
@@ -727,19 +793,19 @@ export default function CKYC({ group, onNavigate }) {
               {/* 5 Compact Document Status Checklist Pills */}
               <div className="grid grid-cols-5 gap-1 pt-1.5 border-t border-slate-100 text-center">
                 <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                  आधार {hasAadhaar ? '✓' : '✗'}
+                  {t('ckyc.badge_aadhaar', 'आधार')} {hasAadhaar ? '✓' : '✗'}
                 </div>
                 <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                  {member.hasNoPan ? 'F60 ✓' : `पैन ${hasPan ? '✓' : '✗'}`}
+                  {member.hasNoPan ? 'F60 ✓' : `${t('ckyc.badge_pan', 'पैन')} ${hasPan ? '✓' : '✗'}`}
                 </div>
                 <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                  फ़ोटो {hasPhoto ? '✓' : '✗'}
+                  {t('ckyc.badge_photo', 'फ़ोटो')} {hasPhoto ? '✓' : '✗'}
                 </div>
                 <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                  हस्ताक्षर {hasSignature ? '✓' : '✗'}
+                  {t('ckyc.badge_sign', 'हस्ताक्षर')} {hasSignature ? '✓' : '✗'}
                 </div>
                 <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
-                  पासबुक {hasPassbook ? '✓' : '✗'}
+                  {t('ckyc.badge_bank', 'बैंक')} {hasPassbook ? '✓' : '✗'}
                 </div>
               </div>
 
@@ -771,7 +837,7 @@ export default function CKYC({ group, onNavigate }) {
       {filteredMembers.length === 0 && (
         <div className="p-6 text-center bg-white rounded-2xl border border-slate-200">
           <p className="text-xs sm:text-sm font-bold text-slate-500">
-            कोई सदस्य नहीं मिला। नया सदस्य जोड़ने के लिए ऊपर बटन दबाएं।
+            {t('ckyc.no_members_found', 'कोई सदस्य नहीं मिला। नया सदस्य जोड़ने के लिए ऊपर बटन दबाएं।')}
           </p>
         </div>
       )}
@@ -794,9 +860,9 @@ export default function CKYC({ group, onNavigate }) {
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-black text-sm sm:text-base truncate">
-                      {selectedMember ? `${selectedMember.name} - CKYC सत्यापन` : 'नया सदस्य जोड़ें व CKYC दर्ज करें'}
+                      {selectedMember ? `${selectedMember.name} - ${t('ckyc.title', 'CKYC सत्यापन')}` : t('ckyc.add_member', 'नया सदस्य जोड़ें व CKYC दर्ज करें')}
                     </h3>
-                    <p className="text-[10px] text-emerald-200 truncate">सचिव द्वारा भौतिक दस्तावेजों की जांच</p>
+                    <p className="text-[10px] text-emerald-200 truncate">{t('ckyc.sachiv_check', 'सचिव द्वारा भौतिक दस्तावेजों की जांच')}</p>
                   </div>
                 </div>
 
@@ -815,12 +881,12 @@ export default function CKYC({ group, onNavigate }) {
                 <div>
                   <h4 className="text-[11px] font-black text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                     <Users className="w-3.5 h-3.5 text-[#165A3E]" />
-                    <span>1. सदस्य की बुनियादी जानकारी (Basic Info)</span>
+                    <span>{t('ckyc.basic_info', '1. सदस्य की बुनियादी जानकारी (Basic Info)')}</span>
                   </h4>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">पूरा नाम (Full Name) *</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.full_name', 'पूरा नाम')} *</label>
                       <input
                         type="text"
                         placeholder="उदा: सीता हांसदा"
@@ -831,7 +897,7 @@ export default function CKYC({ group, onNavigate }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">पिता / पति का नाम</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.guardian_name', 'पिता / पति का नाम')}</label>
                       <input
                         type="text"
                         placeholder="उदा: बिरसा हांसदा"
@@ -842,7 +908,7 @@ export default function CKYC({ group, onNavigate }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">मोबाइल नंबर (Mobile No)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.mobile_no', 'मोबाइल नंबर')}</label>
                       <input
                         type="tel"
                         placeholder="+91 9835123400"
@@ -853,20 +919,20 @@ export default function CKYC({ group, onNavigate }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">समूह में पद (Role)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.role', 'समूह में पद')}</label>
                       <select
                         value={formState.role}
                         onChange={(e) => setFormState({ ...formState, role: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold bg-white focus:border-[#165A3E]"
                       >
-                        <option value="member">सदस्य (Member)</option>
-                        <option value="leader">अध्यक्ष (President/Leader)</option>
-                        <option value="treasurer">सचिव (Secretary)</option>
+                        <option value="member">{t('ckyc.role_member', 'सदस्य (Member)')}</option>
+                        <option value="leader">{t('ckyc.role_leader', 'अध्यक्ष (President/Leader)')}</option>
+                        <option value="treasurer">{t('ckyc.role_treasurer', 'सचिव (Secretary)')}</option>
                       </select>
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">जन्म तिथि (DOB)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.dob', 'जन्म तिथि')}</label>
                       <input
                         type="date"
                         value={formState.dob}
@@ -876,7 +942,7 @@ export default function CKYC({ group, onNavigate }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">गांव / टोला (Village)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.village', 'गांव / टोला')}</label>
                       <input
                         type="text"
                         value={formState.village}
@@ -891,7 +957,7 @@ export default function CKYC({ group, onNavigate }) {
                 <div className="pt-2 border-t border-slate-200">
                   <h4 className="text-[11px] font-black text-slate-700 uppercase tracking-wider mb-2 flex items-center gap-1.5">
                     <CreditCard className="w-3.5 h-3.5 text-[#165A3E]" />
-                    <span>2. दस्तावेज़ एवं सत्यापन अपलोड (OVD Upload)</span>
+                    <span>{t('ckyc.ovd_section', '2. दस्तावेज़ एवं सत्यापन अपलोड (OVD Upload)')}</span>
                   </h4>
 
                   <div className="space-y-2.5">
@@ -904,7 +970,7 @@ export default function CKYC({ group, onNavigate }) {
                         <input
                           type="text"
                           maxLength={14}
-                          placeholder="12-अंकों का आधार नंबर"
+                          placeholder={t('ckyc.aadhaar_placeholder', '12-अंकों का आधार नंबर')}
                           value={formState.aadhaarNumber}
                           onChange={(e) => setFormState({ ...formState, aadhaarNumber: e.target.value })}
                           className="mt-1 w-full max-w-xs px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
@@ -915,11 +981,11 @@ export default function CKYC({ group, onNavigate }) {
                         {formState.aadhaarDoc && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: 'आधार कार्ड', dataUrl: formState.aadhaarDoc })}
+                            onClick={() => setPreviewDoc({ title: t('ckyc.aadhaar', 'आधार कार्ड'), dataUrl: formState.aadhaarDoc })}
                             className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>देखें</span>
+                            <span>{t('ckyc.view', 'देखें')}</span>
                           </button>
                         )}
 
@@ -938,7 +1004,7 @@ export default function CKYC({ group, onNavigate }) {
                           className="py-1 px-2.5 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
                         >
                           <Camera className="w-3.5 h-3.5" />
-                          <span>{formState.aadhaarDoc ? 'दोबारा अपलोड' : 'अपलोड'}</span>
+                          <span>{formState.aadhaarDoc ? t('ckyc.reupload', 'दोबारा अपलोड') : t('ckyc.upload', 'अपलोड')}</span>
                         </button>
                       </div>
                     </div>
@@ -955,7 +1021,7 @@ export default function CKYC({ group, onNavigate }) {
                               onChange={(e) => setFormState({ ...formState, hasNoPan: e.target.checked })}
                               className="rounded text-[#165A3E]"
                             />
-                            <span>पैन नहीं है (Form 60)</span>
+                            <span>{t('ckyc.no_pan_checkbox', 'पैन नहीं है (Form 60)')}</span>
                           </label>
                         </div>
 
@@ -963,14 +1029,14 @@ export default function CKYC({ group, onNavigate }) {
                           <input
                             type="text"
                             maxLength={10}
-                            placeholder="10-अक्षरों का पैन (ABCDE1234F)"
+                            placeholder={t('ckyc.pan_placeholder', '10-अक्षरों का पैन (ABCDE1234F)')}
                             value={formState.panNumber}
                             onChange={(e) => setFormState({ ...formState, panNumber: e.target.value.toUpperCase() })}
                             className="mt-1 w-full max-w-xs px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                           />
                         ) : (
                           <span className="text-[10px] text-slate-500 font-semibold block mt-0.5">
-                            फॉर्म 60 स्व-घोषणा पत्र मान्य होगा।
+                            {t('ckyc.form60_note', 'फॉर्म 60 स्व-घोषणा पत्र मान्य होगा।')}
                           </span>
                         )}
                       </div>
@@ -979,11 +1045,11 @@ export default function CKYC({ group, onNavigate }) {
                         {formState.panDoc && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: 'पैन कार्ड / Form 60', dataUrl: formState.panDoc })}
+                            onClick={() => setPreviewDoc({ title: `${t('ckyc.pan', 'पैन कार्ड')} / Form 60`, dataUrl: formState.panDoc })}
                             className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>देखें</span>
+                            <span>{t('ckyc.view', 'देखें')}</span>
                           </button>
                         )}
 
@@ -1002,7 +1068,7 @@ export default function CKYC({ group, onNavigate }) {
                           className="py-1 px-2.5 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
                         >
                           <Camera className="w-3.5 h-3.5" />
-                          <span>{formState.panDoc ? 'दोबारा अपलोड' : 'अपलोड'}</span>
+                          <span>{formState.panDoc ? t('ckyc.reupload', 'दोबारा अपलोड') : t('ckyc.upload', 'अपलोड')}</span>
                         </button>
                       </div>
                     </div>
@@ -1023,7 +1089,7 @@ export default function CKYC({ group, onNavigate }) {
                         )}
                         <div className="min-w-0">
                           <label className="block text-xs font-bold text-slate-800">{t('ckyc.photo', 'सदस्य का लाइव फ़ोटो')} *</label>
-                          <span className="text-[10px] text-slate-500 font-medium truncate block">चेहरे की स्पष्ट तस्वीर खींचें</span>
+                          <span className="text-[10px] text-slate-500 font-medium truncate block">{t('ckyc.photo_hint', 'चेहरे की स्पष्ट तस्वीर खींचें')}</span>
                         </div>
                       </div>
 
@@ -1043,12 +1109,12 @@ export default function CKYC({ group, onNavigate }) {
                           className="py-1 px-2.5 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
                         >
                           <Camera className="w-3.5 h-3.5" />
-                          <span>{formState.photoDoc ? 'फोटो बदलें' : 'फोटो खींचे'}</span>
+                          <span>{formState.photoDoc ? t('ckyc.change_photo', 'फोटो बदलें') : t('ckyc.click_photo', 'फोटो खींचे')}</span>
                         </button>
                       </div>
                     </div>
 
-                    {/* D. Signature / Thumb Print (हस्ताक्षर / अंगूठे का निशान) */}
+                    {/* D. Signature / Thumb Print (हस्ताक्षर / अंगूठे का निशान) - Direct Mobile Camera Click Added */}
                     <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2">
                       <div className="flex items-center gap-2.5 min-w-0">
                         {formState.signatureDoc ? (
@@ -1067,23 +1133,34 @@ export default function CKYC({ group, onNavigate }) {
                             {t('ckyc.signature_thumb', 'हस्ताक्षर या अंगूठे का निशान')} *
                           </label>
                           <span className="text-[10px] text-slate-500 font-medium truncate block">
-                            कागज़ का फोटो या स्क्रीन पर दस्तखत
+                            {t('ckyc.signature_hint', 'कागज़ का फोटो या स्क्रीन पर दस्तखत')}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-1.5 flex-shrink-0">
+                      <div className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap flex-shrink-0">
                         {formState.signatureDoc && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: 'हस्ताक्षर / अंगूठा', dataUrl: formState.signatureDoc })}
+                            onClick={() => setPreviewDoc({ title: t('ckyc.signature', 'हस्ताक्षर / अंगूठा'), dataUrl: formState.signatureDoc })}
                             className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>देखें</span>
+                            <span>{t('ckyc.view', 'देखें')}</span>
                           </button>
                         )}
 
+                        {/* Direct Mobile Camera Input for Signature/Thumb Click */}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture="environment"
+                          ref={signatureCameraRef}
+                          onChange={(e) => handleFileUpload(e, 'signatureDoc')}
+                          className="hidden"
+                        />
+
+                        {/* File Upload from Gallery */}
                         <input
                           type="file"
                           accept="image/*"
@@ -1092,24 +1169,35 @@ export default function CKYC({ group, onNavigate }) {
                           className="hidden"
                         />
 
-                        {/* Draw on screen */}
+                        {/* 1. Direct Camera Button */}
+                        <button
+                          type="button"
+                          onClick={() => signatureCameraRef.current?.click()}
+                          className="py-1 px-2.5 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
+                          title="फोन कैमरा से हस्ताक्षर या अंगूठे की सीधी फोटो लें"
+                        >
+                          <Camera className="w-3.5 h-3.5" />
+                          <span>{t('ckyc.click_photo', 'फोटो खींचे')}</span>
+                        </button>
+
+                        {/* 2. Draw on screen */}
                         <button
                           type="button"
                           onClick={() => setIsSignaturePadOpen(true)}
                           className="py-1 px-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs active:scale-95"
                         >
                           <PenTool className="w-3.5 h-3.5" />
-                          <span>स्क्रीन दस्तखत</span>
+                          <span>{t('ckyc.screen_sign', 'स्क्रीन दस्तखत')}</span>
                         </button>
 
-                        {/* Upload file */}
+                        {/* 3. Upload file from storage */}
                         <button
                           type="button"
                           onClick={() => signatureInputRef.current?.click()}
-                          className="py-1 px-2 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
+                          className="py-1 px-2 rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-700 text-[11px] font-bold flex items-center gap-1 shadow-2xs active:scale-95 border border-slate-300"
                         >
-                          <Camera className="w-3.5 h-3.5" />
-                          <span>अपलोड</span>
+                          <Upload className="w-3.5 h-3.5" />
+                          <span>{t('ckyc.upload', 'फ़ाइल')}</span>
                         </button>
                       </div>
                     </div>
@@ -1121,14 +1209,14 @@ export default function CKYC({ group, onNavigate }) {
                         <div className="grid grid-cols-2 gap-1.5 mt-1">
                           <input
                             type="text"
-                            placeholder="खाता नंबर (A/C No)"
+                            placeholder={t('ckyc.account_no', 'खाता नंबर (A/C No)')}
                             value={formState.accountNumber}
                             onChange={(e) => setFormState({ ...formState, accountNumber: e.target.value })}
                             className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                           />
                           <input
                             type="text"
-                            placeholder="IFSC कोड"
+                            placeholder={t('ckyc.ifsc_code', 'IFSC कोड')}
                             value={formState.ifscCode}
                             onChange={(e) => setFormState({ ...formState, ifscCode: e.target.value.toUpperCase() })}
                             className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
@@ -1140,11 +1228,11 @@ export default function CKYC({ group, onNavigate }) {
                         {formState.bankPassbookDoc && (
                           <button
                             type="button"
-                            onClick={() => setPreviewDoc({ title: 'बैंक पासबुक', dataUrl: formState.bankPassbookDoc })}
+                            onClick={() => setPreviewDoc({ title: t('ckyc.passbook', 'बैंक पासबुक'), dataUrl: formState.bankPassbookDoc })}
                             className="p-1.5 rounded-lg bg-emerald-100 text-emerald-800 text-[11px] font-bold flex items-center gap-1"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>देखें</span>
+                            <span>{t('ckyc.view', 'देखें')}</span>
                           </button>
                         )}
 
@@ -1163,7 +1251,7 @@ export default function CKYC({ group, onNavigate }) {
                           className="py-1 px-2.5 rounded-xl bg-[#165A3E] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs hover:bg-[#114631] active:scale-95"
                         >
                           <Camera className="w-3.5 h-3.5" />
-                          <span>{formState.bankPassbookDoc ? 'बदलें' : 'अपलोड'}</span>
+                          <span>{formState.bankPassbookDoc ? t('ckyc.reupload', 'बदलें') : t('ckyc.upload', 'अपलोड')}</span>
                         </button>
                       </div>
                     </div>
@@ -1198,7 +1286,7 @@ export default function CKYC({ group, onNavigate }) {
                   onClick={() => setIsEditing(false)}
                   className="px-3.5 py-2 rounded-xl border border-slate-300 font-bold text-xs text-slate-700 hover:bg-slate-100"
                 >
-                  रद्द करें
+                  {t('ckyc.cancel', 'रद्द करें')}
                 </button>
 
                 <button
@@ -1223,9 +1311,9 @@ export default function CKYC({ group, onNavigate }) {
           setFormState((prev) => ({ ...prev, signatureDoc: dataUrl }));
           playChime('coin');
           triggerHaptic('success');
-          showToast('हस्ताक्षर / अंगूठा सुरक्षित हो गया!', 'success');
+          showToast(t('ckyc.save_signature', 'हस्ताक्षर / अंगूठा सुरक्षित हो गया!'), 'success');
         }}
-        title={`${formState.name || 'सदस्य'} - हस्ताक्षर / अंगूठा`}
+        title={`${formState.name || 'सदस्य'} - ${t('ckyc.signature', 'हस्ताक्षर / अंगूठा')}`}
       />
 
       {/* 7. Document Preview Modal */}
@@ -1263,7 +1351,7 @@ export default function CKYC({ group, onNavigate }) {
                   onClick={() => setPreviewDoc(null)}
                   className="px-5 py-1.5 rounded-xl bg-slate-800 text-white font-bold text-xs"
                 >
-                  बंद करें (Close)
+                  {t('ckyc.close', 'बंद करें (Close)')}
                 </button>
               </div>
             </motion.div>

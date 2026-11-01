@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check } from 'lucide-react';
+import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import SpeakButton from '../components/SpeakButton';
@@ -7,7 +7,8 @@ import Toast from '../components/Toast';
 import { subscribeSyncStatus } from '../lib/sync';
 import { db } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
-import { triggerHaptic, playChime } from '../lib/voice';
+import { triggerHaptic, playChime, speak } from '../lib/voice';
+import { requestDevicePermissions, isDevicePermissionsGranted } from '../lib/permissions';
 
 const LANGUAGES = [
   { code: 'hi', label: 'हिन्दी' },
@@ -29,6 +30,16 @@ export default function AppShell({
   const [fundBalance, setFundBalance] = useState(0);
   const [syncState, setSyncState] = useState({ isOnline: true, status: 'unconfigured' });
   const [showLangMenu, setShowLangMenu] = useState(false);
+  const [showPermissionPrompt, setShowPermissionPrompt] = useState(() => !isDevicePermissionsGranted());
+
+  const handleGrantPermissions = async () => {
+    triggerHaptic('success');
+    const res = await requestDevicePermissions();
+    setShowPermissionPrompt(false);
+    if (res.success) {
+      speak(t('permissions.granted_voice', 'स्पीकर, माइक और कैमरा तैयार हैं'), { lang: i18n.language || 'hi' });
+    }
+  };
 
   const currentLangCode = i18n.language || 'hi';
   const currentLangLabel = LANGUAGES.find(l => l.code === currentLangCode)?.label || 'हिन्दी';
@@ -76,7 +87,20 @@ export default function AppShell({
     triggerHaptic('tap');
     changeAppLanguage(code);
     setShowLangMenu(false);
+
+    // Instant audible confirmation in the newly selected language
+    const voiceConfirmations = {
+      hi: 'हिन्दी भाषा चुनी गई',
+      sat: 'ᱥᱟᱱᱛᱟᱲᱤ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
+      ho: 'ᱦᱳ ᱡᱟᱜᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
+      mun: 'ᱢᱩᱱᱰᱟᱨᱤ ᱡᱟᱜᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
+      en: 'Language changed to English'
+    };
+    speak(voiceConfirmations[code] || 'भाषा बदल दी गई', { lang: code });
   };
+
+  // Derive narration live from current active language
+  const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
 
   return (
     <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A]">
@@ -264,9 +288,37 @@ export default function AppShell({
                 )}
               </div>
 
-              <SpeakButton text={screenNarration} />
+              <SpeakButton text={activeNarration} />
             </div>
           </div>
+
+          {/* Permission Prompt Banner for Android Speaker, Mic and Camera */}
+          {showPermissionPrompt && (
+            <div className="bg-gradient-to-r from-emerald-900 to-[#165A3E] text-white px-3.5 py-1.5 text-xs flex items-center justify-between gap-2 shadow-inner border-t border-emerald-700/60">
+              <div className="flex items-center gap-2 min-w-0">
+                <Volume2 className="w-4 h-4 text-amber-300 flex-shrink-0 animate-bounce" />
+                <span className="truncate text-xs font-bold text-white">
+                  {t('permissions.prompt', 'मोबाइल स्पीकर, माइक व कैमरा चालू करें')}
+                </span>
+              </div>
+              <div className="flex items-center gap-1.5 flex-shrink-0">
+                <button
+                  type="button"
+                  onClick={handleGrantPermissions}
+                  className="bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-900 font-black px-2.5 py-1 rounded-xl text-xs shadow-xs"
+                >
+                  {t('permissions.allow', 'अनुमति दें')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setShowPermissionPrompt(false)}
+                  className="text-white/60 hover:text-white p-1 rounded-lg"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {/* Show offline banner ONLY when actually offline */}
           {!syncState.isOnline && (

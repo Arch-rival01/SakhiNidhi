@@ -76,11 +76,15 @@ export default function Home({ onNavigate, group }) {
     playChime('tap');
     triggerHaptic('tap');
     const lang = i18n.language || 'hi';
-    let text = `समूह का कुल जमा कोष ${balanceData.fundBalance} रुपये है। कुल बचत ${balanceData.totalSavings} रुपये और बकाया ऋण ${balanceData.loansOutstanding} रुपये है।`;
-    if (lang === 'en') {
-      text = `Current group fund balance is ${balanceData.fundBalance} rupees. Total savings ${balanceData.totalSavings} rupees, and outstanding loans ${balanceData.loansOutstanding} rupees.`;
-    }
-    speak(text, { lang: lang === 'en' ? 'en-IN' : 'hi-IN' });
+    const balanceTexts = {
+      hi: `समूह का कुल जमा कोष ${balanceData.fundBalance} रुपये है। कुल बचत ${balanceData.totalSavings} रुपये और बकाया ऋण ${balanceData.loansOutstanding} रुपये है।`,
+      sat: `ᱜᱟᱶᱛᱟ ᱨᱮᱱᱟᱜ ᱡᱚᱢᱟ ᱯᱩᱸᱡᱤ ${balanceData.fundBalance} ᱴᱟᱠᱟ ᱠᱟᱱᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ ${balanceData.totalSavings} ᱴᱟᱠᱟ ᱟᱨ ᱵᱟᱹᱠᱤ ᱨᱤᱬ ${balanceData.loansOutstanding} ᱴᱟᱠᱟ ᱾`,
+      ho: `समिति रेनाः कुल जमा ${balanceData.fundBalance} टका मेनाः। कुल बचत ${balanceData.totalSavings} टका आर बाकी लोन ${balanceData.loansOutstanding} टका मेनाः।`,
+      mun: `समिति रेनाः कुल जमा ${balanceData.fundBalance} टका मेनाः। कुल बचत ${balanceData.totalSavings} टका आर बाकी ऋण ${balanceData.loansOutstanding} टका मेनाः।`,
+      en: `Current group fund balance is ${balanceData.fundBalance} rupees. Total savings ${balanceData.totalSavings} rupees, and outstanding loans ${balanceData.loansOutstanding} rupees.`
+    };
+    const text = balanceTexts[lang] || balanceTexts.hi;
+    speak(text, { lang });
   };
 
   return (

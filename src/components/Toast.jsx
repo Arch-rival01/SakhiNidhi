@@ -13,10 +13,11 @@ export default function Toast() {
 
   useEffect(() => {
     toastFn = (t) => {
-      setToasts((prev) => [...prev, t]);
+      // Keep only the latest single toast so notifications never stack or flood the screen
+      setToasts([t]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== t.id));
-      }, 3500);
+      }, 2400);
     };
     return () => { toastFn = null; };
   }, []);
