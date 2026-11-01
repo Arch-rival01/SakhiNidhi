@@ -72,7 +72,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                 सखीनिधि <span className="text-[#165A3E] font-extrabold text-sm sm:text-base">(SakhiNidhi)</span>
               </span>
               <span className="text-[10px] text-emerald-800 font-bold block">
-                Tribe 2026 • Women-led Enterprises
+                Idea Tribe 2026 • Women-led Enterprises
               </span>
             </div>
           </div>
@@ -122,7 +122,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
           <div className="lg:col-span-7 text-center lg:text-left space-y-5">
             <div className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-amber-50 border border-emerald-200/80 text-[#165A3E] px-4 py-1.5 rounded-full text-xs font-bold shadow-2xs">
               <span className="flex h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
-              <span>Tribe 2026 Hackathon • Women-led Enterprises</span>
+              <span>Idea Tribe 2026 Hackathon • Women-led Enterprises</span>
             </div>
 
             <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.15] tracking-tight">
@@ -144,7 +144,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                 className="min-h-[50px] px-6 py-3.5 rounded-2xl bg-[#E8892B] hover:bg-[#d97706] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md shadow-amber-900/10 active:scale-97 transition-all cursor-pointer"
               >
                 <Download className="w-5 h-5 stroke-[2.5]" />
-                <span>Download Android APK (9 MB)</span>
+                <span>Download Android APK</span>
               </a>
 
               <button
@@ -454,7 +454,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                   className="w-full sm:w-auto min-h-[50px] px-8 py-3.5 rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
                 >
                   <Download className="w-5 h-5 stroke-[2.4]" />
-                  <span>Download APK (9 MB)</span>
+                  <span>Download APK</span>
                 </a>
 
                 <a
@@ -480,7 +480,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                     1
                   </div>
                   <div className="font-bold text-xs text-slate-800">Download APK</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Click download button above (4.7 MB).</div>
+                  <div className="text-[11px] text-slate-500 mt-0.5">Click download button above.</div>
                 </div>
 
                 <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
@@ -520,7 +520,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
               ₹
             </div>
             <div>
-              <span className="font-black text-slate-800">सखीनिधि (SakhiNidhi)</span> • Tribe 2026 Hackathon
+              <span className="font-black text-slate-800">सखीनिधि (SakhiNidhi)</span> • Idea Tribe 2026 Hackathon
             </div>
           </div>
 

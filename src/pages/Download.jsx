@@ -29,7 +29,7 @@ export default function DownloadPage() {
   const handleDownloadApk = () => {
     playChime('cash');
     triggerHaptic('success');
-    showToast('Android APK (4.7 MB) डाउनलोड शुरू हो रहा है...', 'success');
+    showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
 
     // Primary download from Vercel static asset
     const link = document.createElement('a');
@@ -95,7 +95,7 @@ export default function DownloadPage() {
           </span>
           <span className="flex items-center gap-1 bg-[#E8892B] text-white text-[10px] font-black px-2.5 py-1 rounded-full uppercase">
             <PackageCheck className="w-3 h-3" />
-            <span>Android APK (4.7 MB)</span>
+            <span>Android APK</span>
           </span>
         </div>
 
@@ -114,7 +114,7 @@ export default function DownloadPage() {
             className="w-full min-h-[52px] px-5 py-3 rounded-2xl bg-[#E8892B] hover:bg-[#d97706] text-white font-black text-base flex items-center justify-center gap-2.5 shadow-md active:scale-97 transition-all cursor-pointer"
           >
             <Download className="w-5 h-5 stroke-[2.5]" />
-            <span>{t('download.download_button')} (9 MB)</span>
+            <span>{t('download.download_button')}</span>
           </a>
 
           <button
