@@ -23,6 +23,19 @@ public class MainActivity extends BridgeActivity {
                 // Allow audio/sound effects to play without requiring strict user gesture
                 settings.setMediaPlaybackRequiresUserGesture(false);
                 settings.setDomStorageEnabled(true);
+                settings.setAllowFileAccess(true);
+                settings.setAllowContentAccess(true);
+
+                // Enable WebView download handling for Android
+                webView.setDownloadListener((url, userAgent, contentDisposition, mimetype, contentLength) -> {
+                    try {
+                        android.content.Intent intent = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                        intent.setData(android.net.Uri.parse(url));
+                        startActivity(intent);
+                    } catch (Exception e) {
+                        e.printStackTrace();
+                    }
+                });
             }
 
             // Explicitly request Camera and Microphone permissions on Android 6.0+

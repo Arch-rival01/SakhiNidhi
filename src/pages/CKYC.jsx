@@ -368,7 +368,7 @@ export default function CKYC({ group, onNavigate }) {
     setFormState({
       name: '',
       guardianName: '',
-      phone: '+91 ',
+      phone: '',
       role: 'member',
       village: group?.village || 'झारखंड',
       dob: '1990-01-01',
@@ -579,26 +579,39 @@ export default function CKYC({ group, onNavigate }) {
 
   // Download Individual Member CKYC Dossier PDF
   const handleDownloadMemberPdf = (member) => {
-    playChime('tap');
-    triggerHaptic('success');
-    generateMemberCkycDossierPdf({
-      member,
-      group,
-      sachivName: 'सचिव (Secretary)'
-    });
-    showToast(`${member.name} CKYC Dossier PDF डाउनलोड हो गया`, 'success');
+    try {
+      playChime('tap');
+      triggerHaptic('success');
+      const targetMember = member || viewingPdf?.member || {};
+      generateMemberCkycDossierPdf({
+        member: targetMember,
+        group,
+        sachivName: 'सचिव (Secretary)',
+        save: true
+      });
+      showToast(`${targetMember.name || 'सदस्य'} CKYC Dossier PDF डाउनलोड हो गया`, 'success');
+    } catch (err) {
+      console.error('Download member PDF error:', err);
+      showToast('PDF डाउनलोड करने में समस्या आई', 'error');
+    }
   };
 
   // Download Group CKYC Register PDF
   const handleDownloadGroupRegisterPdf = () => {
-    playChime('cash');
-    triggerHaptic('success');
-    generateGroupCkycSummaryPdf({
-      group,
-      members,
-      sachivName: 'सचिव (Secretary)'
-    });
-    showToast('समूह का CKYC रजिस्टर PDF डाउनलोड हो गया', 'success');
+    try {
+      playChime('cash');
+      triggerHaptic('success');
+      generateGroupCkycSummaryPdf({
+        group,
+        members,
+        sachivName: 'सचिव (Secretary)',
+        save: true
+      });
+      showToast('समूह का CKYC रजिस्टर PDF डाउनलोड हो गया', 'success');
+    } catch (err) {
+      console.error('Download group register PDF error:', err);
+      showToast('PDF डाउनलोड करने में समस्या आई', 'error');
+    }
   };
 
   // Filter members strictly based on all documents
@@ -922,12 +935,13 @@ export default function CKYC({ group, onNavigate }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.mobile_no', 'मोबाइल नंबर')}</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.mobile_no', 'मोबाइल नंबर')} (Max 11)</label>
                       <input
                         type="tel"
-                        placeholder="+91 9835123400"
+                        maxLength={11}
+                        placeholder="9835123400"
                         value={formState.phone}
-                        onChange={(e) => setFormState({ ...formState, phone: e.target.value })}
+                        onChange={(e) => setFormState({ ...formState, phone: e.target.value.replace(/[^\d+]/g, '').slice(0, 11) })}
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
                       />
                     </div>
@@ -1230,9 +1244,10 @@ export default function CKYC({ group, onNavigate }) {
                           />
                           <input
                             type="text"
-                            placeholder={t('ckyc.ifsc_code', 'IFSC कोड')}
+                            maxLength={11}
+                            placeholder={`${t('ckyc.ifsc_code', 'IFSC कोड')} (11)`}
                             value={formState.ifscCode}
-                            onChange={(e) => setFormState({ ...formState, ifscCode: e.target.value.toUpperCase() })}
+                            onChange={(e) => setFormState({ ...formState, ifscCode: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 11) })}
                             className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                           />
                         </div>
