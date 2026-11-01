@@ -29,6 +29,38 @@ const ALLOWED_TABLES = new Set([
   'audit_log'
 ]);
 
+// In-Memory Rate Limiter (Sliding Window per IP)
+// Protects against API flooding, DDoS & brute force scrapers (Max 60 requests / 60 seconds per IP)
+const RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const MAX_REQUESTS_PER_WINDOW = 60;
+const ipRequests = new Map();
+
+function isRateLimited(ip) {
+  const now = Date.now();
+  const windowStart = now - RATE_LIMIT_WINDOW_MS;
+  const userTimestamps = ipRequests.get(ip) || [];
+
+  const activeTimestamps = userTimestamps.filter(t => t > windowStart);
+  if (activeTimestamps.length >= MAX_REQUESTS_PER_WINDOW) {
+    ipRequests.set(ip, activeTimestamps);
+    return true;
+  }
+
+  activeTimestamps.push(now);
+  ipRequests.set(ip, activeTimestamps);
+
+  // Periodic pruning if cache exceeds 3,000 entries
+  if (ipRequests.size > 3000) {
+    for (const [k, v] of ipRequests.entries()) {
+      if (!v.length || v[v.length - 1] < windowStart) {
+        ipRequests.delete(k);
+      }
+    }
+  }
+
+  return false;
+}
+
 export default async function handler(req, res) {
   // CORS Configuration
   res.setHeader('Access-Control-Allow-Credentials', 'true');
@@ -41,6 +73,25 @@ export default async function handler(req, res) {
 
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
+  }
+
+  // 1. Rate Limiting Check
+  const clientIp = req.headers['x-forwarded-for']?.split(',')[0]?.trim() || req.socket?.remoteAddress || 'unknown';
+  if (isRateLimited(clientIp)) {
+    res.setHeader('Retry-After', '60');
+    return res.status(429).json({
+      error: 'Too Many Requests',
+      message: 'Rate limit exceeded (60 requests/minute). Please wait before making more requests.'
+    });
+  }
+
+  // 2. Maximum Payload Size Guard (2 MB max)
+  const contentLength = parseInt(req.headers['content-length'] || '0', 10);
+  if (contentLength > 2 * 1024 * 1024) {
+    return res.status(413).json({
+      error: 'Payload Too Large',
+      message: 'Request payload exceeds the 2 MB limit.'
+    });
   }
 
   // Handle GET requests (e.g., list groups, status check)
