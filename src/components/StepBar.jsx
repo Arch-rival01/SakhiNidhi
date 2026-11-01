@@ -1,6 +1,8 @@
 import React from 'react';
-import { Users, PiggyBank, HandCoins, FileCheck } from 'lucide-react';
+import { View, Text, Pressable } from 'react-native';
+import { Users, PiggyBank, HandCoins, FileCheck } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
+import tw from '../lib/tw';
 
 /**
  * StepBar: Visual step progress with recognizable tribal/finance icons.
@@ -17,16 +19,16 @@ export default function StepBar({
   onStepClick
 }) {
   const { t } = useTranslation();
+  const progress = steps.length > 1 ? (currentStep - 1) / (steps.length - 1) : 0;
 
   return (
-    <div className="w-full bg-white border border-slate-200/80 rounded-2xl p-2 sm:p-2.5 shadow-sm mb-4">
-      <div className="flex items-center justify-between relative">
-        {/* Track Line */}
-        <div className="absolute left-6 right-6 top-1/2 -translate-y-1/2 h-1 bg-slate-200 -z-0" />
-        <div
-          className="absolute left-6 top-1/2 -translate-y-1/2 h-1 bg-[#165A3E] transition-all duration-300 -z-0"
-          style={{ width: `${((currentStep - 1) / (steps.length - 1)) * 100}%` }}
-        />
+    <View style={tw`w-full bg-white border border-slate-200/80 rounded-2xl p-2 shadow-sm mb-4`}>
+      <View style={tw`flex-row items-start justify-between`}>
+        {/* Track Line (behind the step circles, at circle centre height) */}
+        <View style={tw`absolute left-9 right-9 top-[17px] h-1 bg-slate-200`} />
+        <View style={tw`absolute left-9 right-9 top-[17px] h-1`}>
+          <View style={[tw`h-1 bg-[#165A3E]`, { width: `${progress * 100}%` }]} />
+        </View>
 
         {steps.map((s) => {
           const Icon = s.icon;
@@ -34,35 +36,37 @@ export default function StepBar({
           const isCompleted = currentStep > s.id;
 
           return (
-            <button
+            <Pressable
               key={s.id}
-              type="button"
               disabled={!onStepClick || (!isCompleted && !isActive)}
-              onClick={() => onStepClick && onStepClick(s.id)}
-              className="relative z-10 flex flex-col items-center group focus:outline-none flex-1"
+              onPress={() => onStepClick && onStepClick(s.id)}
+              style={tw`items-center flex-1`}
             >
-              <div
-                className={`w-9 h-9 sm:w-11 sm:h-11 rounded-full flex items-center justify-center font-bold text-xs sm:text-sm transition-all shadow-sm ${
+              <View
+                style={tw.style(
+                  'w-9 h-9 rounded-full items-center justify-center shadow-sm',
                   isActive
-                    ? 'bg-[#165A3E] text-white ring-4 ring-[#165A3E]/20 scale-105'
+                    ? 'bg-[#165A3E] border-4 border-[#165A3E]/20'
                     : isCompleted
-                    ? 'bg-emerald-600 text-white'
-                    : 'bg-white text-slate-400 border-2 border-slate-300'
-                }`}
+                    ? 'bg-emerald-600'
+                    : 'bg-white border-2 border-slate-300'
+                )}
               >
-                <Icon className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.2]" />
-              </div>
-              <span
-                className={`text-[9px] sm:text-[11px] font-bold mt-1 transition-colors text-center truncate max-w-[70px] ${
+                <Icon size={16} strokeWidth={2.2} color={isActive || isCompleted ? '#FFFFFF' : '#94A3B8'} />
+              </View>
+              <Text
+                numberOfLines={1}
+                style={tw.style(
+                  'text-[10px] font-bold mt-1 text-center max-w-[70px]',
                   isActive ? 'text-[#165A3E]' : isCompleted ? 'text-slate-700' : 'text-slate-400'
-                }`}
+                )}
               >
                 {t(`meeting.${s.key}`)}
-              </span>
-            </button>
+              </Text>
+            </Pressable>
           );
         })}
-      </div>
-    </div>
+      </View>
+    </View>
   );
 }

@@ -1,14 +1,38 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Sparkles, Users, Check, ArrowRight, ShieldCheck, Plus, Trash2, Landmark, ChevronRight, ArrowLeft } from 'lucide-react';
+import { View, Text, Pressable, TextInput, ScrollView, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Sparkles, Check, ArrowRight, ShieldCheck, Plus, Trash2, ChevronRight, ChevronDown, ArrowLeft } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import BigButton from '../components/BigButton';
 import { db, logAudit } from '../lib/db';
 import { loadDemoData } from '../lib/demoData';
 import { syncNow } from '../lib/sync';
+import { localStore } from '../lib/storage';
 import { showToast } from '../components/Toast';
 import { triggerHaptic, speak, playChime } from '../lib/voice';
+import tw from '../lib/tw';
+
+const LANGUAGE_OPTIONS = [
+  { code: 'hi', title: 'हिन्दी (Hindi)', desc: 'हिंदी में चलाएं और सुनें' },
+  { code: 'sat', title: 'ᱥᱟᱱᱛᱟᱲᱤ (Santhali)', desc: 'ᱚᱞ ᱪᱤᱠᱤ ᱞᱤᱯᱤ ᱛᱮ ᱪᱟᱞᱟᱣ ᱢᱮ' },
+  { code: 'ho', title: 'ᱦᱳ (Ho)', desc: 'हो भाषा रे चलाओ मे' },
+  { code: 'mun', title: 'ᱢᱩᱱᱰᱟᱨᱤ (Mundari)', desc: 'मुण्डारी भाषा रे चलाओ मे' },
+  { code: 'en', title: 'English', desc: 'Use in English language' }
+];
+
+const MEETING_DAYS = [
+  { value: 'Thursday', label: 'गुरुवार (Thursday)' },
+  { value: 'Friday', label: 'शुक्रवार (Friday)' },
+  { value: 'Saturday', label: 'शनिवार (Saturday)' },
+  { value: 'Sunday', label: 'रविवार (Sunday)' },
+  { value: 'Monday', label: 'सोमवार (Monday)' },
+  { value: 'Tuesday', label: 'मंगलवार (Tuesday)' },
+  { value: 'Wednesday', label: 'बुधवार (Wednesday)' }
+];
+
+const INPUT_CLASS = 'w-full min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-base bg-white text-slate-900';
+const PLACEHOLDER_COLOR = '#94A3B8';
 
 export default function Onboarding({ onComplete }) {
   const { t, i18n } = useTranslation();
@@ -17,6 +41,7 @@ export default function Onboarding({ onComplete }) {
   const [existingGroups, setExistingGroups] = useState([]);
   const [isLoadingGroups, setIsLoadingGroups] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showDayPicker, setShowDayPicker] = useState(false);
 
   useEffect(() => {
     async function fetchGroups() {
@@ -101,9 +126,7 @@ export default function Onboarding({ onComplete }) {
   const handlePickGroup = (grp) => {
     playChime('cash');
     triggerHaptic('success');
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('sakhinidhi_selected_group_id', String(grp.id));
-    }
+    localStore.setItem('sakhinidhi_selected_group_id', String(grp.id));
     showToast(`${grp.name} खोला गया`, 'success');
     speak(`${grp.name} सखी मंडल खोला गया।`);
     onComplete(grp);
@@ -143,10 +166,8 @@ export default function Onboarding({ onComplete }) {
       }
 
       await logAudit(groupId, 'ONBOARDING_COMPLETED', 'groups', groupId, { groupName, village, membersCount: members.length });
-      
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem('sakhinidhi_selected_group_id', String(groupId));
-      }
+
+      localStore.setItem('sakhinidhi_selected_group_id', String(groupId));
 
       // Immediately push to Supabase Cloud so all other phones receive it!
       syncNow().catch(err => console.warn('Cloud sync error on onboarding:', err));
@@ -160,393 +181,470 @@ export default function Onboarding({ onComplete }) {
     }
   };
 
+  const meetingDayLabel = (MEETING_DAYS.find(d => d.value === meetingDay) || MEETING_DAYS[0]).label;
+
   return (
-    <div className="min-h-[100dvh] bg-[#FFF9F0] px-4 py-8 max-w-lg mx-auto flex flex-col justify-between">
-      {/* Top Bar with Demo Button */}
-      <div>
-        <div className="flex items-center justify-between gap-2 mb-6">
-          <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-2xl bg-[#1B6B4A] text-white flex items-center justify-center font-black text-xl shadow">
-              ₹
-            </div>
-            <h1 className="font-black text-2xl text-[#1B6B4A]">सखीनिधि</h1>
-          </div>
+    <SafeAreaView edges={['top', 'bottom']} style={tw`flex-1 bg-[#FFF9F0]`}>
+      <KeyboardAvoidingView style={tw`flex-1`} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          style={tw`flex-1`}
+          contentContainerStyle={tw`flex-grow px-4 py-8`}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={tw`flex-1 w-full max-w-lg self-center justify-between`}>
+            {/* Top Bar with Demo Button */}
+            <View>
+              <View style={tw`flex-row items-center justify-between gap-2 mb-6`}>
+                <View style={tw`flex-row items-center gap-2`}>
+                  <View style={tw`w-10 h-10 rounded-2xl bg-[#1B6B4A] items-center justify-center shadow`}>
+                    <Text style={tw`text-white font-black text-xl`}>₹</Text>
+                  </View>
+                  <Text style={tw`font-black text-2xl text-[#1B6B4A]`}>सखीनिधि</Text>
+                </View>
 
-          <button
-            type="button"
-            onClick={handleLoadDemo}
-            disabled={isLoadingDemo}
-            className="flex items-center gap-1.5 bg-[#E8892B] hover:bg-[#d4781e] text-white px-3.5 py-2 rounded-2xl font-bold text-xs sm:text-sm shadow-md transition-all active:scale-95"
-          >
-            <Sparkles className="w-4 h-4" />
-            <span>{isLoadingDemo ? 'लोडिंग...' : 'Load Demo Data'}</span>
-          </button>
-        </div>
-
-        {/* If existing groups exist and user has not clicked 'Create New', show Samiti Selection */}
-        {existingGroups.length > 0 && !showCreateForm ? (
-          <motion.div initial={{ opacity: 0, y: 15 }} animate={{ opacity: 1, y: 0 }} className="space-y-4">
-            <div>
-              <h2 className="text-2xl font-black text-slate-800 mb-1">
-                सखी मंडल चुनें (Select Your Samiti)
-              </h2>
-              <p className="text-xs sm:text-sm font-semibold text-slate-500">
-                क्लाउड या फोन में दर्ज समूह। जिस समिति का काम करना है उसे चुनें:
-              </p>
-            </div>
-
-            <div className="space-y-2.5 max-h-[380px] overflow-y-auto pr-1">
-              {existingGroups.map((grp) => (
-                <div
-                  key={grp.id}
-                  onClick={() => handlePickGroup(grp)}
-                  className="p-4 rounded-2xl border-2 border-emerald-500/40 bg-white hover:border-[#165A3E] hover:bg-emerald-50/50 shadow-sm transition-all cursor-pointer flex items-center justify-between gap-3 active:scale-[0.98]"
+                <Pressable
+                  onPress={handleLoadDemo}
+                  disabled={isLoadingDemo}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    tw.style('flex-row items-center gap-1.5 bg-[#E8892B] px-3.5 py-2 rounded-2xl shadow-md', pressed && 'bg-[#d4781e]'),
+                    pressed && { transform: [{ scale: 0.95 }] }
+                  ]}
                 >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-2xl bg-[#165A3E] text-white flex items-center justify-center font-black text-lg flex-shrink-0 shadow-xs">
-                      {grp.name?.charAt(0) || 'स'}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-extrabold text-base text-slate-900 truncate">
-                        {grp.name}
-                      </div>
-                      <div className="text-xs text-slate-500 font-semibold truncate flex items-center gap-2">
-                        <span>गांव: {grp.village || 'झारखंड'}</span>
-                        <span>•</span>
-                        <span className="text-emerald-700 font-bold">बैठक: {grp.meetingDay || 'Thursday'}</span>
-                      </div>
-                    </div>
-                  </div>
+                  <Sparkles size={16} color="#FFFFFF" />
+                  <Text style={tw`text-white font-bold text-xs`}>{isLoadingDemo ? 'लोडिंग...' : 'Load Demo Data'}</Text>
+                </Pressable>
+              </View>
 
-                  <div className="flex items-center gap-1 text-[#165A3E] font-bold text-xs bg-emerald-100/90 px-3 py-2 rounded-xl flex-shrink-0">
-                    <span>खोलें</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </div>
-                </div>
-              ))}
-            </div>
+              {/* If existing groups exist and user has not clicked 'Create New', show Samiti Selection */}
+              {existingGroups.length > 0 && !showCreateForm ? (
+                <View style={tw`gap-4`}>
+                  <View>
+                    <Text style={tw`text-2xl font-black text-slate-800 mb-1`}>
+                      सखी मंडल चुनें (Select Your Samiti)
+                    </Text>
+                    <Text style={tw`text-xs font-semibold text-slate-500`}>
+                      क्लाउड या फोन में दर्ज समूह। जिस समिति का काम करना है उसे चुनें:
+                    </Text>
+                  </View>
 
-            <div className="pt-2">
-              <BigButton
-                onClick={() => {
-                  playChime('tap');
-                  setShowCreateForm(true);
-                  setStep(1);
-                }}
-                icon={Plus}
-                variant="secondary"
-              >
-                + नया सखी मंडल / समूह बनाएं
-              </BigButton>
-            </div>
-          </motion.div>
-        ) : (
-          <>
-            {/* Wizard Progress Dots */}
-            <div className="flex items-center justify-between mb-6">
-              {existingGroups.length > 0 && (
-                <button
-                  type="button"
-                  onClick={() => setShowCreateForm(false)}
-                  className="text-xs font-bold text-slate-500 hover:text-slate-800 flex items-center gap-1"
-                >
-                  <ArrowLeft className="w-3.5 h-3.5" />
-                  <span>मौजूदा समूह देखें</span>
-                </button>
-              )}
-              <div className="flex items-center justify-center gap-2 mx-auto">
-                {[1, 2, 3, 4].map((s) => (
-                  <div
-                    key={s}
-                    className={`h-2.5 rounded-full transition-all duration-300 ${
-                      step === s ? 'w-8 bg-[#1B6B4A]' : step > s ? 'w-4 bg-emerald-600' : 'w-2.5 bg-slate-300'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
-
-            {/* Step 1: Language */}
-            {step === 1 && (
-              <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
-                <h2 className="text-2xl font-black text-slate-800 mb-1">
-                  अपनी भाषा चुनें (Select Language)
-                </h2>
-                <p className="text-sm font-semibold text-slate-500 mb-6">
-                  जिसमें आप ऐप चलाना और सुनना चाहती हैं।
-                </p>
-
-                <div className="space-y-3 mb-8">
-                  {[
-                    { code: 'hi', title: 'हिन्दी (Hindi)', desc: 'हिंदी में चलाएं और सुनें' },
-                    { code: 'sat', title: 'ᱥᱟᱱᱛᱟᱲᱤ (Santhali)', desc: 'ᱚᱞ ᱪᱤᱠᱤ ᱞᱤᱯᱤ ᱛᱮ ᱪᱟᱞᱟᱣ ᱢᱮ' },
-                    { code: 'ho', title: 'ᱦᱳ (Ho)', desc: 'हो भाषा रे चलाओ मे' },
-                    { code: 'mun', title: 'ᱢᱩᱱᱰᱟᱨᱤ (Mundari)', desc: 'मुण्डारी भाषा रे चलाओ मे' },
-                    { code: 'en', title: 'English', desc: 'Use in English language' }
-                  ].map((lang) => (
-                    <button
-                      key={lang.code}
-                      type="button"
-                      onClick={() => handleLanguagePick(lang.code)}
-                      className={`w-full p-4 rounded-2xl border-2 text-left flex items-center justify-between transition-all ${
-                        selectedLang === lang.code
-                          ? 'border-[#1B6B4A] bg-[#1B6B4A]/10 ring-2 ring-[#1B6B4A]'
-                          : 'border-slate-200 bg-white hover:bg-slate-50'
-                      }`}
-                    >
-                      <div>
-                        <div className="font-extrabold text-lg text-slate-800">{lang.title}</div>
-                        <div className="text-xs text-slate-500 font-medium">{lang.desc}</div>
-                      </div>
-                      {selectedLang === lang.code && (
-                        <div className="w-7 h-7 rounded-full bg-[#1B6B4A] text-white flex items-center justify-center">
-                          <Check className="w-4 h-4 stroke-[3]" />
-                        </div>
-                      )}
-                    </button>
-                  ))}
-                </div>
-
-                <BigButton onClick={() => setStep(2)} icon={ArrowRight}>
-                  {t('common.next')}
-                </BigButton>
-              </motion.div>
-            )}
-
-        {/* Step 2: Group Details */}
-        {step === 2 && (
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
-            <h2 className="text-2xl font-black text-slate-800 mb-1">
-              समूह की जानकारी (Group Details)
-            </h2>
-            <p className="text-sm font-semibold text-slate-500 mb-6">
-              आपके स्वयं सहायता समूह के नियम।
-            </p>
-
-            <div className="space-y-4 mb-8">
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">
-                  समूह का नाम (Group Name)
-                </label>
-                <input
-                  type="text"
-                  placeholder="उदा. जय माँ सरना सखी मंडल"
-                  value={groupName}
-                  onChange={(e) => setGroupName(e.target.value)}
-                  className="w-full min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-base sm:text-lg focus:border-[#1B6B4A] bg-white"
-                />
-              </div>
-
-              <div>
-                <label className="block text-sm font-bold text-slate-700 mb-1">
-                  गाँव / ब्लॉक (Village / Block)
-                </label>
-                <input
-                  type="text"
-                  placeholder="उदा. सुंदरनगर, पूर्वी सिंहभूम"
-                  value={village}
-                  onChange={(e) => setVillage(e.target.value)}
-                  className="w-full min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-base sm:text-lg focus:border-[#1B6B4A] bg-white"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    साप्ताहिक बचत (Weekly Saving)
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-3.5 font-bold text-slate-500">₹</span>
-                    <input
-                      type="number"
-                      value={weeklySaving}
-                      onChange={(e) => setWeeklySaving(e.target.value)}
-                      className="w-full min-h-[52px] pl-8 pr-3 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    मासिक ब्याज % (Monthly Int.)
-                  </label>
-                  <div className="relative">
-                    <input
-                      type="number"
-                      value={interestRate}
-                      onChange={(e) => setInterestRate(e.target.value)}
-                      className="w-full min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white"
-                    />
-                    <span className="absolute right-3 top-3.5 font-bold text-slate-500">%</span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    देरी जुर्माना (Late Fine)
-                  </label>
-                  <div className="relative">
-                    <span className="absolute left-3 top-3.5 font-bold text-slate-500">₹</span>
-                    <input
-                      type="number"
-                      value={lateFine}
-                      onChange={(e) => setLateFine(e.target.value)}
-                      className="w-full min-h-[52px] pl-8 pr-3 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white"
-                    />
-                  </div>
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">
-                    बैठक का दिन (Meeting Day)
-                  </label>
-                  <select
-                    value={meetingDay}
-                    onChange={(e) => setMeetingDay(e.target.value)}
-                    className="w-full min-h-[52px] px-3 rounded-2xl border-2 border-slate-300 font-bold text-base bg-white"
+                  <ScrollView
+                    style={{ maxHeight: 380 }}
+                    contentContainerStyle={tw`gap-2.5 pr-1`}
+                    nestedScrollEnabled
+                    keyboardShouldPersistTaps="handled"
                   >
-                    <option value="Thursday">गुरुवार (Thursday)</option>
-                    <option value="Friday">शुक्रवार (Friday)</option>
-                    <option value="Saturday">शनिवार (Saturday)</option>
-                    <option value="Sunday">रविवार (Sunday)</option>
-                    <option value="Monday">सोमवार (Monday)</option>
-                    <option value="Tuesday">मंगलवार (Tuesday)</option>
-                    <option value="Wednesday">बुधवार (Wednesday)</option>
-                  </select>
-                </div>
-              </div>
-            </div>
+                    {existingGroups.map((grp) => (
+                      <Pressable
+                        key={grp.id}
+                        onPress={() => handlePickGroup(grp)}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          tw.style(
+                            'p-4 rounded-2xl border-2 border-emerald-500/40 bg-white shadow-sm flex-row items-center justify-between gap-3',
+                            pressed && 'border-[#165A3E] bg-emerald-50'
+                          ),
+                          pressed && { transform: [{ scale: 0.98 }] }
+                        ]}
+                      >
+                        <View style={tw`flex-row items-center gap-3 flex-1`}>
+                          <View style={tw`w-11 h-11 rounded-2xl bg-[#165A3E] items-center justify-center shadow-sm`}>
+                            <Text style={tw`text-white font-black text-lg`}>{grp.name?.charAt(0) || 'स'}</Text>
+                          </View>
+                          <View style={tw`flex-1`}>
+                            <Text numberOfLines={1} style={tw`font-extrabold text-base text-slate-900`}>
+                              {grp.name}
+                            </Text>
+                            <Text numberOfLines={1} style={tw`text-xs text-slate-500 font-semibold`}>
+                              {`गांव: ${grp.village || 'झारखंड'}  •  `}
+                              <Text style={tw`text-xs text-emerald-700 font-bold`}>{`बैठक: ${grp.meetingDay || 'Thursday'}`}</Text>
+                            </Text>
+                          </View>
+                        </View>
 
-            <div className="flex gap-3">
-              <BigButton onClick={() => setStep(1)} variant="secondary" fullWidth={false} className="w-1/3">
-                {t('common.back')}
-              </BigButton>
-              <BigButton onClick={() => setStep(3)} icon={ArrowRight} className="flex-1">
-                {t('common.next')}
-              </BigButton>
-            </div>
-          </motion.div>
-        )}
+                        <View style={tw`flex-row items-center gap-1 bg-emerald-100/90 px-3 py-2 rounded-xl`}>
+                          <Text style={tw`text-[#165A3E] font-bold text-xs`}>खोलें</Text>
+                          <ChevronRight size={16} color="#165A3E" />
+                        </View>
+                      </Pressable>
+                    ))}
+                  </ScrollView>
 
-        {/* Step 3: Members */}
-        {step === 3 && (
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
-            <h2 className="text-2xl font-black text-slate-800 mb-1">
-              सदस्य सूची (Add Members)
-            </h2>
-            <p className="text-sm font-semibold text-slate-500 mb-4">
-              कुल {members.length} महिला सदस्य जुड़े हैं।
-            </p>
-
-            {/* Quick Add input */}
-            <div className="flex gap-2 mb-4">
-              <input
-                type="text"
-                placeholder="सदस्य का नाम लिखें..."
-                value={newMemberName}
-                onChange={(e) => setNewMemberName(e.target.value)}
-                onKeyDown={(e) => e.key === 'Enter' && handleAddMember()}
-                className="flex-1 min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-base bg-white"
-              />
-              <button
-                type="button"
-                onClick={handleAddMember}
-                className="min-h-[52px] px-4 rounded-2xl bg-[#1B6B4A] text-white font-bold flex items-center justify-center shadow"
-              >
-                <Plus className="w-6 h-6" />
-              </button>
-            </div>
-
-            {/* List */}
-            <div className="space-y-2 mb-8 max-h-[300px] overflow-y-auto pr-1">
-              {members.map((m, idx) => (
-                <div
-                  key={idx}
-                  className="p-3 bg-white rounded-2xl border border-slate-200 shadow-xs flex items-center justify-between"
-                >
-                  <div className="flex items-center gap-3">
-                    <div
-                      className="w-10 h-10 rounded-full flex items-center justify-center font-bold text-white text-sm"
-                      style={{ backgroundColor: m.avatarColor }}
+                  <View style={tw`pt-2`}>
+                    <BigButton
+                      onClick={() => {
+                        playChime('tap');
+                        setShowCreateForm(true);
+                        setStep(1);
+                      }}
+                      icon={Plus}
+                      variant="secondary"
                     >
-                      {m.name.substring(0, 2).toUpperCase()}
-                    </div>
-                    <div>
-                      <div className="font-bold text-slate-800 text-base">{m.name}</div>
-                      <div className="text-xs text-slate-500">{m.role === 'leader' ? 'Leader' : m.role === 'treasurer' ? 'Treasurer' : 'Member'}</div>
-                    </div>
-                  </div>
+                      + नया सखी मंडल / समूह बनाएं
+                    </BigButton>
+                  </View>
+                </View>
+              ) : (
+                <>
+                  {/* Wizard Progress Dots */}
+                  <View style={tw`flex-row items-center justify-between mb-6`}>
+                    {existingGroups.length > 0 ? (
+                      <Pressable
+                        onPress={() => setShowCreateForm(false)}
+                        accessibilityRole="button"
+                        hitSlop={8}
+                        style={tw`flex-row items-center gap-1`}
+                      >
+                        {({ pressed }) => (
+                          <>
+                            <ArrowLeft size={14} color={pressed ? '#1E293B' : '#64748B'} />
+                            <Text style={tw.style('text-xs font-bold', pressed ? 'text-slate-800' : 'text-slate-500')}>मौजूदा समूह देखें</Text>
+                          </>
+                        )}
+                      </Pressable>
+                    ) : null}
+                    <View style={tw`flex-row items-center justify-center gap-2 mx-auto`}>
+                      {[1, 2, 3, 4].map((s) => (
+                        <View
+                          key={s}
+                          style={tw.style(
+                            'h-2.5 rounded-full',
+                            step === s ? 'w-8 bg-[#1B6B4A]' : step > s ? 'w-4 bg-emerald-600' : 'w-2.5 bg-slate-300'
+                          )}
+                        />
+                      ))}
+                    </View>
+                  </View>
 
-                  {idx > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemoveMember(idx)}
-                      className="p-2 text-slate-400 hover:text-red-600 rounded-full"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  )}
-                </div>
-              ))}
-            </div>
+                  {/* Step 1: Language */}
+                  {step === 1 ? (
+                    <View>
+                      <Text style={tw`text-2xl font-black text-slate-800 mb-1`}>
+                        अपनी भाषा चुनें (Select Language)
+                      </Text>
+                      <Text style={tw`text-sm font-semibold text-slate-500 mb-6`}>
+                        जिसमें आप ऐप चलाना और सुनना चाहती हैं।
+                      </Text>
 
-            <div className="flex gap-3">
-              <BigButton onClick={() => setStep(2)} variant="secondary" fullWidth={false} className="w-1/3">
-                {t('common.back')}
-              </BigButton>
-              <BigButton onClick={() => setStep(4)} icon={ArrowRight} className="flex-1">
-                {t('common.next')}
-              </BigButton>
-            </div>
-          </motion.div>
-        )}
+                      <View style={tw`gap-3 mb-8`}>
+                        {LANGUAGE_OPTIONS.map((lang) => {
+                          const isActive = selectedLang === lang.code;
+                          return (
+                            <Pressable
+                              key={lang.code}
+                              onPress={() => handleLanguagePick(lang.code)}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isActive }}
+                              style={({ pressed }) => tw.style(
+                                'w-full rounded-2xl flex-row items-center justify-between',
+                                // ring-2 + border-2 on web -> a 4px border here (padding compensated)
+                                isActive
+                                  ? 'border-4 border-[#1B6B4A] bg-[#1B6B4A]/10 p-[14px]'
+                                  : 'border-2 border-slate-200 bg-white p-4',
+                                !isActive && pressed && 'bg-slate-50'
+                              )}
+                            >
+                              <View style={tw`flex-1`}>
+                                <Text style={tw`font-extrabold text-lg text-slate-800`}>{lang.title}</Text>
+                                <Text style={tw`text-xs text-slate-500 font-medium`}>{lang.desc}</Text>
+                              </View>
+                              {isActive ? (
+                                <View style={tw`w-7 h-7 rounded-full bg-[#1B6B4A] items-center justify-center`}>
+                                  <Check size={16} color="#FFFFFF" strokeWidth={3} />
+                                </View>
+                              ) : null}
+                            </Pressable>
+                          );
+                        })}
+                      </View>
 
-        {/* Step 4: 4-digit PIN */}
-        {step === 4 && (
-          <motion.div initial={{ opacity: 0, x: 20 }} animate={{ opacity: 1, x: 0 }}>
-            <div className="text-center mb-6">
-              <div className="w-20 h-20 rounded-full bg-emerald-100 text-[#1B6B4A] flex items-center justify-center mx-auto mb-4">
-                <ShieldCheck className="w-10 h-10" />
-              </div>
-              <h2 className="text-2xl font-black text-slate-800 mb-1">
-                4-अंकों का गुप्त पिन (Treasurer PIN)
-              </h2>
-              <p className="text-sm font-semibold text-slate-500 max-w-xs mx-auto">
-                बैठक लॉक करने और खाता सुरक्षित रखने के लिए। (डिफ़ॉल्ट: 1234)
-              </p>
-            </div>
+                      <BigButton onClick={() => setStep(2)} icon={ArrowRight}>
+                        {t('common.next')}
+                      </BigButton>
+                    </View>
+                  ) : null}
 
-            <div className="flex justify-center mb-8">
-              <input
-                type="password"
-                maxLength={4}
-                value={pin}
-                onChange={(e) => setPin(e.target.value)}
-                className="w-48 h-16 text-center text-4xl tracking-widest font-black rounded-2xl border-4 border-[#1B6B4A] bg-white shadow-inner focus:outline-none"
-              />
-            </div>
+                  {/* Step 2: Group Details */}
+                  {step === 2 ? (
+                    <View>
+                      <Text style={tw`text-2xl font-black text-slate-800 mb-1`}>
+                        समूह की जानकारी (Group Details)
+                      </Text>
+                      <Text style={tw`text-sm font-semibold text-slate-500 mb-6`}>
+                        आपके स्वयं सहायता समूह के नियम।
+                      </Text>
 
-            <div className="flex gap-3">
-              <BigButton onClick={() => setStep(3)} variant="secondary" fullWidth={false} className="w-1/3">
-                {t('common.back')}
-              </BigButton>
-              <BigButton onClick={handleFinishOnboarding} icon={Check} className="flex-1">
-                खाता शुरू करें (Get Started)
-              </BigButton>
-            </div>
-          </motion.div>
-        )}
-          </>
-        )}
-      </div>
+                      <View style={tw`gap-4 mb-8`}>
+                        <View>
+                          <Text style={tw`text-sm font-bold text-slate-700 mb-1`}>
+                            समूह का नाम (Group Name)
+                          </Text>
+                          <TextInput
+                            placeholder="उदा. जय माँ सरना सखी मंडल"
+                            placeholderTextColor={PLACEHOLDER_COLOR}
+                            value={groupName}
+                            onChangeText={setGroupName}
+                            style={tw.style(INPUT_CLASS)}
+                          />
+                        </View>
 
-      {/* Footer Info */}
-      <div className="text-center text-xs text-slate-400 mt-6">
-        SakhiNidhi • Tribe 2026 Hackathon • 100% Free & Offline
-      </div>
-    </div>
+                        <View>
+                          <Text style={tw`text-sm font-bold text-slate-700 mb-1`}>
+                            गाँव / ब्लॉक (Village / Block)
+                          </Text>
+                          <TextInput
+                            placeholder="उदा. सुंदरनगर, पूर्वी सिंहभूम"
+                            placeholderTextColor={PLACEHOLDER_COLOR}
+                            value={village}
+                            onChangeText={setVillage}
+                            style={tw.style(INPUT_CLASS)}
+                          />
+                        </View>
+
+                        <View style={tw`flex-row gap-3`}>
+                          <View style={tw`flex-1`}>
+                            <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
+                              साप्ताहिक बचत (Weekly Saving)
+                            </Text>
+                            <View style={tw`relative`}>
+                              <TextInput
+                                keyboardType="number-pad"
+                                value={String(weeklySaving)}
+                                onChangeText={setWeeklySaving}
+                                style={tw`w-full min-h-[52px] pl-8 pr-3 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white text-slate-900`}
+                              />
+                              <Text style={[tw`absolute left-3 top-3.5 font-bold text-base text-slate-500`, { pointerEvents: 'none' }]}>₹</Text>
+                            </View>
+                          </View>
+
+                          <View style={tw`flex-1`}>
+                            <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
+                              मासिक ब्याज % (Monthly Int.)
+                            </Text>
+                            <View style={tw`relative`}>
+                              <TextInput
+                                keyboardType="decimal-pad"
+                                value={String(interestRate)}
+                                onChangeText={setInterestRate}
+                                style={tw`w-full min-h-[52px] pl-4 pr-8 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white text-slate-900`}
+                              />
+                              <Text style={[tw`absolute right-3 top-3.5 font-bold text-base text-slate-500`, { pointerEvents: 'none' }]}>%</Text>
+                            </View>
+                          </View>
+                        </View>
+
+                        <View style={tw`flex-row gap-3`}>
+                          <View style={tw`flex-1`}>
+                            <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
+                              देरी जुर्माना (Late Fine)
+                            </Text>
+                            <View style={tw`relative`}>
+                              <TextInput
+                                keyboardType="number-pad"
+                                value={String(lateFine)}
+                                onChangeText={setLateFine}
+                                style={tw`w-full min-h-[52px] pl-8 pr-3 rounded-2xl border-2 border-slate-300 font-bold text-lg bg-white text-slate-900`}
+                              />
+                              <Text style={[tw`absolute left-3 top-3.5 font-bold text-base text-slate-500`, { pointerEvents: 'none' }]}>₹</Text>
+                            </View>
+                          </View>
+
+                          <View style={tw`flex-1`}>
+                            <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
+                              बैठक का दिन (Meeting Day)
+                            </Text>
+                            <Pressable
+                              onPress={() => setShowDayPicker(true)}
+                              accessibilityRole="button"
+                              style={tw`w-full min-h-[52px] px-3 rounded-2xl border-2 border-slate-300 bg-white flex-row items-center justify-between gap-1`}
+                            >
+                              <Text numberOfLines={1} style={tw`flex-1 font-bold text-base text-slate-900`}>{meetingDayLabel}</Text>
+                              <ChevronDown size={16} color="#64748B" />
+                            </Pressable>
+                          </View>
+                        </View>
+                      </View>
+
+                      <View style={tw`flex-row gap-3`}>
+                        <BigButton onClick={() => setStep(1)} variant="secondary" fullWidth={false} style={tw`w-1/3`}>
+                          {t('common.back')}
+                        </BigButton>
+                        <BigButton onClick={() => setStep(3)} icon={ArrowRight} fullWidth={false} style={tw`flex-1`}>
+                          {t('common.next')}
+                        </BigButton>
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* Step 3: Members */}
+                  {step === 3 ? (
+                    <View>
+                      <Text style={tw`text-2xl font-black text-slate-800 mb-1`}>
+                        सदस्य सूची (Add Members)
+                      </Text>
+                      <Text style={tw`text-sm font-semibold text-slate-500 mb-4`}>
+                        कुल {members.length} महिला सदस्य जुड़े हैं।
+                      </Text>
+
+                      {/* Quick Add input */}
+                      <View style={tw`flex-row gap-2 mb-4`}>
+                        <TextInput
+                          placeholder="सदस्य का नाम लिखें..."
+                          placeholderTextColor={PLACEHOLDER_COLOR}
+                          value={newMemberName}
+                          onChangeText={setNewMemberName}
+                          onSubmitEditing={handleAddMember}
+                          returnKeyType="done"
+                          submitBehavior="submit"
+                          style={tw`flex-1 min-h-[52px] px-4 rounded-2xl border-2 border-slate-300 font-bold text-base bg-white text-slate-900`}
+                        />
+                        <Pressable
+                          onPress={handleAddMember}
+                          accessibilityRole="button"
+                          accessibilityLabel="Add member"
+                          style={tw`min-h-[52px] px-4 rounded-2xl bg-[#1B6B4A] items-center justify-center shadow`}
+                        >
+                          <Plus size={24} color="#FFFFFF" />
+                        </Pressable>
+                      </View>
+
+                      {/* List */}
+                      <ScrollView
+                        style={[tw`mb-8`, { maxHeight: 300 }]}
+                        contentContainerStyle={tw`gap-2 pr-1`}
+                        nestedScrollEnabled
+                        keyboardShouldPersistTaps="handled"
+                      >
+                        {members.map((m, idx) => (
+                          <View
+                            key={idx}
+                            style={tw`p-3 bg-white rounded-2xl border border-slate-200 shadow-sm flex-row items-center justify-between`}
+                          >
+                            <View style={tw`flex-row items-center gap-3 flex-1`}>
+                              <View
+                                style={[tw`w-10 h-10 rounded-full items-center justify-center`, { backgroundColor: m.avatarColor }]}
+                              >
+                                <Text style={tw`font-bold text-white text-sm`}>{m.name.substring(0, 2).toUpperCase()}</Text>
+                              </View>
+                              <View style={tw`flex-1`}>
+                                <Text style={tw`font-bold text-slate-800 text-base`}>{m.name}</Text>
+                                <Text style={tw`text-xs text-slate-500`}>{m.role === 'leader' ? 'Leader' : m.role === 'treasurer' ? 'Treasurer' : 'Member'}</Text>
+                              </View>
+                            </View>
+
+                            {idx > 1 ? (
+                              <Pressable
+                                onPress={() => handleRemoveMember(idx)}
+                                accessibilityRole="button"
+                                accessibilityLabel="Remove member"
+                                hitSlop={6}
+                                style={tw`p-2 rounded-full`}
+                              >
+                                {({ pressed }) => <Trash2 size={16} color={pressed ? '#DC2626' : '#94A3B8'} />}
+                              </Pressable>
+                            ) : null}
+                          </View>
+                        ))}
+                      </ScrollView>
+
+                      <View style={tw`flex-row gap-3`}>
+                        <BigButton onClick={() => setStep(2)} variant="secondary" fullWidth={false} style={tw`w-1/3`}>
+                          {t('common.back')}
+                        </BigButton>
+                        <BigButton onClick={() => setStep(4)} icon={ArrowRight} fullWidth={false} style={tw`flex-1`}>
+                          {t('common.next')}
+                        </BigButton>
+                      </View>
+                    </View>
+                  ) : null}
+
+                  {/* Step 4: 4-digit PIN */}
+                  {step === 4 ? (
+                    <View>
+                      <View style={tw`items-center mb-6`}>
+                        <View style={tw`w-20 h-20 rounded-full bg-emerald-100 items-center justify-center mb-4`}>
+                          <ShieldCheck size={40} color="#1B6B4A" />
+                        </View>
+                        <Text style={tw`text-2xl font-black text-slate-800 mb-1 text-center`}>
+                          4-अंकों का गुप्त पिन (Treasurer PIN)
+                        </Text>
+                        <Text style={tw`text-sm font-semibold text-slate-500 max-w-xs text-center`}>
+                          बैठक लॉक करने और खाता सुरक्षित रखने के लिए। (डिफ़ॉल्ट: 1234)
+                        </Text>
+                      </View>
+
+                      <View style={tw`items-center mb-8`}>
+                        <TextInput
+                          secureTextEntry
+                          keyboardType="number-pad"
+                          maxLength={4}
+                          value={pin}
+                          onChangeText={setPin}
+                          style={tw`w-48 h-16 py-0 text-center text-4xl tracking-widest font-black rounded-2xl border-4 border-[#1B6B4A] bg-white text-slate-900`}
+                        />
+                      </View>
+
+                      <View style={tw`flex-row gap-3`}>
+                        <BigButton onClick={() => setStep(3)} variant="secondary" fullWidth={false} style={tw`w-1/3`}>
+                          {t('common.back')}
+                        </BigButton>
+                        <BigButton onClick={handleFinishOnboarding} icon={Check} fullWidth={false} style={tw`flex-1`}>
+                          खाता शुरू करें (Get Started)
+                        </BigButton>
+                      </View>
+                    </View>
+                  ) : null}
+                </>
+              )}
+            </View>
+
+            {/* Footer Info */}
+            <Text style={tw`text-center text-xs text-slate-400 mt-6`}>
+              SakhiNidhi • Tribe 2026 Hackathon • 100% Free & Offline
+            </Text>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+
+      {/* Meeting day picker (replaces the web <select>) */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={showDayPicker}
+        onRequestClose={() => setShowDayPicker(false)}
+        statusBarTranslucent
+      >
+        <Pressable style={tw`flex-1 bg-black/50 items-center justify-center px-6`} onPress={() => setShowDayPicker(false)}>
+          <Pressable style={tw`w-full max-w-sm bg-white rounded-3xl p-4 shadow-xl`} onPress={() => {}}>
+            <Text style={tw`text-base font-black text-slate-800 mb-3 px-1`}>बैठक का दिन (Meeting Day)</Text>
+            <View style={tw`gap-1.5`}>
+              {MEETING_DAYS.map((d) => {
+                const isActive = meetingDay === d.value;
+                return (
+                  <Pressable
+                    key={d.value}
+                    onPress={() => {
+                      setMeetingDay(d.value);
+                      setShowDayPicker(false);
+                      triggerHaptic('tap');
+                    }}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: isActive }}
+                    style={({ pressed }) => tw.style(
+                      'min-h-[48px] px-4 rounded-2xl flex-row items-center justify-between border-2',
+                      isActive ? 'border-[#1B6B4A] bg-[#1B6B4A]/10' : 'border-slate-200 bg-white',
+                      !isActive && pressed && 'bg-slate-50'
+                    )}
+                  >
+                    <Text style={tw`font-bold text-base text-slate-800`}>{d.label}</Text>
+                    {isActive ? <Check size={18} color="#1B6B4A" strokeWidth={3} /> : null}
+                  </Pressable>
+                );
+              })}
+            </View>
+          </Pressable>
+        </Pressable>
+      </Modal>
+    </SafeAreaView>
   );
 }
-

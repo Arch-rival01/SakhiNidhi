@@ -8,14 +8,14 @@
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
-  'https://yeqjeslifyxvnjxxkjps.supabase.co'
+  ''
 ).replace(/\/+$/, '');
 
 const SUPABASE_KEY = (
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InllcWplc2xpZnl4dm5qeHhranBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMDM0NDcsImV4cCI6MjEwODY3OTQ0N30.Z5Ue5-vqYe5cqPgl8JsV_bz8Jb9ywkfNvUnCSi-y_LU'
+  ''
 ).trim();
 
 const ALLOWED_TABLES = new Set([
@@ -85,7 +85,15 @@ export default async function handler(req, res) {
     });
   }
 
-  // 2. Maximum Payload Size Guard (10 MB max - safe upper limit for SHG accounts & records)
+  // 2. Credentials come only from environment variables (.env locally, Vercel env vars in production)
+  if (!SUPABASE_URL || !SUPABASE_KEY) {
+    return res.status(503).json({
+      error: 'Sync Not Configured',
+      message: 'Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (or SUPABASE_ANON_KEY) environment variables.'
+    });
+  }
+
+  // 3. Maximum Payload Size Guard (10 MB max - safe upper limit for SHG accounts & records)
   const contentLength = parseInt(req.headers['content-length'] || '0', 10);
   if (contentLength > 10 * 1024 * 1024) {
     return res.status(413).json({

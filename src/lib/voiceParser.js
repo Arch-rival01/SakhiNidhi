@@ -1,0 +1,420 @@
+/**
+ * Pure voice text helpers (no device APIs): Hindi number parser, meeting voice command parser,
+ * phonetic name matching and Ol Chiki -> Devanagari transliteration for TTS.
+ */
+
+/**
+ * Normalizes Devanagari numerals to standard digits (०-९ -> 0-9)
+ */
+function normalizeNumerals(str) {
+  if (!str) return '';
+  const devanagariMap = {
+    '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
+    '५': '5', '६': '6', '७': '7', '८': '8', '९': '9'
+  };
+  return String(str).replace(/[०-९]/g, d => devanagariMap[d] || d);
+}
+
+/**
+ * Parses spoken Hindi/English number words or phrases into integer amounts.
+ */
+export function parseSpokenAmount(spokenText) {
+  if (!spokenText) return null;
+
+  let raw = normalizeNumerals(String(spokenText)).toLowerCase().trim();
+
+  // 1. Direct number check (e.g. "500", "100 rupees", "₹ 200")
+  const directDigits = raw.match(/\d+/g);
+  if (directDigits && directDigits.length > 0) {
+    const num = parseInt(directDigits.join(''), 10);
+    if (!isNaN(num) && num > 0) return num;
+  }
+
+  // 2. Hindi & English words map
+  const wordMap = {
+    'shunya': 0, 'zero': 0, 'शून्य': 0,
+    'ek': 1, 'one': 1, 'एक': 1,
+    'do': 2, 'two': 2, 'दो': 2,
+    'teen': 3, 'three': 3, 'तीन': 3,
+    'chaar': 4, 'char': 4, 'four': 4, 'चार': 4,
+    'paanch': 5, 'panch': 5, 'five': 5, 'पाँच': 5, 'पांच': 5,
+    'chhe': 6, 'che': 6, 'six': 6, 'छह': 6, 'छ': 6,
+    'saat': 7, 'seven': 7, 'सात': 7,
+    'aath': 8, 'eight': 8, 'आठ': 8,
+    'nau': 9, 'nine': 9, 'नौ': 9,
+    'das': 10, 'ten': 10, 'दस': 10,
+    'gyaarah': 11, 'eleven': 11, 'ग्यारह': 11,
+    'baarah': 12, 'twelve': 12, 'बारह': 12,
+    'terah': 13, 'thirteen': 13, 'तेरह': 13,
+    'chaudah': 14, 'fourteen': 14, 'चौदह': 14,
+    'pandrah': 15, 'fifteen': 15, 'पंद्रह': 15,
+    'solah': 16, 'sixteen': 16, 'सोलह': 16,
+    'satrah': 17, 'seventeen': 17, 'सत्रह': 17,
+    'athaarah': 18, 'atharah': 18, 'eighteen': 18, 'अट्ठारह': 18,
+    'unnees': 19, 'nineteen': 19, 'उन्नीस': 19,
+    'bees': 20, 'twenty': 20, 'बीस': 20,
+    'pachees': 25, 'pachis': 25, 'पच्चीस': 25,
+    'tees': 30, 'thirty': 30, 'तीस': 30,
+    'paithees': 35, 'paintis': 35, 'पैंतीस': 35,
+    'chaalis': 40, 'chalis': 40, 'forty': 40, 'चालीस': 40,
+    'pachaas': 50, 'pachas': 50, 'fifty': 50, 'पचास': 50,
+    'saath': 60, 'sath': 60, 'sixty': 60, 'साठ': 60,
+    'sattar': 70, 'seventy': 70, 'सत्तर': 70,
+    'assi': 80, 'eighty': 80, 'अस्सी': 80,
+    'nabbe': 90, 'ninety': 90, 'नब्बे': 90,
+    'sau': 100, 'so': 100, 'hundred': 100, 'सौ': 100,
+    'hazaar': 1000, 'hazar': 1000, 'thousand': 1000, 'हज़ार': 1000, 'हजार': 1000,
+    'lakh': 100000, 'lac': 100000, 'लाख': 100000
+  };
+
+  // Colloquial compounds
+  if (raw.includes('dedh sau') || raw.includes('derh sau') || raw.includes('डेढ़ सौ')) return 150;
+  if (raw.includes('dhai sau') || raw.includes('ढाई सौ')) return 250;
+  if (raw.includes('dedh hazaar') || raw.includes('डेढ़ हजार') || raw.includes('डेढ़ हज़ार')) return 1500;
+  if (raw.includes('dhai hazaar') || raw.includes('ढाई हजार') || raw.includes('ढाई हज़ार')) return 2500;
+
+  // Single exact word match (e.g. "sau", "सौ", "पचास")
+  if (wordMap[raw] !== undefined) {
+    return wordMap[raw];
+  }
+
+  let total = 0;
+  const words = raw.split(/[\s,]+/);
+
+  for (let i = 0; i < words.length; i++) {
+    const w = words[i];
+
+    if (w === 'sau' || w === 'so' || w === 'hundred' || w === 'सौ') {
+      if (total === 0) total = 100;
+      else total = total * 100;
+    } else if (w === 'hazaar' || w === 'hazar' || w === 'thousand' || w === 'हज़ार' || w === 'हजार') {
+      if (total === 0) total = 1000;
+      else total = total * 1000;
+    } else if (w === 'lakh' || w === 'lac' || w === 'लाख') {
+      if (total === 0) total = 100000;
+      else total = total * 100000;
+    } else if (wordMap[w] !== undefined) {
+      const nextW = words[i + 1];
+      if (nextW === 'sau' || nextW === 'so' || nextW === 'hundred' || nextW === 'सौ') {
+        total += wordMap[w] * 100;
+        i++;
+      } else if (nextW === 'hazaar' || nextW === 'hazar' || nextW === 'thousand' || nextW === 'हज़ार' || nextW === 'हजार') {
+        total += wordMap[w] * 1000;
+        i++;
+      } else {
+        total += wordMap[w];
+      }
+    }
+  }
+
+  return total > 0 ? total : null;
+}
+
+/**
+ * Normalizes any Indian name (Devanagari or English) to a clean phonetic key
+ * Allows robust cross-language matching: "सीता" <-> "Sita", "सुमित्रा" <-> "Sumitra",
+ * "पार्वती" <-> "Parvati", "बिरबाहा" <-> "Birbaha", "मालती" <-> "Malati", etc.
+ */
+export function toPhoneticKey(name) {
+  if (!name) return '';
+  let str = String(name).toLowerCase().trim();
+
+  // 1. Transliterate Devanagari to Latin phonetics
+  const devToLat = {
+    'क': 'k', 'ख': 'kh', 'ग': 'g', 'घ': 'gh', 'ङ': 'ng',
+    'च': 'ch', 'छ': 'chh', 'ज': 'j', 'झ': 'jh', 'ञ': 'ny',
+    'ट': 't', 'ठ': 'th', 'ड': 'd', 'ढ': 'dh', 'ण': 'n',
+    'त': 't', 'थ': 'th', 'द': 'd', 'ध': 'dh', 'न': 'n',
+    'प': 'p', 'फ': 'ph', 'ब': 'b', 'भ': 'bh', 'म': 'm',
+    'य': 'y', 'र': 'r', 'ल': 'l', 'व': 'v', 'श': 'sh',
+    'ष': 'sh', 'स': 's', 'ह': 'h', 'ड़': 'r', 'ढ़': 'rh',
+    'ा': 'a', 'ि': 'i', 'ी': 'i', 'ु': 'u', 'ू': 'u',
+    'े': 'e', 'ै': 'ai', 'ो': 'o', 'ौ': 'au', 'ं': 'n', 'ँ': 'n', '्': '',
+    'अ': 'a', 'आ': 'a', 'इ': 'i', 'ई': 'i', 'उ': 'u', 'ऊ': 'u',
+    'ए': 'e', 'ऐ': 'ai', 'ओ': 'o', 'औ': 'au', 'ऋ': 'ri'
+  };
+
+  str = str.split('').map(c => devToLat[c] !== undefined ? devToLat[c] : c).join('');
+
+  // 2. Phonetic simplifications:
+  str = str
+    .replace(/[vw]/g, 'b')
+    .replace(/ee/g, 'i')
+    .replace(/oo/g, 'u')
+    .replace(/sh/g, 's')
+    .replace(/th/g, 't')
+    .replace(/dh/g, 'd')
+    .replace(/kh/g, 'k')
+    .replace(/gh/g, 'g')
+    .replace(/ch/g, 'c')
+    .replace(/jh/g, 'j')
+    .replace(/ph/g, 'p')
+    .replace(/bh/g, 'b')
+    .replace(/aa/g, 'a')
+    .replace(/[^a-z0-9]/g, '');
+
+  return str;
+}
+
+const KNOWN_TRIBAL_NAME_TRANSLITS = {
+  'sita': ['सीता', 'sita'],
+  'parvati': ['पार्वती', 'पारबती', 'parvati', 'parbati', 'parboti'],
+  'malati': ['मालती', 'मालति', 'malti', 'malati'],
+  'sumitra': ['सुमित्रा', 'सुमितरा', 'sumitra', 'sumi'],
+  'birbaha': ['बिरबाहा', 'बीरबाहा', 'बिरबहा', 'birbaha'],
+  'jasmani': ['जसमनी', 'jasmani', 'jasmi'],
+  'sukurmani': ['सुकुरमनी', 'शुकुरमनी', 'sukurmani', 'shukurmani'],
+  'salomi': ['सलोमी', 'salomi'],
+  'champa': ['चंपा', 'चम्पा', 'champa'],
+  'mani': ['मनी', 'मानी', 'mani'],
+  'anita': ['अनिता', 'anita'],
+  'sunita': ['सुनीता', 'sunita'],
+  'geeta': ['गीता', 'geeta', 'gita']
+};
+
+/**
+ * Intelligent Meeting Voice Command Parser
+ * Recognizes attendance and saving amounts by member name across all 5 languages.
+ * e.g. "सीता 100", "सुमित्रा 50", "पार्वती सौ", "Birbaha 200", "सब उपस्थित"
+ */
+export function parseMeetingVoiceCommand(spokenText, members = []) {
+  if (!spokenText) return { type: 'UNKNOWN', raw: '' };
+
+  const raw = normalizeNumerals(String(spokenText)).toLowerCase().trim();
+
+  // 1. Navigation Commands
+  if (raw.includes('अगला') || raw.includes('आगे') || raw.includes('next') || raw.includes('next step') || raw.includes('ᱞᱟᱦᱟ')) {
+    return { type: 'NEXT_STEP' };
+  }
+  if (raw.includes('पिछला') || raw.includes('पीछे') || raw.includes('back') || raw.includes('previous') || raw.includes('ᱛᱟᱭᱚᱢ')) {
+    return { type: 'PREV_STEP' };
+  }
+  if (raw.includes('मीटिंग पूरी') || raw.includes('मीटिंग समाप्त') || raw.includes('बैठक समाप्त') || raw.includes('लॉक') || raw.includes('lock') || raw.includes('finish meeting')) {
+    return { type: 'LOCK_MEETING' };
+  }
+
+  // 2. Attendance Commands: "All present" across languages
+  if (
+    raw.includes('सब उपस्थित') || raw.includes('सभी उपस्थित') ||
+    raw.includes('सब हाजिर') || raw.includes('सभी हाज़िर') ||
+    raw.includes('all present') || raw.includes('sab present') ||
+    raw.includes('ᱡᱚᱛᱚ ᱦᱟᱡᱤᱨ') || raw.includes('सोबेन मेनाको') || raw.includes('सोबेन मेनाकोवा')
+  ) {
+    return {
+      type: 'ALL_PRESENT',
+      spokenFeedback: 'सभी सदस्य उपस्थित दर्ज किए गए।'
+    };
+  }
+
+  // 3. Match Member Name against member roster
+  let matchedMember = null;
+  let matchedToken = '';
+
+  const words = raw.split(/[\s,]+/);
+
+  for (const m of members) {
+    const fullName = (m.name || '').trim();
+    const firstName = fullName.split(/\s+/)[0] || fullName;
+    const lowerFirst = firstName.toLowerCase();
+    const memberKey = toPhoneticKey(firstName);
+
+    // 3a. Known transliterations dictionary match (instant exact check)
+    const variants = KNOWN_TRIBAL_NAME_TRANSLITS[lowerFirst] || [lowerFirst, fullName.toLowerCase()];
+    const foundDirect = variants.find(v => raw.includes(v.toLowerCase()));
+    if (foundDirect) {
+      matchedMember = m;
+      matchedToken = foundDirect;
+      break;
+    }
+
+    // 3b. Phonetic word match (handles any custom or tribal name)
+    for (const w of words) {
+      const wKey = toPhoneticKey(w);
+      if (wKey && memberKey) {
+        // Match exact phonetic key or vowel-stripped skeleton (e.g. prbt == prbt)
+        const skel1 = memberKey.replace(/[aeiou]/g, '');
+        const skel2 = wKey.replace(/[aeiou]/g, '');
+        if (wKey === memberKey || (skel1 && skel1.length >= 3 && skel1 === skel2)) {
+          matchedMember = m;
+          matchedToken = w;
+          break;
+        }
+      }
+    }
+    if (matchedMember) break;
+  }
+
+  // 4. If a member matched:
+  if (matchedMember) {
+    // Check for explicit attendance toggles for this member
+    if (raw.includes('अनुपस्थित') || raw.includes('गैरहाजिर') || raw.includes('absent') || raw.includes('nahi') || raw.includes('ᱵᱟᱹᱱᱩᱜ') || raw.includes('बानू')) {
+      return {
+        type: 'MEMBER_ATTENDANCE',
+        member: matchedMember,
+        status: 'absent',
+        spokenFeedback: `${matchedMember.name} अनुपस्थित दर्ज हुई।`
+      };
+    }
+    if (raw.includes('उपस्थित') || raw.includes('हाजिर') || raw.includes('हाज़िर') || raw.includes('present') || raw.includes('ᱢᱮᱱᱟᱭᱟ') || raw.includes('मेना')) {
+      return {
+        type: 'MEMBER_ATTENDANCE',
+        member: matchedMember,
+        status: 'present',
+        spokenFeedback: `${matchedMember.name} उपस्थित दर्ज हुई।`
+      };
+    }
+
+    // Extract amount: isolate remaining text after removing member name token
+    const remainingText = matchedToken ? raw.replace(matchedToken, '').trim() : raw;
+    const amount = parseSpokenAmount(remainingText) || parseSpokenAmount(raw);
+
+    if (amount) {
+      return {
+        type: 'RECORD_SAVING',
+        member: matchedMember,
+        amount,
+        spokenFeedback: `${matchedMember.name} की बचत ${amount} रुपये दर्ज हो गई।`
+      };
+    }
+  }
+
+  // 5. Standalone amount (e.g. "100", "पचास", "दो सौ रुपये")
+  const loneAmount = parseSpokenAmount(raw);
+  if (loneAmount) {
+    return {
+      type: 'AMOUNT_ONLY',
+      amount: loneAmount,
+      spokenFeedback: `${loneAmount} रुपये`
+    };
+  }
+
+  return { type: 'UNKNOWN', raw };
+}
+
+/**
+ * Translates Santhali Ol Chiki script (U+1C50 to U+1C7F) into natural phonetic Devanagari.
+ * Standard Indian Android/iOS TTS engines do not have native Ol Chiki font rasterizers and glitch.
+ * This conversion combines consonants, matras, aspirates (oh), and digits so standard Indian
+ * voice engines pronounce authentic Santhali words clearly and fluently.
+ */
+export function olChikiToDevanagari(text) {
+  if (!text) return '';
+  const str = String(text);
+  if (!/[\u1C50-\u1C7F]/.test(str)) return str;
+
+  const consonants = {
+    'ᱛ': 'त', 'ᱜ': 'ग', 'ᱝ': 'ङ', 'ᱞ': 'ल',
+    'ᱠ': 'क', 'ᱡ': 'ज', 'ᱢ': 'म', 'ᱣ': 'व',
+    'ᱥ': 'स', 'ᱦ': 'ह', 'ᱧ': 'ञ', 'ᱨ': 'र',
+    'ᱪ': 'च', 'ᱫ': 'द', 'ᱬ': 'ण', 'ᱭ': 'य',
+    'ᱯ': 'प', 'ᱰ': 'ड', 'ᱱ': 'न', 'ᱲ': 'ड़',
+    'ᱴ': 'ट', 'ᱵ': 'ब', 'ᱶ': 'व'
+  };
+
+  const aspirates = {
+    'क': 'ख', 'ग': 'घ', 'च': 'छ', 'ज': 'झ',
+    'ट': 'ठ', 'ड': 'ढ', 'त': 'थ', 'द': 'ध',
+    'प': 'फ', 'ब': 'भ'
+  };
+
+  const vowels = {
+    'ᱚ': { initial: 'अ', matra: '' },
+    'ᱟ': { initial: 'आ', matra: 'ा' },
+    'ᱤ': { initial: 'इ', matra: 'ि' },
+    'ᱩ': { initial: 'उ', matra: 'ु' },
+    'ᱮ': { initial: 'ए', matra: 'े' },
+    'ᱳ': { initial: 'ओ', matra: 'ो' }
+  };
+
+  const digits = {
+    '᱐': '0', '᱑': '1', '᱒': '2', '᱓': '3', '᱔': '4',
+    '᱕': '5', '᱖': '6', '᱗': '7', '᱘': '8', '᱙': '9'
+  };
+
+  let result = '';
+  let prevWasConsonant = false;
+  let lastConsonant = '';
+
+  const chars = Array.from(str);
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i];
+
+    if (c === 'ᱷ') { // Aspirator modifier (oh)
+      if (prevWasConsonant && aspirates[lastConsonant]) {
+        result = result.slice(0, -lastConsonant.length) + aspirates[lastConsonant];
+        lastConsonant = aspirates[lastConsonant];
+      } else {
+        result += 'ह';
+        lastConsonant = 'ह';
+        prevWasConsonant = true;
+      }
+      continue;
+    }
+
+    if (consonants[c]) {
+      result += consonants[c];
+      lastConsonant = consonants[c];
+      prevWasConsonant = true;
+      continue;
+    }
+
+    if (vowels[c]) {
+      if (prevWasConsonant) {
+        result += vowels[c].matra;
+      } else {
+        result += vowels[c].initial;
+      }
+      prevWasConsonant = false;
+      lastConsonant = '';
+      continue;
+    }
+
+    if (c === 'ᱸ') {
+      result += 'ं';
+      continue;
+    }
+    if (c === 'ᱽ') {
+      result += '्';
+      continue;
+    }
+    if (c === '᱾') {
+      result += '।';
+      prevWasConsonant = false;
+      continue;
+    }
+    if (c === '᱿') {
+      result += '॥';
+      prevWasConsonant = false;
+      continue;
+    }
+    if (digits[c]) {
+      result += digits[c];
+      prevWasConsonant = false;
+      continue;
+    }
+
+    result += c;
+    prevWasConsonant = false;
+    lastConsonant = '';
+  }
+
+  return result;
+}
+
+/**
+ * Sanitizes and adapts text for Text-to-Speech across multiple languages.
+ */
+export function sanitizeSpokenText(text, lang = 'hi') {
+  if (!text) return '';
+  let str = String(text);
+
+  // Transliterate Ol Chiki if present so Indian TTS pronounces it naturally
+  if (/[\u1C50-\u1C7F]/.test(str)) {
+    str = olChikiToDevanagari(str);
+  }
+
+  // Remove markdown formatting and raw symbols
+  str = str.replace(/[*_#`~>]/g, ' ').replace(/\s+/g, ' ').trim();
+
+  return str;
+}

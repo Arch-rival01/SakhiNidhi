@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Users, PiggyBank, HandCoins, FileCheck, Check, ArrowRight, ArrowLeft, Lock, Volume2, Plus, Sparkles, Mic, MicOff } from 'lucide-react';
+import { View, Text, Pressable, Modal, ScrollView, Platform } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { Check, ArrowRight, ArrowLeft, Lock, Volume2, Mic, MicOff } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
+import tw from '../lib/tw';
 import StepBar from '../components/StepBar';
 import MemberAvatar from '../components/MemberAvatar';
 import AmountKeypad from '../components/AmountKeypad';
@@ -9,10 +12,25 @@ import BigButton from '../components/BigButton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
-import { calculateLoanEligibility, splitRepayment, calculateMonthlyInterest } from '../lib/finance';
+import { splitRepayment, calculateMonthlyInterest } from '../lib/finance';
 import { showToast } from '../components/Toast';
 import { triggerHaptic, speak, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
-import confetti from 'canvas-confetti';
+
+// 2-column member grid (web: grid grid-cols-2 gap-2.5)
+const GRID_ITEM_WIDTH = '48.5%';
+
+// iOS cannot present a new Modal while another one is still being dismissed,
+// so the success popup after the keypad sheet closes is opened after the sheet's fade-out.
+const MODAL_SWAP_DELAY = Platform.OS === 'ios' ? 400 : 0;
+
+function DashedDivider() {
+  // Single-side dashed borders don't render reliably on native; clip a full dashed box to 1px.
+  return (
+    <View style={{ height: 1, overflow: 'hidden' }}>
+      <View style={tw`h-[2px] border border-dashed border-slate-200`} />
+    </View>
+  );
+}
 
 export default function Meeting({ group, onFinish }) {
   const { t, i18n } = useTranslation();
@@ -64,6 +82,14 @@ export default function Meeting({ group, onFinish }) {
     }
     loadData();
   }, [group]);
+
+  const openTripleModal = (config) => {
+    if (MODAL_SWAP_DELAY > 0) {
+      setTimeout(() => setTripleModal(config), MODAL_SWAP_DELAY);
+    } else {
+      setTripleModal(config);
+    }
+  };
 
   // Step 1: Attendance toggle
   const toggleAttendance = (memberId) => {
@@ -243,7 +269,7 @@ export default function Meeting({ group, onFinish }) {
     triggerHaptic('success');
     speak(spoken, { lang });
 
-    setTripleModal({
+    openTripleModal({
       isOpen: true,
       type: 'success',
       title: `${member.name}`,
@@ -302,7 +328,7 @@ export default function Meeting({ group, onFinish }) {
     triggerHaptic('success');
     speak(spoken, { lang });
 
-    setTripleModal({
+    openTripleModal({
       isOpen: true,
       type: 'success',
       title: `${member.name}`,
@@ -386,7 +412,9 @@ export default function Meeting({ group, onFinish }) {
         totalRepaymentsToday: Object.values(repaymentsMap).reduce((a, b) => a + Number(b.amount), 0)
       });
 
-      confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
+      // Web fired canvas-confetti here; native celebrates with chime + haptic instead.
+      playChime('success');
+      triggerHaptic('success');
       showToast(t('meeting.meeting_completed'), 'success');
 
       setTimeout(() => {
@@ -421,46 +449,67 @@ export default function Meeting({ group, onFinish }) {
     setCurrentStep(step);
   };
 
+  const handleSpeakSummary = () => {
+    const lang = i18n.language || 'hi';
+    const summaryTexts = {
+      hi: `बैठक सारांश: आज ${presentCount} सदस्य उपस्थित हैं। कुल बचत ${totalSavingsToday} रुपये और ऋण वापसी ${totalRepaymentsToday} रुपये जमा हुई।`,
+      sat: `ᱫᱩᱯᱲᱩᱵ ᱥᱟᱨᱟᱝᱥ: ᱛᱮᱦᱮᱧ ${presentCount} ᱥᱚᱦᱮᱫ ᱦᱟᱡᱤᱨ ᱢᱮᱱᱟᱜ ᱠᱚᱣᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ ${totalSavingsToday} ᱴᱟᱠᱟ ᱟᱨ ᱨᱤᱬ ᱨᱩᱣᱟᱹᱲ ${totalRepaymentsToday} ᱴᱟᱠᱟ ᱾`,
+      ho: `मितिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर लोन वापसी ${totalRepaymentsToday} टका।`,
+      mun: `मीटिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर ऋण वापसी ${totalRepaymentsToday} टका।`,
+      en: `Meeting summary: ${presentCount} members present. Total savings ${totalSavingsToday} rupees, loan repayment ${totalRepaymentsToday} rupees.`
+    };
+    const text = summaryTexts[lang] || summaryTexts.hi;
+    speak(text, { lang });
+  };
+
   return (
-    <div className="space-y-4 max-w-2xl mx-auto">
-      {/* Step Indicator Bar */}
+    <View style={tw`w-full max-w-2xl self-center`}>
+      {/* Step Indicator Bar (has its own mb-4) */}
       <StepBar
         currentStep={currentStep}
         onStepClick={(stepId) => goToStep(stepId)}
       />
 
       {/* STEP 1: ATTENDANCE */}
-      {currentStep === 1 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
+      {currentStep === 1 ? (
+        <View style={tw`gap-4`}>
+          <View style={tw`flex-row items-center justify-between gap-2`}>
+            <View style={tw`flex-1`}>
+              <Text style={tw`font-extrabold text-xl text-slate-800`}>
                 1. {t('meeting.step_attendance')}
-              </h3>
-              <p className="text-xs sm:text-sm font-semibold text-slate-500">
+              </Text>
+              <Text style={tw`text-xs font-semibold text-slate-500`}>
                 {t('meeting.attendance_hint')}
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={handleMarkAllPresent}
-              className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3.5 py-2 rounded-xl transition-all flex-shrink-0 active:scale-95 border border-emerald-300/40"
+              </Text>
+            </View>
+            <Pressable
+              onPress={handleMarkAllPresent}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                tw.style(
+                  'px-3.5 py-2 rounded-xl border border-emerald-300/40',
+                  pressed ? 'bg-[#165A3E]/20' : 'bg-[#165A3E]/10'
+                ),
+                pressed && { transform: [{ scale: 0.95 }] }
+              ]}
             >
-              {t('meeting.mark_all_present')}
-            </button>
-          </div>
+              <Text style={tw`text-xs font-bold text-[#165A3E]`}>
+                {t('meeting.mark_all_present')}
+              </Text>
+            </Pressable>
+          </View>
 
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between">
-            <span className="font-bold text-emerald-900 text-xs sm:text-sm">{t('meeting.total_attendance')}:</span>
-            <span className="font-extrabold text-emerald-800 text-base sm:text-lg">
+          <View style={tw`bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex-row items-center justify-between gap-2`}>
+            <Text style={tw`font-bold text-emerald-900 text-xs flex-shrink`}>{t('meeting.total_attendance')}:</Text>
+            <Text style={tw`font-extrabold text-emerald-800 text-base`}>
               {presentCount} / {members.length} {t('meeting.members_count')}
-            </span>
-          </div>
+            </Text>
+          </View>
 
-          {/* Member Avatars Grid - Optimized Responsive Media Queries */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          {/* Member Avatars Grid (2 columns) */}
+          <View style={tw`flex-row flex-wrap justify-between gap-y-2.5`}>
             {members.map((m) => (
-              <div key={m.id} className="w-full flex">
+              <View key={m.id} style={[tw`flex-row`, { width: GRID_ITEM_WIDTH }]}>
                 <MemberAvatar
                   name={m.name}
                   role={m.role}
@@ -468,95 +517,127 @@ export default function Meeting({ group, onFinish }) {
                   status={attendanceMap[m.id]}
                   onClick={() => toggleAttendance(m.id)}
                 />
-              </div>
+              </View>
             ))}
-          </div>
+          </View>
 
-          <div className="pt-2">
+          <View style={tw`pt-2`}>
             <BigButton onClick={() => goToStep(2)} icon={ArrowRight}>
               {t('meeting.next_savings')}
             </BigButton>
-          </div>
-        </motion.div>
-      )}
+          </View>
+        </View>
+      ) : null}
 
       {/* STEP 2: MEMBER SAVINGS */}
-      {currentStep === 2 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-            <div>
-              <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
+      {currentStep === 2 ? (
+        <View style={tw`gap-4`}>
+          <View style={tw`gap-2`}>
+            <View>
+              <Text style={tw`font-extrabold text-xl text-slate-800`}>
                 2. {t('meeting.step_savings')}
-              </h3>
-              <p className="text-xs sm:text-sm font-semibold text-slate-500">
+              </Text>
+              <Text style={tw`text-xs font-semibold text-slate-500`}>
                 {t('meeting.savings_hint')}
-              </p>
-            </div>
-            <div className="flex items-center justify-between sm:justify-end gap-3 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
-              <button
-                type="button"
-                onClick={handleSetAllDefaultSavings}
-                className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3 py-1.5 rounded-xl border border-emerald-300/40 active:scale-95 transition-all"
+              </Text>
+            </View>
+            <View style={tw`flex-row items-center justify-between gap-3 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-sm`}>
+              <Pressable
+                onPress={handleSetAllDefaultSavings}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  tw.style(
+                    'flex-shrink px-3 py-1.5 rounded-xl border border-emerald-300/40',
+                    pressed ? 'bg-[#165A3E]/20' : 'bg-[#165A3E]/10'
+                  ),
+                  pressed && { transform: [{ scale: 0.95 }] }
+                ]}
               >
-                {t('meeting.set_all_default', { amount: group?.weeklySaving || 100 })}
-              </button>
-              <div className="text-right flex-shrink-0 pl-2 border-l border-slate-200">
-                <span className="text-[10px] font-bold text-slate-500 uppercase">{t('meeting.total_saved')}</span>
-                <div className="text-lg sm:text-xl font-black text-emerald-800 leading-none">₹{totalSavingsToday}</div>
-              </div>
-            </div>
-          </div>
+                <Text style={tw`text-xs font-bold text-[#165A3E]`}>
+                  {t('meeting.set_all_default', { amount: group?.weeklySaving || 100 })}
+                </Text>
+              </Pressable>
+              <View style={tw`items-end pl-2 border-l border-slate-200`}>
+                <Text style={tw`text-[10px] font-bold text-slate-500 uppercase text-right`}>{t('meeting.total_saved')}</Text>
+                <Text style={tw`text-lg font-black text-emerald-800 leading-none text-right`}>₹{totalSavingsToday}</Text>
+              </View>
+            </View>
+          </View>
 
           {/* Prominent "बोलकर बताएं" Quick Action Banner in Step 2 */}
-          <div className="p-3 bg-gradient-to-r from-[#165A3E] to-[#0E3D2A] rounded-2xl text-white shadow-sm flex items-center justify-between gap-2.5 border border-emerald-700/60">
-            <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <button
-                type="button"
-                onClick={handleStartVoiceCommand}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shadow-xs flex-shrink-0 transition-all ${
-                  isListening
-                    ? 'bg-rose-500 text-white animate-pulse ring-4 ring-rose-200'
-                    : 'bg-amber-400 hover:bg-amber-300 text-slate-900 active:scale-95'
-                }`}
-                title={t('meeting.voice_action', 'बोलकर बताएं')}
+          <LinearGradient
+            colors={['#165A3E', '#0E3D2A']}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+            style={tw`p-3 rounded-2xl shadow-sm flex-row items-center justify-between gap-2.5 border border-emerald-700/60`}
+          >
+            <View style={tw`flex-row items-center gap-2.5 min-w-0 flex-1`}>
+              <Pressable
+                onPress={handleStartVoiceCommand}
+                accessibilityRole="button"
+                accessibilityLabel={t('meeting.voice_action', 'बोलकर बताएं')}
+                style={({ pressed }) => [
+                  tw.style(
+                    'w-10 h-10 rounded-xl items-center justify-center shadow-sm',
+                    isListening
+                      ? 'bg-rose-500 border-2 border-rose-200'
+                      : pressed
+                      ? 'bg-amber-300'
+                      : 'bg-amber-400'
+                  ),
+                  pressed && !isListening && { transform: [{ scale: 0.95 }] }
+                ]}
               >
-                {isListening ? <MicOff className="w-5 h-5 text-white animate-bounce" /> : <Mic className="w-5 h-5 text-slate-900" />}
-              </button>
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-black text-xs sm:text-sm text-white truncate">
+                {isListening ? <MicOff size={20} color="#FFFFFF" /> : <Mic size={20} color="#0F172A" />}
+              </Pressable>
+              <View style={tw`min-w-0 flex-1`}>
+                <View style={tw`flex-row items-center gap-1.5 flex-wrap`}>
+                  <Text numberOfLines={1} style={tw`font-black text-xs text-white flex-shrink`}>
                     {isListening ? t('meeting.listening', 'सुन रहे हैं... बोलिए') : t('meeting.voice_action', 'बोलकर बताएं')}
-                  </span>
-                  <span className="text-[8px] font-black bg-amber-400 text-slate-900 px-1 py-0.5 rounded uppercase flex-shrink-0">
-                    बोलकर
-                  </span>
-                </div>
-                <div className="text-[10px] sm:text-[11px] text-emerald-200 font-semibold truncate mt-0.5">
+                  </Text>
+                  <View style={tw`bg-amber-400 px-1 py-0.5 rounded`}>
+                    <Text style={tw`text-[8px] font-black text-slate-900 uppercase`}>
+                      बोलकर
+                    </Text>
+                  </View>
+                </View>
+                <Text numberOfLines={1} style={tw`text-[10px] text-emerald-200 font-semibold mt-0.5`}>
                   {voiceFeedback || t('meeting.voice_hint_savings', 'बोलें: "सीता 100" या "पार्वती 50"')}
-                </div>
-              </div>
-            </div>
+                </Text>
+              </View>
+            </View>
 
-            <button
-              type="button"
-              onClick={handleStartVoiceCommand}
-              className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all active:scale-95 flex-shrink-0 shadow-xs ${
-                isListening
-                  ? 'bg-rose-500 text-white animate-pulse'
-                  : 'bg-white text-[#165A3E] hover:bg-emerald-50'
-              }`}
+            <Pressable
+              onPress={handleStartVoiceCommand}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                tw.style(
+                  'px-3 py-1.5 rounded-xl shadow-sm',
+                  isListening ? 'bg-rose-500' : pressed ? 'bg-emerald-50' : 'bg-white'
+                ),
+                pressed && { transform: [{ scale: 0.95 }] }
+              ]}
             >
-              {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
-            </button>
-          </div>
+              <Text style={tw.style('font-black text-xs', isListening ? 'text-white' : 'text-[#165A3E]')}>
+                {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
+              </Text>
+            </Pressable>
+          </LinearGradient>
 
-          {/* Member Savings Cards Grid - Optimized Media Queries */}
-          <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-2.5 sm:gap-3">
+          {/* Member Savings Cards Grid (2 columns) */}
+          <View style={tw`flex-row flex-wrap justify-between gap-y-2.5`}>
             {members.map((m) => {
               const isPresent = attendanceMap[m.id] === 'present';
               const amt = isPresent ? savingsMap[m.id] : 0;
               return (
-                <div key={m.id} className={`w-full flex ${!isPresent ? 'opacity-40 pointer-events-none' : ''}`}>
+                <View
+                  key={m.id}
+                  style={[
+                    tw.style('flex-row', !isPresent && 'opacity-40'),
+                    { width: GRID_ITEM_WIDTH },
+                    !isPresent && { pointerEvents: 'none' }
+                  ]}
+                >
                   <MemberAvatar
                     name={m.name}
                     role={m.role}
@@ -565,46 +646,46 @@ export default function Meeting({ group, onFinish }) {
                     amountDisplay={isPresent ? amt : null}
                     onClick={() => isPresent && handleOpenSavingKeypad(m)}
                   />
-                </div>
+                </View>
               );
             })}
-          </div>
+          </View>
 
-          <div className="flex gap-2.5 pt-2">
-            <BigButton onClick={() => goToStep(1)} variant="secondary" fullWidth={false} className="w-1/3" icon={ArrowLeft}>
+          <View style={tw`flex-row gap-2.5 pt-2`}>
+            <BigButton onClick={() => goToStep(1)} variant="secondary" fullWidth={false} style={tw`w-1/3`} icon={ArrowLeft}>
               {t('common.back')}
             </BigButton>
-            <BigButton onClick={() => goToStep(3)} icon={ArrowRight} className="flex-1">
+            <BigButton onClick={() => goToStep(3)} icon={ArrowRight} style={tw`flex-1`}>
               {t('meeting.next_repayments')}
             </BigButton>
-          </div>
-        </motion.div>
-      )}
+          </View>
+        </View>
+      ) : null}
 
       {/* STEP 3: LOAN REPAYMENTS */}
-      {currentStep === 3 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-          <div className="flex items-center justify-between">
-            <div>
-              <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
+      {currentStep === 3 ? (
+        <View style={tw`gap-4`}>
+          <View style={tw`flex-row items-center justify-between gap-2`}>
+            <View style={tw`flex-1`}>
+              <Text style={tw`font-extrabold text-xl text-slate-800`}>
                 3. {t('meeting.step_repayments')}
-              </h3>
-              <p className="text-xs sm:text-sm font-semibold text-slate-500">
+              </Text>
+              <Text style={tw`text-xs font-semibold text-slate-500`}>
                 {t('meeting.repayments_hint')}
-              </p>
-            </div>
-            <div className="text-right flex-shrink-0">
-              <span className="text-xs font-bold text-slate-500">{t('loans.loan_repayment')}</span>
-              <div className="text-xl font-black text-[#165A3E]">₹{totalRepaymentsToday}</div>
-            </div>
-          </div>
+              </Text>
+            </View>
+            <View style={tw`items-end`}>
+              <Text style={tw`text-xs font-bold text-slate-500 text-right`}>{t('loans.loan_repayment')}</Text>
+              <Text style={tw`text-xl font-black text-[#165A3E] text-right`}>₹{totalRepaymentsToday}</Text>
+            </View>
+          </View>
 
           {activeLoans.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-              <p className="font-bold text-slate-500 text-sm">{t('meeting.no_active_loans')}</p>
-            </div>
+            <View style={tw`p-8 items-center bg-white rounded-3xl border border-slate-200`}>
+              <Text style={tw`font-bold text-slate-500 text-sm text-center`}>{t('meeting.no_active_loans')}</Text>
+            </View>
           ) : (
-            <div className="space-y-2.5">
+            <View style={tw`gap-2.5`}>
               {activeLoans.map((loan) => {
                 const borrower = members.find(m => m.id === loan.memberId) || { name: 'सदस्य' };
                 const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
@@ -612,193 +693,228 @@ export default function Meeting({ group, onFinish }) {
                 const repaymentDone = Boolean(repaymentsMap[loan.id]);
 
                 return (
-                  <div
+                  <View
                     key={loan.id}
-                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    style={tw.style(
+                      'p-3.5 rounded-2xl border justify-between gap-3',
                       repaymentDone
                         ? 'bg-emerald-50 border-emerald-400'
                         : loan.status === 'overdue'
                         ? 'bg-red-50 border-red-300'
                         : 'bg-white border-slate-200'
-                    }`}
+                    )}
                   >
-                    <div className="flex items-center gap-3">
-                      <div
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
-                        style={{ backgroundColor: borrower.avatarColor || '#165A3E' }}
+                    <View style={tw`flex-row items-center gap-3`}>
+                      <View
+                        style={[
+                          tw`w-10 h-10 rounded-full items-center justify-center shadow-sm`,
+                          { backgroundColor: borrower.avatarColor || '#165A3E' }
+                        ]}
                       >
-                        {borrower.name.substring(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <div className="font-black text-base text-slate-800">{borrower.name}</div>
-                        <div className="text-xs font-semibold text-slate-600">
+                        <Text style={tw`font-black text-white text-sm`}>
+                          {borrower.name.substring(0, 2).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={tw`flex-1`}>
+                        <Text style={tw`font-black text-base text-slate-800`}>{borrower.name}</Text>
+                        <Text style={tw`text-xs font-semibold text-slate-600`}>
                           {t('loans.balance_principal')}: ₹{loan.principal} • {t('loans.monthly_interest')}: ₹{monthlyInt}
-                        </div>
-                        {loan.status === 'overdue' && (
-                          <span className="text-[10px] font-extrabold text-red-700 bg-red-100 px-2 py-0.5 rounded-md inline-block mt-1">
-                            {t('loans.overdue_badge')}
-                          </span>
-                        )}
-                      </div>
-                    </div>
+                        </Text>
+                        {loan.status === 'overdue' ? (
+                          <View style={tw`self-start bg-red-100 px-2 py-0.5 rounded-md mt-1`}>
+                            <Text style={tw`text-[10px] font-extrabold text-red-700`}>
+                              {t('loans.overdue_badge')}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    </View>
 
-                    <div className="flex items-center justify-between sm:justify-end gap-2 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-200">
+                    <View style={tw`flex-row items-center justify-between gap-2 pt-2 border-t border-slate-200`}>
                       {repaymentDone ? (
-                        <div className="flex items-center gap-2 text-emerald-800 font-black text-sm">
-                          <Check className="w-4 h-4 text-emerald-600 stroke-[3]" />
-                          <span>₹{repaymentsMap[loan.id].amount} {t('common.done')}</span>
-                        </div>
+                        <View style={tw`flex-row items-center gap-2`}>
+                          <Check size={16} color="#059669" strokeWidth={3} />
+                          <Text style={tw`text-emerald-800 font-black text-sm`}>
+                            ₹{repaymentsMap[loan.id].amount} {t('common.done')}
+                          </Text>
+                        </View>
                       ) : (
-                        <button
-                          type="button"
-                          onClick={() => handleOpenRepayKeypad(loan, borrower)}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs shadow-xs flex items-center gap-1.5 active:scale-95"
+                        <Pressable
+                          onPress={() => handleOpenRepayKeypad(loan, borrower)}
+                          accessibilityRole="button"
+                          style={({ pressed }) => [
+                            tw.style(
+                              'min-h-[42px] px-4 rounded-xl shadow-sm flex-row items-center gap-1.5',
+                              pressed ? 'bg-[#124933]' : 'bg-[#165A3E]'
+                            ),
+                            pressed && { transform: [{ scale: 0.95 }] }
+                          ]}
                         >
-                          <span>{t('meeting.take_emi')} (₹{suggestedEmi})</span>
-                        </button>
+                          <Text style={tw`text-white font-bold text-xs`}>
+                            {t('meeting.take_emi')} (₹{suggestedEmi})
+                          </Text>
+                        </Pressable>
                       )}
-                    </div>
-                  </div>
+                    </View>
+                  </View>
                 );
               })}
-            </div>
+            </View>
           )}
 
-          <div className="flex gap-2.5 pt-2">
-            <BigButton onClick={() => goToStep(2)} variant="secondary" fullWidth={false} className="w-1/3" icon={ArrowLeft}>
+          <View style={tw`flex-row gap-2.5 pt-2`}>
+            <BigButton onClick={() => goToStep(2)} variant="secondary" fullWidth={false} style={tw`w-1/3`} icon={ArrowLeft}>
               {t('common.back')}
             </BigButton>
-            <BigButton onClick={() => goToStep(4)} icon={ArrowRight} className="flex-1">
+            <BigButton onClick={() => goToStep(4)} icon={ArrowRight} style={tw`flex-1`}>
               {t('meeting.next_summary')}
             </BigButton>
-          </div>
-        </motion.div>
-      )}
+          </View>
+        </View>
+      ) : null}
 
       {/* STEP 4: MEETING SUMMARY & LOCK */}
-      {currentStep === 4 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
+      {currentStep === 4 ? (
+        <View style={tw`gap-4`}>
+          <View style={tw`flex-row items-center justify-between gap-2`}>
+            <Text style={tw`flex-1 font-extrabold text-xl text-slate-800`}>
               4. {t('meeting.step_summary')}
-            </h3>
-            <button
-              type="button"
-              onClick={() => {
-                const lang = i18n.language || 'hi';
-                const summaryTexts = {
-                  hi: `बैठक सारांश: आज ${presentCount} सदस्य उपस्थित हैं। कुल बचत ${totalSavingsToday} रुपये और ऋण वापसी ${totalRepaymentsToday} रुपये जमा हुई।`,
-                  sat: `ᱫᱩᱯᱲᱩᱵ ᱥᱟᱨᱟᱝᱥ: ᱛᱮᱦᱮᱧ ${presentCount} ᱥᱚᱦᱮᱫ ᱦᱟᱡᱤᱨ ᱢᱮᱱᱟᱜ ᱠᱚᱣᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ ${totalSavingsToday} ᱴᱟᱠᱟ ᱟᱨ ᱨᱤᱬ ᱨᱩᱣᱟᱹᱲ ${totalRepaymentsToday} ᱴᱟᱠᱟ ᱾`,
-                  ho: `मितिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर लोन वापसी ${totalRepaymentsToday} टका।`,
-                  mun: `मीटिंग सारांश: तिशिंग ${presentCount} सदस्य हाजिर मेनाःकोवा। कुल बचत ${totalSavingsToday} टका आर ऋण वापसी ${totalRepaymentsToday} टका।`,
-                  en: `Meeting summary: ${presentCount} members present. Total savings ${totalSavingsToday} rupees, loan repayment ${totalRepaymentsToday} rupees.`
-                };
-                const text = summaryTexts[lang] || summaryTexts.hi;
-                speak(text, { lang });
-              }}
-              className="flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 px-3 py-1.5 rounded-full"
+            </Text>
+            <Pressable
+              onPress={handleSpeakSummary}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                tw.style(
+                  'flex-row items-center gap-1.5 px-3 py-1.5 rounded-full',
+                  pressed ? 'bg-[#165A3E]/20' : 'bg-[#165A3E]/10'
+                )
+              ]}
             >
-              <Volume2 className="w-3.5 h-3.5" />
-              <span>{t('common.speak')}</span>
-            </button>
-          </div>
+              <Volume2 size={14} color="#165A3E" />
+              <Text style={tw`text-xs font-bold text-[#165A3E]`}>{t('common.speak')}</Text>
+            </Pressable>
+          </View>
 
           {/* Grand Summary Card */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#165A3E]/30 shadow-sm space-y-4">
-            <div className="grid grid-cols-2 gap-3 pb-4 border-b border-slate-100">
-              <div className="bg-emerald-50 rounded-2xl p-3.5">
-                <span className="text-xs font-bold text-emerald-800 uppercase">{t('meeting.step_attendance')}</span>
-                <div className="text-xl sm:text-2xl font-black text-emerald-900 mt-1">
+          <View style={tw`bg-white rounded-3xl p-5 border border-[#165A3E]/30 shadow-sm gap-4`}>
+            <View style={tw`flex-row gap-3 pb-4 border-b border-slate-100`}>
+              <View style={tw`flex-1 bg-emerald-50 rounded-2xl p-3.5`}>
+                <Text style={tw`text-xs font-bold text-emerald-800 uppercase`}>{t('meeting.step_attendance')}</Text>
+                <Text style={tw`text-xl font-black text-emerald-900 mt-1`}>
                   {presentCount} / {members.length}
-                </div>
-              </div>
+                </Text>
+              </View>
 
-              <div className="bg-amber-50 rounded-2xl p-3.5">
-                <span className="text-xs font-bold text-amber-800 uppercase">{t('meeting.step_savings')}</span>
-                <div className="text-xl sm:text-2xl font-black text-amber-900 mt-1">
+              <View style={tw`flex-1 bg-amber-50 rounded-2xl p-3.5`}>
+                <Text style={tw`text-xs font-bold text-amber-800 uppercase`}>{t('meeting.step_savings')}</Text>
+                <Text style={tw`text-xl font-black text-amber-900 mt-1`}>
                   ₹{totalSavingsToday}
-                </div>
-              </div>
-            </div>
+                </Text>
+              </View>
+            </View>
 
-            <div className="flex items-center justify-between py-1 text-sm sm:text-base">
-              <span className="font-bold text-slate-600">{t('meeting.step_repayments')}:</span>
-              <span className="font-extrabold text-slate-800 text-lg">₹{totalRepaymentsToday}</span>
-            </div>
+            <View style={tw`flex-row items-center justify-between gap-2 py-1`}>
+              <Text style={tw`font-bold text-slate-600 text-sm flex-shrink`}>{t('meeting.step_repayments')}:</Text>
+              <Text style={tw`font-extrabold text-slate-800 text-lg`}>₹{totalRepaymentsToday}</Text>
+            </View>
 
-            <div className="flex items-center justify-between py-2 pt-3 border-t border-dashed border-slate-200">
-              <span className="text-base sm:text-lg font-black text-[#165A3E]">{t('home.total_savings')}:</span>
-              <span className="text-2xl sm:text-3xl font-black text-[#165A3E]">
-                ₹{totalSavingsToday + totalRepaymentsToday}
-              </span>
-            </div>
-          </div>
+            <View>
+              <DashedDivider />
+              <View style={tw`flex-row items-center justify-between gap-2 pt-3 pb-2`}>
+                <Text style={tw`text-base font-black text-[#165A3E] flex-shrink`}>{t('home.total_savings')}:</Text>
+                <Text style={tw`text-2xl font-black text-[#165A3E]`}>
+                  ₹{totalSavingsToday + totalRepaymentsToday}
+                </Text>
+              </View>
+            </View>
+          </View>
 
-          <div className="flex gap-2.5 pt-2">
-            <BigButton onClick={() => goToStep(3)} variant="secondary" fullWidth={false} className="w-1/3" icon={ArrowLeft}>
+          <View style={tw`flex-row gap-2.5 pt-2`}>
+            <BigButton onClick={() => goToStep(3)} variant="secondary" fullWidth={false} style={tw`w-1/3`} icon={ArrowLeft}>
               {t('common.back')}
             </BigButton>
             <BigButton
               onClick={() => { playChime('tap'); setShowLockDialog(true); }}
               variant="turmeric"
               icon={Lock}
-              className="flex-1"
+              style={tw`flex-1`}
             >
               {t('meeting.end_and_lock')}
             </BigButton>
-          </div>
-        </motion.div>
-      )}
+          </View>
+        </View>
+      ) : null}
 
-      {/* Keypad Modal */}
-      {keypadConfig && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/60 backdrop-blur-xs">
-          <motion.div
-            initial={{ y: 200, opacity: 0 }}
-            animate={{ y: 0, opacity: 1 }}
-            exit={{ y: 200, opacity: 0 }}
-            className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-3xl p-5 sm:p-6 pb-8 safe-bottom-inset shadow-2xl border-t sm:border-2 border-slate-200"
-          >
-            <div className="flex items-center justify-between mb-3">
-              <div className="flex items-center gap-2.5">
-                <div
-                  className="w-9 h-9 rounded-full flex items-center justify-center font-bold text-white text-xs shadow-xs"
-                  style={{ backgroundColor: keypadConfig.member?.avatarColor || '#165A3E' }}
-                >
-                  {keypadConfig.member?.name.substring(0, 2).toUpperCase()}
-                </div>
-                <div>
-                  <h4 className="font-black text-lg text-slate-800">{keypadConfig.member?.name}</h4>
-                  <p className="text-xs font-bold text-slate-500">
-                    {keypadConfig.type === 'saving' ? t('meeting.saving_amount') : t('loans.loan_repayment')}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setKeypadConfig(null)}
-                className="text-xs font-bold text-slate-400 hover:text-slate-700 p-1.5"
+      {/* Keypad Modal (bottom sheet) */}
+      {keypadConfig ? (
+        <Modal
+          transparent
+          animationType="fade"
+          visible
+          onRequestClose={() => setKeypadConfig(null)}
+          statusBarTranslucent
+        >
+          <View style={tw`flex-1 justify-end items-center bg-black/60`}>
+            <SafeAreaView
+              edges={['bottom']}
+              style={[tw`w-full max-w-md bg-white rounded-t-3xl shadow-xl border-t border-slate-200`, { maxHeight: '94%' }]}
+            >
+              <ScrollView
+                keyboardShouldPersistTaps="handled"
+                bounces={false}
+                contentContainerStyle={tw`p-5 pb-8`}
               >
-                {t('common.cancel')}
-              </button>
-            </div>
+                <View style={tw`flex-row items-center justify-between mb-3`}>
+                  <View style={tw`flex-row items-center gap-2.5 flex-1`}>
+                    <View
+                      style={[
+                        tw`w-9 h-9 rounded-full items-center justify-center shadow-sm`,
+                        { backgroundColor: keypadConfig.member?.avatarColor || '#165A3E' }
+                      ]}
+                    >
+                      <Text style={tw`font-bold text-white text-xs`}>
+                        {keypadConfig.member?.name.substring(0, 2).toUpperCase()}
+                      </Text>
+                    </View>
+                    <View style={tw`flex-1`}>
+                      <Text style={tw`font-black text-lg text-slate-800`}>{keypadConfig.member?.name}</Text>
+                      <Text style={tw`text-xs font-bold text-slate-500`}>
+                        {keypadConfig.type === 'saving' ? t('meeting.saving_amount') : t('loans.loan_repayment')}
+                      </Text>
+                    </View>
+                  </View>
 
-            <AmountKeypad
-              value={keypadAmount}
-              onChange={setKeypadAmount}
-              onConfirm={(amt) => {
-                if (keypadConfig.type === 'saving') {
-                  handleConfirmSaving(amt);
-                } else {
-                  handleConfirmRepayment(amt);
-                }
-              }}
-              confirmLabel={t('common.confirm')}
-            />
-          </motion.div>
-        </div>
-      )}
+                  <Pressable
+                    onPress={() => setKeypadConfig(null)}
+                    accessibilityRole="button"
+                    hitSlop={8}
+                    style={tw`p-1.5`}
+                  >
+                    {({ pressed }) => (
+                      <Text style={tw.style('text-xs font-bold', pressed ? 'text-slate-700' : 'text-slate-400')}>
+                        {t('common.cancel')}
+                      </Text>
+                    )}
+                  </Pressable>
+                </View>
+
+                <AmountKeypad
+                  value={keypadAmount}
+                  onChange={setKeypadAmount}
+                  onConfirm={(amt) => {
+                    if (keypadConfig.type === 'saving') {
+                      handleConfirmSaving(amt);
+                    } else {
+                      handleConfirmRepayment(amt);
+                    }
+                  }}
+                  confirmLabel={t('common.confirm')}
+                />
+              </ScrollView>
+            </SafeAreaView>
+          </View>
+        </Modal>
+      ) : null}
 
       {/* Triple Confirmation Modal */}
       <TripleConfirmationModal
@@ -830,6 +946,6 @@ export default function Meeting({ group, onFinish }) {
         onConfirm={handleLockMeeting}
         onCancel={() => setShowLockDialog(false)}
       />
-    </div>
+    </View>
   );
 }

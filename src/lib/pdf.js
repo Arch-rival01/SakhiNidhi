@@ -1,132 +1,329 @@
 /**
- * SakhiNidhi PDF Report Engine (jsPDF + autotable)
- * Generates Member Passbook, Group Cash Book, Loan Register, and Attendance Register.
+ * SakhiNidhi PDF Report Engine (expo-print + expo-sharing)
+ * Generates Member Passbook, Group Cash Book, Loan Register, Attendance Register
+ * and CKYC documents as HTML, then prints them to PDF.
+ *
+ * Every generator is async and resolves to { html, uri? }:
+ *  - save !== false: creates the PDF and opens the share sheet (Android/iOS) or the
+ *    browser print dialog (web, "Save as PDF").
+ *  - save === false: only builds the HTML and resolves to { html } (use previewPdf to show it).
  */
 
-import { jsPDF as jsPDFNamed } from 'jspdf';
-import jsPDFDefault from 'jspdf';
-const jsPDF = jsPDFNamed || jsPDFDefault?.jsPDF || jsPDFDefault;
+import { Platform } from 'react-native';
+import * as Print from 'expo-print';
+import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
 
-import autoTablePlugin from 'jspdf-autotable';
-const autoTable = autoTablePlugin?.autoTable || autoTablePlugin?.default || autoTablePlugin;
+// A4 at 72 PPI (expo-print page size unit)
+const PAGE_SIZE = {
+  portrait: { width: 595, height: 842 },
+  landscape: { width: 842, height: 595 }
+};
+
+// iOS ignores CSS @page margins, so pass them natively (~12mm sides, ~16mm bottom)
+const IOS_MARGINS = { top: 34, right: 34, bottom: 45, left: 34 };
+
+const FONT_STACK =
+  "Helvetica, Arial, 'Noto Sans', 'Noto Sans Devanagari', 'Noto Sans Ol Chiki', 'Nirmala UI', 'Kohinoor Devanagari', sans-serif";
+
+/** Escape any user-supplied value for safe HTML output */
+function esc(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function isImageDataUri(value) {
+  return typeof value === 'string' && /^data:image\//i.test(value);
+}
+
+function getOrientation(html) {
+  return typeof html === 'string' && html.includes('<meta name="sakhinidhi-orientation" content="landscape">')
+    ? 'landscape'
+    : 'portrait';
+}
+
+function safeFileName(filename) {
+  const cleaned = String(filename || 'SakhiNidhi.pdf').replace(/[\\/:*?"<>|]+/g, '_');
+  return /\.pdf$/i.test(cleaned) ? cleaned : `${cleaned}.pdf`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Web helpers (expo-print's web printAsync ignores `html`)            */
+/* ------------------------------------------------------------------ */
+
+function printHtmlOnWeb(html) {
+  return new Promise((resolve, reject) => {
+    if (typeof document === 'undefined') {
+      reject(new Error('Printing is not available'));
+      return;
+    }
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('aria-hidden', 'true');
+    Object.assign(iframe.style, {
+      position: 'fixed',
+      right: '0',
+      bottom: '0',
+      width: '0',
+      height: '0',
+      border: '0'
+    });
+
+    let removed = false;
+    const cleanup = () => {
+      if (removed) return;
+      removed = true;
+      setTimeout(() => {
+        try {
+          iframe.remove();
+        } catch (e) {}
+      }, 500);
+    };
+
+    iframe.onload = () => {
+      const win = iframe.contentWindow;
+      if (!win) {
+        cleanup();
+        reject(new Error('Printing is not available'));
+        return;
+      }
+      try {
+        win.addEventListener('afterprint', cleanup);
+      } catch (e) {}
+      // Small delay so embedded images are painted before the dialog opens
+      setTimeout(() => {
+        try {
+          win.focus();
+          win.print();
+          resolve();
+        } catch (err) {
+          cleanup();
+          reject(err);
+          return;
+        }
+        setTimeout(cleanup, 60000);
+      }, 250);
+    };
+
+    iframe.srcdoc = html;
+    document.body.appendChild(iframe);
+  });
+}
+
+function openUriOnWeb(uri) {
+  if (typeof window === 'undefined') throw new Error('Preview is not available');
+  if (/^data:[^,]*;base64,/i.test(uri)) {
+    const commaIdx = uri.indexOf(',');
+    const meta = uri.slice(0, commaIdx);
+    const mime = (meta.match(/^data:([^;,]+)/i) || [])[1] || 'application/pdf';
+    const binary = window.atob(uri.slice(commaIdx + 1));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    const blobUrl = URL.createObjectURL(new Blob([bytes], { type: mime }));
+    window.open(blobUrl, '_blank');
+    setTimeout(() => {
+      try {
+        URL.revokeObjectURL(blobUrl);
+      } catch (e) {}
+    }, 60000);
+    return;
+  }
+  window.open(uri, '_blank', 'noopener');
+}
+
+/* ------------------------------------------------------------------ */
+/* Save / share / preview                                              */
+/* ------------------------------------------------------------------ */
 
 /**
  * Universal PDF File Saver
- * Works across desktop browsers, mobile devices, and Android Capacitor WebViews.
+ * Native: prints the HTML to a PDF file (named `filename`) and opens the system share sheet.
+ * Web: opens the browser print dialog for the HTML ("Save as PDF").
+ * @returns {Promise<{ html: string, uri?: string }>}
  */
-export function savePdfFile(doc, filename) {
+export async function savePdfFile(html, filename, { dialogTitle } = {}) {
+  const name = safeFileName(filename);
+
+  if (Platform.OS === 'web') {
+    await printHtmlOnWeb(html);
+    return { html };
+  }
+
+  const orientation = getOrientation(html);
+  const { width, height } = PAGE_SIZE[orientation];
+  const result = await Print.printToFileAsync({
+    html,
+    width,
+    height,
+    ...(Platform.OS === 'ios' ? { margins: IOS_MARGINS } : {})
+  });
+
+  // Give the temp print file a meaningful name before sharing
+  let uri = result.uri;
   try {
-    const isMobile = typeof navigator !== 'undefined' && /android|iphone|ipad|ipod/i.test(navigator.userAgent || '');
-    const blob = doc.output('blob');
-
-    // 1. On Android / Mobile: trigger native Web Share API with File if available (opens system download / share sheet)
-    if (isMobile && typeof navigator !== 'undefined' && navigator.canShare && typeof File !== 'undefined') {
-      try {
-        const file = new File([blob], filename, { type: 'application/pdf' });
-        if (navigator.canShare({ files: [file] })) {
-          navigator.share({
-            files: [file],
-            title: filename,
-            text: filename
-          }).catch((err) => {
-            console.log('Native share dismissed, fallback to direct download', err);
-            fallbackAnchorDownload(blob, filename, doc);
-          });
-          return;
-        }
-      } catch (e) {
-        console.warn('Native share check error:', e);
-      }
-    }
-
-    // 2. Standard direct file download via anchor blob URL
-    fallbackAnchorDownload(blob, filename, doc);
+    const printed = new File(result.uri);
+    const target = new File(Paths.cache, name);
+    await printed.move(target, { overwrite: true });
+    uri = printed.uri;
   } catch (err) {
-    console.warn('savePdfFile fallback to doc.save():', err);
-    try {
-      doc.save(filename);
-    } catch (saveErr) {
-      console.error('doc.save error:', saveErr);
-    }
+    console.warn('savePdfFile rename notice:', err?.message || err);
   }
+
+  if (await Sharing.isAvailableAsync()) {
+    await Sharing.shareAsync(uri, {
+      mimeType: 'application/pdf',
+      UTI: 'com.adobe.pdf',
+      dialogTitle: dialogTitle || name
+    });
+  } else {
+    await Print.printAsync({ uri });
+  }
+
+  return { html, uri };
 }
 
-function fallbackAnchorDownload(blob, filename, doc) {
-  try {
-    const blobUrl = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = blobUrl;
-    link.download = filename;
-    link.target = '_blank';
-    link.rel = 'noopener';
-    document.body.appendChild(link);
-    link.click();
-    setTimeout(() => {
-      try {
-        document.body.removeChild(link);
-        URL.revokeObjectURL(blobUrl);
-      } catch (e) {}
-    }, 3000);
-  } catch (anchorErr) {
-    console.warn('Anchor download error, using doc.save():', anchorErr);
-    if (doc && typeof doc.save === 'function') {
-      doc.save(filename);
-    }
+/**
+ * Open the system PDF preview / print UI for generated HTML or an existing PDF
+ * (file uri or `data:application/pdf;base64,...`).
+ */
+export async function previewPdf({ html, uri } = {}) {
+  if (Platform.OS === 'web') {
+    if (html) return printHtmlOnWeb(html);
+    if (uri) return openUriOnWeb(uri);
+    throw new Error('previewPdf: html or uri is required');
   }
+
+  if (html) {
+    const orientation = getOrientation(html);
+    const { width, height } = PAGE_SIZE[orientation];
+    return Print.printAsync({
+      html,
+      width,
+      height,
+      ...(Platform.OS === 'ios'
+        ? {
+            margins: IOS_MARGINS,
+            orientation: orientation === 'landscape' ? Print.Orientation.landscape : Print.Orientation.portrait
+          }
+        : {})
+    });
+  }
+  if (uri) return Print.printAsync({ uri });
+  throw new Error('previewPdf: html or uri is required');
 }
 
-function addHeader(doc, title, groupName, village, dateRange = '') {
-  doc.setFillColor(27, 107, 74); // Deep green #1B6B4A
-  doc.rect(0, 0, 210, 28, 'F');
+/* ------------------------------------------------------------------ */
+/* HTML building blocks                                                */
+/* ------------------------------------------------------------------ */
 
-  doc.setTextColor(255, 249, 240); // Cream #FFF9F0
-  doc.setFontSize(16);
-  doc.setFont('helvetica', 'bold');
-  doc.text('SakhiNidhi - SHG Micro-Accounting', 14, 12);
+function baseCss({ orientation, fontSize, pageNumbers }) {
+  return `
+    @page {
+      size: A4 ${orientation};
+      margin: 12mm 12mm 16mm 12mm;
+      ${pageNumbers
+        ? `@bottom-right {
+        content: "Page " counter(page) " of " counter(pages);
+        font-family: ${FONT_STACK};
+        font-size: 8pt;
+        color: #94A3B8;
+      }`
+        : ''}
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: #FFFFFF; }
+    body {
+      font-family: ${FONT_STACK};
+      font-size: ${fontSize}pt;
+      color: #0F172A;
+      line-height: 1.35;
+      -webkit-print-color-adjust: exact;
+      print-color-adjust: exact;
+    }
+    .banner { padding: 9pt 12pt 10pt; border-radius: 3pt; }
+    .banner-title { font-weight: bold; margin: 0 0 4pt 0; }
+    .banner-sub { font-weight: normal; }
+    .doc-title { color: #1B6B4A; font-size: 14pt; font-weight: bold; margin: 12pt 0 3pt 0; }
+    .doc-date { color: #64748B; font-size: 9pt; margin: 0 0 10pt 0; }
+    table { width: 100%; border-collapse: collapse; margin: 0 0 10pt 0; }
+    thead { display: table-header-group; }
+    tr { page-break-inside: avoid; break-inside: avoid; }
+    th { color: #FFFFFF; font-weight: bold; text-align: left; padding: 4pt 5pt; vertical-align: middle; }
+    td { padding: 4pt 5pt; vertical-align: top; color: #334155; }
+    table.striped tbody tr:nth-child(odd) td { background: #F5F5F5; }
+    table.grid th, table.grid td { border: 0.5pt solid #C8C8C8; }
+    .footer { margin-top: 14pt; font-size: 8pt; color: #94A3B8; }
+  `;
+}
 
-  doc.setFontSize(11);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`${groupName || 'Sakhi Mandal'} (${village || 'Jharkhand'})`, 14, 20);
+function documentShell({ title, orientation = 'portrait', fontSize = 9, pageNumbers = true, body }) {
+  return `<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="sakhinidhi-orientation" content="${orientation}">
+<title>${esc(title)}</title>
+<style>${baseCss({ orientation, fontSize, pageNumbers })}</style>
+</head>
+<body>
+${body}
+</body>
+</html>`;
+}
 
-  doc.setTextColor(27, 107, 74);
-  doc.setFontSize(14);
-  doc.setFont('helvetica', 'bold');
-  doc.text(title, 14, 38);
+/**
+ * Render a table. Cells are escaped.
+ * columnStyles: { [colIndex]: 'css' } applied to body cells; widths: ['10%', ...] via <colgroup>.
+ */
+function tableHtml({ head, body, theme = 'striped', headBg = '#1B6B4A', headFontSize, align, columnStyles = {}, widths, cellPadding }) {
+  const pad = cellPadding ? `padding:${cellPadding};` : '';
+  const alignCss = align ? `text-align:${align};` : '';
+  const colgroup = widths ? `<colgroup>${widths.map((w) => `<col style="width:${w}">`).join('')}</colgroup>` : '';
+  const headRow = head
+    .map((h) => `<th style="background:${headBg};${alignCss}${pad}${headFontSize ? `font-size:${headFontSize}pt;` : ''}">${esc(h)}</th>`)
+    .join('');
+  const bodyRows = body
+    .map(
+      (row) =>
+        `<tr>${row.map((cell, i) => `<td style="${alignCss}${pad}${columnStyles[i] || ''}">${esc(cell)}</td>`).join('')}</tr>`
+    )
+    .join('');
+  return `<table class="${theme}">${colgroup}<thead><tr>${headRow}</tr></thead><tbody>${bodyRows}</tbody></table>`;
+}
 
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(100, 116, 139);
+function addHeader(title, groupName, village, dateRange = '') {
   const dateStr = dateRange || `Date: ${new Date().toLocaleDateString('en-IN')}`;
-  doc.text(dateStr, 14, 44);
+  return `
+    <div class="banner" style="background:#1B6B4A;color:#FFF9F0;">
+      <div class="banner-title" style="font-size:16pt;">SakhiNidhi - SHG Micro-Accounting</div>
+      <div class="banner-sub" style="font-size:11pt;">${esc(`${groupName || 'Sakhi Mandal'} (${village || 'Jharkhand'})`)}</div>
+    </div>
+    <div class="doc-title">${esc(title)}</div>
+    <div class="doc-date">${esc(dateStr)}</div>`;
 }
 
-function addFooter(doc) {
-  const pageCount = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184);
-    doc.text(
-      'Generated by SakhiNidhi | Offline-First SHG Micro-Accounting (Tribe 2026)',
-      14,
-      290
-    );
-    doc.text(`Page ${i} of ${pageCount}`, 190, 290, { align: 'right' });
-  }
+function addFooter() {
+  return '<div class="footer">Generated by SakhiNidhi | Offline-First SHG Micro-Accounting (Tribe 2026)</div>';
 }
+
+async function finish(html, filename, save) {
+  if (save === false) return { html };
+  return savePdfFile(html, filename);
+}
+
+/* ------------------------------------------------------------------ */
+/* Reports                                                             */
+/* ------------------------------------------------------------------ */
 
 /**
  * 1. Member Individual Passbook PDF
  */
-export function generateMemberPassbookPdf({ group, member, savings = [], repayments = [] }) {
-  const doc = new jsPDF();
-  addHeader(
-    doc,
-    `Member Passbook: ${member?.name || 'Member'} (${member?.phone || 'No phone'})`,
-    group?.name,
-    group?.village
-  );
-
+export async function generateMemberPassbookPdf({ group, member, savings = [], repayments = [], save = true }) {
   const tableData = [];
   let cumulativeSavings = 0;
 
@@ -151,76 +348,71 @@ export function generateMemberPassbookPdf({ group, member, savings = [], repayme
     ]);
   });
 
-  autoTable(doc, {
-    startY: 50,
-    head: [['Date', 'Transaction', 'Savings (In)', 'Loan Repayment', 'Total Savings Balance']],
-    body: tableData.length > 0 ? tableData : [['-', 'No transactions recorded', '-', '-', '-']],
-    theme: 'striped',
-    headStyles: { fillColor: [27, 107, 74], textColor: 255 },
-    styles: { fontSize: 9 }
-  });
+  const filename = `Passbook_${member?.name?.replace(/\s+/g, '_') || 'Member'}.pdf`;
+  const body = `
+    ${addHeader(
+      `Member Passbook: ${member?.name || 'Member'} (${member?.phone || 'No phone'})`,
+      group?.name,
+      group?.village
+    )}
+    ${tableHtml({
+      head: ['Date', 'Transaction', 'Savings (In)', 'Loan Repayment', 'Total Savings Balance'],
+      body: tableData.length > 0 ? tableData : [['-', 'No transactions recorded', '-', '-', '-']],
+      theme: 'striped'
+    })}
+    ${addFooter()}`;
 
-  addFooter(doc);
-  savePdfFile(doc, `Passbook_${member?.name?.replace(/\s+/g, '_') || 'Member'}.pdf`);
-  return doc;
+  const html = documentShell({ title: filename.replace(/\.pdf$/i, ''), fontSize: 9, body });
+  return finish(html, filename, save);
 }
 
 /**
  * 2. Group Cash Book PDF
  */
-export function generateCashBookPdf({ group, savings = [], repayments = [], loans = [], summary = {} }) {
-  const doc = new jsPDF();
-  addHeader(doc, 'Group Cash Book (Jama-Kharcha)', group?.name, group?.village);
-
-  // Summary box
-  doc.setFillColor(255, 249, 240);
-  doc.roundedRect(14, 50, 182, 22, 3, 3, 'F');
-  doc.setFontSize(10);
-  doc.setTextColor(27, 107, 74);
-  doc.setFont('helvetica', 'bold');
-  doc.text(`Total Cash in Fund: ₹${summary.fundBalance || 0}`, 20, 58);
-  doc.setFont('helvetica', 'normal');
-  doc.setTextColor(51, 65, 85);
-  doc.text(`Total Savings: ₹${summary.totalSavings || 0}  |  Interest Earned: ₹${summary.totalInterest || 0}  |  Loans Out: ₹${summary.loansOutstanding || 0}`, 20, 66);
-
+export async function generateCashBookPdf({ group, savings = [], repayments = [], loans = [], summary = {}, save = true }) {
   const tableRows = [];
 
   // Inflows
-  savings.forEach(s => {
+  savings.forEach((s) => {
     tableRows.push([s.date || '-', 'Saving Deposit', `+ ₹${s.amount}`, '-', s.reversed ? 'Reversed' : 'Credited']);
   });
-  repayments.forEach(r => {
+  repayments.forEach((r) => {
     tableRows.push([r.date || '-', `Loan Repayment (P: ${r.principalPaid}, I: ${r.interestPaid})`, `+ ₹${r.amount}`, '-', 'Credited']);
   });
 
   // Outflows
-  loans.forEach(l => {
+  loans.forEach((l) => {
     tableRows.push([l.issuedDate || '-', `Loan Disbursed (${l.purpose || 'General'})`, '-', `- ₹${l.principal}`, l.status]);
   });
 
-  autoTable(doc, {
-    startY: 78,
-    head: [['Date', 'Particulars / Description', 'Receipt (Jama)', 'Payment (Kharcha)', 'Status']],
-    body: tableRows.length > 0 ? tableRows : [['-', 'No ledger entries', '-', '-', '-']],
-    theme: 'grid',
-    headStyles: { fillColor: [27, 107, 74], textColor: 255 },
-    styles: { fontSize: 8 }
-  });
+  const filename = `CashBook_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`;
+  const body = `
+    ${addHeader('Group Cash Book (Jama-Kharcha)', group?.name, group?.village)}
+    <div style="background:#FFF9F0;border-radius:3mm;padding:8pt 16pt;margin:0 0 10pt 0;font-size:10pt;">
+      <div style="color:#1B6B4A;font-weight:bold;margin-bottom:4pt;">${esc(`Total Cash in Fund: ₹${summary.fundBalance || 0}`)}</div>
+      <div style="color:#334155;white-space:pre-wrap;">${esc(
+        `Total Savings: ₹${summary.totalSavings || 0}  |  Interest Earned: ₹${summary.totalInterest || 0}  |  Loans Out: ₹${summary.loansOutstanding || 0}`
+      )}</div>
+    </div>
+    ${tableHtml({
+      head: ['Date', 'Particulars / Description', 'Receipt (Jama)', 'Payment (Kharcha)', 'Status'],
+      body: tableRows.length > 0 ? tableRows : [['-', 'No ledger entries', '-', '-', '-']],
+      theme: 'grid'
+    })}
+    ${addFooter()}`;
 
-  addFooter(doc);
-  savePdfFile(doc, `CashBook_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`);
-  return doc;
+  const html = documentShell({ title: filename.replace(/\.pdf$/i, ''), fontSize: 8, body });
+  return finish(html, filename, save);
 }
 
 /**
  * 3. Loan Register PDF
  */
-export function generateLoanRegisterPdf({ group, loans = [], members = [] }) {
-  const doc = new jsPDF();
-  addHeader(doc, 'Loan Disbursal & Outstanding Register', group?.name, group?.village);
-
+export async function generateLoanRegisterPdf({ group, loans = [], members = [], save = true }) {
   const memberMap = {};
-  members.forEach(m => { memberMap[m.id] = m.name; });
+  members.forEach((m) => {
+    memberMap[m.id] = m.name;
+  });
 
   const rows = loans.map((l, index) => [
     index + 1,
@@ -230,242 +422,212 @@ export function generateLoanRegisterPdf({ group, loans = [], members = [] }) {
     `${l.tenureMonths || 5} mos`,
     l.purpose || 'Need',
     l.issuedDate || '-',
-    l.status.toUpperCase()
+    String(l.status || '').toUpperCase()
   ]);
 
-  autoTable(doc, {
-    startY: 50,
-    head: [['#', 'Borrower Name', 'Principal', 'Interest Rate', 'Tenure', 'Purpose', 'Issued Date', 'Status']],
-    body: rows.length > 0 ? rows : [['-', '-', '-', '-', '-', '-', '-', '-']],
-    theme: 'striped',
-    headStyles: { fillColor: [27, 107, 74], textColor: 255 },
-    styles: { fontSize: 8.5 }
-  });
+  const filename = `LoanRegister_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`;
+  const body = `
+    ${addHeader('Loan Disbursal & Outstanding Register', group?.name, group?.village)}
+    ${tableHtml({
+      head: ['#', 'Borrower Name', 'Principal', 'Interest Rate', 'Tenure', 'Purpose', 'Issued Date', 'Status'],
+      body: rows.length > 0 ? rows : [['-', '-', '-', '-', '-', '-', '-', '-']],
+      theme: 'striped'
+    })}
+    ${addFooter()}`;
 
-  addFooter(doc);
-  savePdfFile(doc, `LoanRegister_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`);
-  return doc;
+  const html = documentShell({ title: filename.replace(/\.pdf$/i, ''), fontSize: 8.5, body });
+  return finish(html, filename, save);
 }
 
 /**
  * 4. Attendance Register PDF
  */
-export function generateAttendanceRegisterPdf({ group, members = [], meetings = [], attendance = [] }) {
-  const doc = new jsPDF('landscape');
-  doc.setFillColor(27, 107, 74);
-  doc.rect(0, 0, 297, 26, 'F');
-  doc.setTextColor(255, 249, 240);
-  doc.setFontSize(15);
-  doc.setFont('helvetica', 'bold');
-  doc.text('SakhiNidhi - SHG Attendance Register (Upasthiti Panjika)', 14, 12);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`${group?.name || 'Sakhi Mandal'} (${group?.village || 'Jharkhand'})`, 14, 20);
-
+export async function generateAttendanceRegisterPdf({ group, members = [], meetings = [], attendance = [], save = true }) {
   // Build matrix
   const sortedMeetings = [...meetings].sort((a, b) => new Date(a.meetingDate) - new Date(b.meetingDate)).slice(-10);
-  const head = ['#', 'Member Name', ...sortedMeetings.map(m => m.meetingDate || `M#${m.meetingNumber}`)];
+  const head = ['#', 'Member Name', ...sortedMeetings.map((m) => m.meetingDate || `M#${m.meetingNumber}`)];
 
   const attMap = {};
-  attendance.forEach(a => {
+  attendance.forEach((a) => {
     attMap[`${a.meetingId}_${a.memberId}`] = a.status === 'present' ? 'P' : 'A';
   });
 
-  const body = members.map((m, idx) => {
+  const rows = members.map((m, idx) => {
     const row = [idx + 1, m.name];
-    sortedMeetings.forEach(meet => {
+    sortedMeetings.forEach((meet) => {
       row.push(attMap[`${meet.id}_${m.id}`] || 'P');
     });
     return row;
   });
 
-  autoTable(doc, {
-    startY: 35,
-    head: [head],
-    body,
-    theme: 'grid',
-    headStyles: { fillColor: [27, 107, 74], textColor: 255 },
-    styles: { fontSize: 8, halign: 'center' },
-    columnStyles: { 1: { halign: 'left' } }
+  const filename = `Attendance_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`;
+  const body = `
+    <div class="banner" style="background:#1B6B4A;color:#FFF9F0;margin-bottom:12pt;">
+      <div class="banner-title" style="font-size:15pt;">SakhiNidhi - SHG Attendance Register (Upasthiti Panjika)</div>
+      <div class="banner-sub" style="font-size:10pt;">${esc(`${group?.name || 'Sakhi Mandal'} (${group?.village || 'Jharkhand'})`)}</div>
+    </div>
+    ${tableHtml({
+      head,
+      body: rows,
+      theme: 'grid',
+      align: 'center',
+      columnStyles: { 1: 'text-align:left;' }
+    })}
+    <div class="footer">Generated by SakhiNidhi | Offline-First SHG Micro-Accounting</div>`;
+
+  const html = documentShell({
+    title: filename.replace(/\.pdf$/i, ''),
+    orientation: 'landscape',
+    fontSize: 8,
+    pageNumbers: false,
+    body
   });
-
-  const pageCount = doc.internal.getNumberOfPages();
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i);
-    doc.setFontSize(8);
-    doc.setTextColor(148, 163, 184);
-    doc.text('Generated by SakhiNidhi | Offline-First SHG Micro-Accounting', 14, 200);
-  }
-
-  savePdfFile(doc, `Attendance_${group?.name?.replace(/\s+/g, '_') || 'Group'}.pdf`);
-  return doc;
+  return finish(html, filename, save);
 }
 
 /**
  * 5. Member Individual CKYC Dossier PDF (NABARD / NRLM Compliant)
  */
-export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sachiv (Secretary)', save = true }) {
-  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-
-  // Top Green Banner
-  doc.setFillColor(22, 90, 62); // #165A3E
-  doc.rect(0, 0, 210, 30, 'F');
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(16);
-  doc.setFont('helvetica', 'bold');
-  doc.text('SakhiNidhi - SHG Central KYC (CKYC) Verification Dossier', 14, 13);
-
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`SHG: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'}`, 14, 21);
-
-  // Verification Tag
-  doc.setFillColor(232, 137, 43); // Orange #E8892B
-  doc.roundedRect(14, 36, 182, 12, 2, 2, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(10);
-  doc.setFont('helvetica', 'bold');
-  doc.text('OFFICIALLY VALID DOCUMENT (OVD) & CKYC ATTESTATION BY SACHIV', 20, 44);
+export async function generateMemberCkycDossierPdf({ member = {}, group, sachivName = 'Sachiv (Secretary)', save = true }) {
+  const m = member || {};
 
   // Member Identity Table
   const memberDetails = [
-    ['Member Full Name', member.name || 'N/A', 'Role in SHG', (member.role || 'Member').toUpperCase()],
-    ['Father / Husband Name', member.guardianName || 'N/A', 'Mobile Number', member.phone || 'N/A'],
-    ['Date of Birth / Age', member.dob || 'N/A', 'Gender', member.gender || 'Female'],
-    ['Village / Tola', member.village || group?.village || 'Jharkhand', 'CKYC Status', (member.ckycStatus || 'Verified').toUpperCase()],
-    ['CKYC Identification No.', member.ckycNumber || `CKYC-JH-${member.id || 101}`, 'Bank Name', member.bankName || 'Jharkhand Rajya Gramin Bank'],
-    ['Bank Account No.', member.accountNumber || 'N/A', 'IFSC Code', member.ifscCode || 'N/A']
+    ['Member Full Name', m.name || 'N/A', 'Role in SHG', (m.role || 'Member').toUpperCase()],
+    ['Father / Husband Name', m.guardianName || 'N/A', 'Mobile Number', m.phone || 'N/A'],
+    ['Date of Birth / Age', m.dob || 'N/A', 'Gender', m.gender || 'Female'],
+    ['Village / Tola', m.village || group?.village || 'Jharkhand', 'CKYC Status', (m.ckycStatus || 'Verified').toUpperCase()],
+    ['CKYC Identification No.', m.ckycNumber || `CKYC-JH-${m.id || 101}`, 'Bank Name', m.bankName || 'Jharkhand Rajya Gramin Bank'],
+    ['Bank Account No.', m.accountNumber || 'N/A', 'IFSC Code', m.ifscCode || 'N/A']
   ];
-
-  autoTable(doc, {
-    startY: 53,
-    head: [['Field', 'Details', 'Field', 'Details']],
-    body: memberDetails,
-    theme: 'grid',
-    headStyles: { fillColor: [22, 90, 62], textColor: 255, fontStyle: 'bold' },
-    styles: { fontSize: 9, cellPadding: 3 },
-    columnStyles: {
-      0: { fontStyle: 'bold', fillColor: [248, 250, 252], width: 45 },
-      1: { width: 46 },
-      2: { fontStyle: 'bold', fillColor: [248, 250, 252], width: 45 },
-      3: { width: 46 }
-    }
-  });
 
   // OVD Document Checklist Table
   const ovdTable = [
     [
       '1',
       'Aadhaar Card (OVD-1)',
-      member.aadhaarNumber ? `XXXX-XXXX-${member.aadhaarNumber.slice(-4)}` : 'Submitted',
-      member.aadhaarDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
+      m.aadhaarNumber ? `XXXX-XXXX-${String(m.aadhaarNumber).slice(-4)}` : 'Submitted',
+      m.aadhaarDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
       'Valid'
     ],
     [
       '2',
       'PAN Card / Form 60 (OVD-2)',
-      member.panNumber || 'Form 60 Declared',
-      member.panDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
+      m.panNumber || 'Form 60 Declared',
+      m.panDoc ? 'Document Uploaded & Verified' : 'Verified by Sachiv',
       'Valid'
     ],
     [
       '3',
       'Member Live Photo',
       'Physical Portrait',
-      member.photoDoc ? 'Uploaded & Face Matched' : 'Verified by Sachiv',
+      m.photoDoc ? 'Uploaded & Face Matched' : 'Verified by Sachiv',
       'Valid'
     ],
     [
       '4',
       'Bank Passbook Copy',
-      member.accountNumber || 'Account Verified',
-      member.bankPassbookDoc ? 'Document Uploaded & Verified' : 'Passbook Verified',
+      m.accountNumber || 'Account Verified',
+      m.bankPassbookDoc ? 'Document Uploaded & Verified' : 'Passbook Verified',
       'Valid'
     ]
   ];
 
-  autoTable(doc, {
-    startY: doc.lastAutoTable.finalY + 8,
-    head: [['#', 'Document Type (OVD)', 'Identification No.', 'Upload / Verification Status', 'Result']],
-    body: ovdTable,
-    theme: 'striped',
-    headStyles: { fillColor: [30, 41, 59], textColor: 255, fontStyle: 'bold' },
-    styles: { fontSize: 9, cellPadding: 3 },
-    columnStyles: {
-      0: { halign: 'center', width: 10 },
-      1: { fontStyle: 'bold', width: 50 },
-      2: { width: 45 },
-      3: { width: 55 },
-      4: { halign: 'center', width: 22 }
-    }
-  });
+  // Uploaded images (only inline image data URIs can be embedded; PDFs stay listed in the checklist)
+  const attachments = [
+    { label: 'Member Live Photo', src: m.photoDoc },
+    { label: 'Aadhaar Card (OVD-1)', src: m.aadhaarDoc },
+    { label: 'PAN Card / Form 60 (OVD-2)', src: m.panDoc },
+    { label: 'Bank Passbook Copy', src: m.bankPassbookDoc }
+  ].filter((a) => isImageDataUri(a.src));
 
-  // Sachiv Attestation Declaration
-  const declarationY = doc.lastAutoTable.finalY + 12;
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'italic');
-  doc.setTextColor(51, 65, 85);
-  doc.text(
-    'Declaration by Sachiv: "I hereby confirm that I have physically verified the original Aadhaar, PAN/Form 60, and bank records',
-    14,
-    declarationY
-  );
-  doc.text(
-    'of the member named above. The details and uploaded documents are authentic and verified for SHG bank credit linkage."',
-    14,
-    declarationY + 5
-  );
+  const attachmentsHtml = attachments.length
+    ? `<div style="display:flex;flex-wrap:wrap;gap:8pt;margin:2pt 0 10pt 0;page-break-inside:avoid;break-inside:avoid;">
+        ${attachments
+          .map(
+            (a) => `<div style="width:118pt;border:0.5pt solid #CBD5E1;border-radius:3pt;padding:4pt;text-align:center;">
+              <img src="${esc(a.src)}" style="width:108pt;height:82pt;object-fit:cover;border-radius:2pt;display:block;margin:0 auto 3pt;">
+              <div style="font-size:7.5pt;color:#64748B;font-weight:bold;">${esc(a.label)}</div>
+            </div>`
+          )
+          .join('')}
+      </div>`
+    : '';
 
-  // Signatures Boxes
-  const sigY = declarationY + 22;
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.setTextColor(100, 116, 139);
+  const signatureImg = isImageDataUri(m.signatureDoc)
+    ? `<img src="${esc(m.signatureDoc)}" style="max-width:100%;max-height:12mm;object-fit:contain;display:block;margin:0 0 auto 0;">`
+    : '';
 
-  // Box 1: Member
-  doc.rect(14, sigY, 55, 26);
-  doc.text('Signature / Thumb Impression', 17, sigY + 20);
-  doc.text('of SHG Member', 17, sigY + 24);
+  const sigBox = (lines, extra = '') => `
+    <div style="flex:1;height:26mm;border:0.6pt solid #000000;padding:2mm 3mm;display:flex;flex-direction:column;justify-content:flex-end;font-size:8pt;color:#64748B;">
+      ${extra}
+      ${lines.map((l) => `<div>${esc(l)}</div>`).join('')}
+    </div>`;
 
-  // Box 2: Sachiv
-  doc.rect(77, sigY, 55, 26);
-  doc.text(`Attested by: ${sachivName}`, 80, sigY + 20);
-  doc.text('Signature of Sachiv (Secretary)', 80, sigY + 24);
+  const filename = `CKYC_${(m.name || 'Member').replace(/\s+/g, '_')}_Dossier.pdf`;
+  const body = `
+    <div class="banner" style="background:#165A3E;color:#FFFFFF;">
+      <div class="banner-title" style="font-size:16pt;">SakhiNidhi - SHG Central KYC (CKYC) Verification Dossier</div>
+      <div class="banner-sub" style="font-size:10pt;">${esc(`SHG: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'}`)}</div>
+    </div>
 
-  // Box 3: Bank Officer
-  doc.rect(140, sigY, 56, 26);
-  doc.text('Bank Branch Officer Seal', 143, sigY + 20);
-  doc.text('& Signature for Credit Linkage', 143, sigY + 24);
+    <div style="background:#E8892B;color:#FFFFFF;border-radius:2mm;padding:7pt 16pt;margin:12pt 0 10pt 0;font-size:10pt;font-weight:bold;">
+      OFFICIALLY VALID DOCUMENT (OVD) &amp; CKYC ATTESTATION BY SACHIV
+    </div>
 
-  addFooter(doc);
-  if (save) {
-    savePdfFile(doc, `CKYC_${(member.name || 'Member').replace(/\s+/g, '_')}_Dossier.pdf`);
-  }
-  return doc;
+    ${tableHtml({
+      head: ['Field', 'Details', 'Field', 'Details'],
+      body: memberDetails,
+      theme: 'grid',
+      headBg: '#165A3E',
+      cellPadding: '3mm',
+      widths: ['24.7%', '25.3%', '24.7%', '25.3%'],
+      columnStyles: {
+        0: 'font-weight:bold;background:#F8FAFC;',
+        2: 'font-weight:bold;background:#F8FAFC;'
+      }
+    })}
+
+    ${tableHtml({
+      head: ['#', 'Document Type (OVD)', 'Identification No.', 'Upload / Verification Status', 'Result'],
+      body: ovdTable,
+      theme: 'striped',
+      headBg: '#1E293B',
+      cellPadding: '3mm',
+      widths: ['5.5%', '27.5%', '24.7%', '30.2%', '12.1%'],
+      columnStyles: {
+        0: 'text-align:center;',
+        1: 'font-weight:bold;',
+        4: 'text-align:center;'
+      }
+    })}
+
+    ${attachmentsHtml}
+
+    <div style="font-size:9pt;font-style:italic;color:#334155;margin:4pt 0 14pt 0;">
+      Declaration by Sachiv: &quot;I hereby confirm that I have physically verified the original Aadhaar, PAN/Form 60, and bank records
+      of the member named above. The details and uploaded documents are authentic and verified for SHG bank credit linkage.&quot;
+    </div>
+
+    <div style="display:flex;gap:8mm;page-break-inside:avoid;break-inside:avoid;">
+      ${sigBox(['Signature / Thumb Impression', 'of SHG Member'], signatureImg)}
+      ${sigBox([`Attested by: ${sachivName}`, 'Signature of Sachiv (Secretary)'])}
+      ${sigBox(['Bank Branch Officer Seal', '& Signature for Credit Linkage'])}
+    </div>
+
+    ${addFooter()}`;
+
+  const html = documentShell({ title: filename.replace(/\.pdf$/i, ''), fontSize: 9, body });
+  return finish(html, filename, save);
 }
 
 /**
  * 6. Group CKYC Summary Register PDF (For Bank Linkage & Branch Submission)
  */
-export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sachiv', save = true }) {
-  const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' });
-
-  doc.setFillColor(22, 90, 62);
-  doc.rect(0, 0, 297, 24, 'F');
-
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(15);
-  doc.setFont('helvetica', 'bold');
-  doc.text('SakhiNidhi - SHG Member Central KYC (CKYC) & Bank Linkage Register', 14, 11);
-
-  doc.setFontSize(9);
-  doc.setFont('helvetica', 'normal');
-  doc.text(`Group: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'} | Verified by Sachiv: ${sachivName}`, 14, 18);
-
+export async function generateGroupCkycSummaryPdf({ group, members = [], sachivName = 'Sachiv', save = true }) {
   const head = ['#', 'Member Name', 'Father/Husband', 'Role', 'Mobile', 'Aadhaar (Last 4)', 'PAN / Form 60', 'CKYC Status', 'Documents Attached'];
 
-  const body = members.map((m, idx) => {
+  const rows = (members || []).map((m, idx) => {
     const isComplete = m.ckycStatus === 'verified' || (m.aadhaarDoc && m.photoDoc);
     const docs = [];
     if (m.aadhaarDoc || m.aadhaarNumber) docs.push('Aadhaar');
@@ -479,26 +641,36 @@ export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sach
       m.guardianName || 'Guardian',
       (m.role || 'Member').toUpperCase(),
       m.phone || 'N/A',
-      m.aadhaarNumber ? `..${m.aadhaarNumber.slice(-4)}` : 'Submitted',
+      m.aadhaarNumber ? `..${String(m.aadhaarNumber).slice(-4)}` : 'Submitted',
       m.panNumber || 'Form 60',
       isComplete ? 'VERIFIED' : 'PENDING',
       docs.join(', ') || 'Aadhaar, Photo'
     ];
   });
 
-  autoTable(doc, {
-    startY: 30,
-    head: [head],
-    body,
-    theme: 'grid',
-    headStyles: { fillColor: [22, 90, 62], textColor: 255, fontSize: 8 },
-    styles: { fontSize: 8, cellPadding: 2.5 }
+  const filename = `CKYC_Register_${group?.name?.replace(/\s+/g, '_') || 'SHG'}.pdf`;
+  const body = `
+    <div class="banner" style="background:#165A3E;color:#FFFFFF;margin-bottom:12pt;">
+      <div class="banner-title" style="font-size:15pt;">SakhiNidhi - SHG Member Central KYC (CKYC) &amp; Bank Linkage Register</div>
+      <div class="banner-sub" style="font-size:9pt;">${esc(
+        `Group: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'} | Verified by Sachiv: ${sachivName}`
+      )}</div>
+    </div>
+    ${tableHtml({
+      head,
+      body: rows,
+      theme: 'grid',
+      headBg: '#165A3E',
+      headFontSize: 8,
+      cellPadding: '2.5mm'
+    })}`;
+
+  const html = documentShell({
+    title: filename.replace(/\.pdf$/i, ''),
+    orientation: 'landscape',
+    fontSize: 8,
+    pageNumbers: false,
+    body
   });
-
-  if (save) {
-    savePdfFile(doc, `CKYC_Register_${group?.name?.replace(/\s+/g, '_') || 'SHG'}.pdf`);
-  }
-  return doc;
+  return finish(html, filename, save);
 }
-
-

@@ -1,5 +1,6 @@
 import i18n from 'i18next';
 import { initReactI18next } from 'react-i18next';
+import { localStore } from '../lib/storage';
 
 import en from './en.json';
 import hi from './hi.json';
@@ -7,7 +8,7 @@ import sat from './sat.json';
 import ho from './ho.json';
 import mun from './mun.json';
 
-const savedLang = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_lang') : null;
+const savedLang = localStore.getItem('sakhinidhi_lang');
 
 i18n
   .use(initReactI18next)
@@ -28,20 +29,7 @@ i18n
 
 export function changeAppLanguage(lang) {
   i18n.changeLanguage(lang);
-  if (typeof localStorage !== 'undefined') {
-    localStorage.setItem('sakhinidhi_lang', lang);
-  }
-  // Apply font class to body
-  if (typeof document !== 'undefined') {
-    document.body.classList.remove('lang-sat', 'lang-hi', 'lang-ho', 'lang-mun', 'lang-en');
-    document.body.classList.add(`lang-${lang}`);
-  }
-}
-
-// Initial setup of body font class
-if (typeof document !== 'undefined') {
-  document.body.classList.add(`lang-${savedLang || 'hi'}`);
+  localStore.setItem('sakhinidhi_lang', lang);
 }
 
 export default i18n;
-

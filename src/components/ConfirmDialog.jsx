@@ -1,7 +1,8 @@
 import React, { useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Check, X, AlertTriangle, Volume2 } from 'lucide-react';
+import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
+import { Check, X, AlertTriangle, Volume2 } from 'lucide-react-native';
 import { triggerHaptic, speak } from '../lib/voice';
+import tw from '../lib/tw';
 
 /**
  * ConfirmDialog: Big YES / NO icon dialog for low-literacy users.
@@ -15,6 +16,7 @@ export default function ConfirmDialog({
   cancelText = 'नहीं (No)',
   onConfirm,
   onCancel,
+  // eslint-disable-next-line no-unused-vars
   variant = 'warning'
 }) {
   useEffect(() => {
@@ -36,65 +38,80 @@ export default function ConfirmDialog({
   };
 
   return (
-    <AnimatePresence>
-      <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-xs">
-        <motion.div
-          initial={{ scale: 0.9, opacity: 0, y: 20 }}
-          animate={{ scale: 1, opacity: 1, y: 0 }}
-          exit={{ scale: 0.9, opacity: 0, y: 20 }}
-          className="w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border-2 border-slate-100 flex flex-col items-center text-center"
+    <Modal
+      transparent
+      animationType="fade"
+      visible={!!isOpen}
+      onRequestClose={handleCancel}
+      statusBarTranslucent
+    >
+      <View style={tw`flex-1 bg-black/60`}>
+        <ScrollView
+          contentContainerStyle={tw`flex-grow items-center justify-center p-4`}
+          keyboardShouldPersistTaps="handled"
         >
-          {/* Top Icon */}
-          <div className="w-20 h-20 rounded-full bg-amber-100 text-amber-700 flex items-center justify-center mb-4">
-            <AlertTriangle className="w-10 h-10" />
-          </div>
+          <View style={tw`w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl border-2 border-slate-100 items-center`}>
+            {/* Top Icon */}
+            <View style={tw`w-20 h-20 rounded-full bg-amber-100 items-center justify-center mb-4`}>
+              <AlertTriangle size={40} color="#B45309" />
+            </View>
 
-          <h3 className="font-black text-2xl text-slate-800 mb-2 leading-snug">
-            {title}
-          </h3>
+            <Text style={tw`font-black text-2xl text-slate-800 mb-2 leading-snug text-center`}>
+              {title}
+            </Text>
 
-          {description && (
-            <p className="text-base text-slate-600 mb-6 font-medium">
-              {description}
-            </p>
-          )}
+            {description ? (
+              <Text style={tw`text-base text-slate-600 mb-6 font-medium text-center`}>
+                {description}
+              </Text>
+            ) : null}
 
-          {voicePrompt && (
-            <button
-              type="button"
-              onClick={() => speak(voicePrompt)}
-              className="mb-6 flex items-center gap-2 text-sm font-bold text-[#1B6B4A] bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full"
-            >
-              <Volume2 className="w-4 h-4" />
-              <span>आवाज में सुनें</span>
-            </button>
-          )}
+            {voicePrompt ? (
+              <Pressable
+                onPress={() => speak(voicePrompt)}
+                accessibilityRole="button"
+                style={tw`mb-6 flex-row items-center gap-2 bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full`}
+              >
+                <Volume2 size={16} color="#1B6B4A" />
+                <Text style={tw`text-sm font-bold text-[#1B6B4A]`}>आवाज में सुनें</Text>
+              </Pressable>
+            ) : null}
 
-          {/* Big YES / NO Grid */}
-          <div className="grid grid-cols-2 gap-4 w-full">
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={handleCancel}
-              className="min-h-[64px] rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-lg flex flex-col items-center justify-center gap-1 border-2 border-slate-200"
-            >
-              <X className="w-6 h-6 text-slate-500" strokeWidth={3} />
-              <span>{cancelText}</span>
-            </motion.button>
+            {/* Big YES / NO Grid */}
+            <View style={tw`flex-row gap-4 w-full`}>
+              <Pressable
+                onPress={handleCancel}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  tw.style(
+                    'flex-1 min-h-[64px] rounded-2xl items-center justify-center gap-1 border-2 border-slate-200',
+                    pressed ? 'bg-slate-200' : 'bg-slate-100'
+                  ),
+                  pressed && { transform: [{ scale: 0.94 }] }
+                ]}
+              >
+                <X size={24} color="#64748B" strokeWidth={3} />
+                <Text style={tw`text-slate-700 font-bold text-lg text-center`}>{cancelText}</Text>
+              </Pressable>
 
-            <motion.button
-              type="button"
-              whileTap={{ scale: 0.94 }}
-              onClick={handleConfirm}
-              className="min-h-[64px] rounded-2xl bg-[#1B6B4A] hover:bg-[#155339] text-[#FFF9F0] font-bold text-lg flex flex-col items-center justify-center gap-1 border-b-4 border-[#124933] shadow-md"
-            >
-              <Check className="w-6 h-6" strokeWidth={3} />
-              <span>{confirmText}</span>
-            </motion.button>
-          </div>
-        </motion.div>
-      </div>
-    </AnimatePresence>
+              <Pressable
+                onPress={handleConfirm}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  tw.style(
+                    'flex-1 min-h-[64px] rounded-2xl items-center justify-center gap-1 border-b-4 border-[#124933] shadow-md',
+                    pressed ? 'bg-[#155339]' : 'bg-[#1B6B4A]'
+                  ),
+                  pressed && { transform: [{ scale: 0.94 }] }
+                ]}
+              >
+                <Check size={24} color="#FFF9F0" strokeWidth={3} />
+                <Text style={tw`text-[#FFF9F0] font-bold text-lg text-center`}>{confirmText}</Text>
+              </Pressable>
+            </View>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
-

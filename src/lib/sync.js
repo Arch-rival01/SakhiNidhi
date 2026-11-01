@@ -1,7 +1,7 @@
 /**
  * SakhiNidhi Secure Cloud Sync Engine
  * Seamless, automatic, 100% backend-driven offline-to-cloud synchronization.
- * Handles automatic bi-directional mapping between Dexie (camelCase) and Postgres (snake_case).
+ * Handles automatic bi-directional mapping between local SQLite (camelCase) and Postgres (snake_case).
  * 
  * SECURITY ARCHITECTURE:
  * Zero API keys, JWT tokens, or database credentials exist on the client side.
@@ -9,23 +9,15 @@
  * be intercepted or inspected in the browser Developer Tools.
  */
 
+import * as Network from 'expo-network';
 import { db } from './db';
+import { WEB_APP_URL } from './config';
+
+// The app talks to the deployed Vercel proxy (api/sync.js in the web repo)
+const SYNC_API_ENDPOINT = process.env.EXPO_PUBLIC_SYNC_API_URL || `${WEB_APP_URL}/api/sync`;
 
 function getSyncApiEndpoint() {
-  if (typeof window !== 'undefined') {
-    const origin = window.location.origin;
-    // When running inside Android Capacitor local origin or offline file protocol, route to production domain
-    if (
-      origin.includes('localhost') ||
-      origin.startsWith('capacitor://') ||
-      origin.startsWith('file://') ||
-      origin.startsWith('http://localhost') ||
-      origin.startsWith('https://localhost')
-    ) {
-      return 'https://sakhi-nidhi.vercel.app/api/sync';
-    }
-  }
-  return '/api/sync';
+  return SYNC_API_ENDPOINT;
 }
 
 export function isSyncConfigured() {
@@ -240,8 +232,8 @@ const tableMappers = {
 let syncStatusListeners = [];
 let currentSyncState = {
   isConfigured: true,
-  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
-  status: typeof navigator !== 'undefined' && navigator.onLine ? 'synced' : 'offline',
+  isOnline: true,
+  status: 'synced',
   lastSyncedAt: null,
   pendingCount: 0
 };
@@ -265,7 +257,8 @@ function notifySyncState() {
  * Guarantees cross-device synchronization without exposing database keys to client inspection.
  */
 export async function syncNow() {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  const online = await isDeviceOnline();
+  if (!online) {
     currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
     notifySyncState();
     return { success: false, reason: 'Device is offline' };
@@ -274,7 +267,7 @@ export async function syncNow() {
   const endpoint = getSyncApiEndpoint();
 
   try {
-    currentSyncState = { ...currentSyncState, status: 'syncing' };
+    currentSyncState = { ...currentSyncState, isOnline: true, status: 'syncing' };
     notifySyncState();
 
     const tables = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'audit_log'];
@@ -385,16 +378,29 @@ export async function fetchCloudGroups() {
   return [];
 }
 
-// Auto-register online / offline listeners
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    currentSyncState.isOnline = true;
-    syncNow();
-  });
+async function isDeviceOnline() {
+  try {
+    const state = await Network.getNetworkStateAsync();
+    return Boolean(state.isConnected) && state.isInternetReachable !== false;
+  } catch {
+    return true;
+  }
+}
 
-  window.addEventListener('offline', () => {
-    currentSyncState.isOnline = false;
-    currentSyncState.status = 'offline';
-    notifySyncState();
+// Auto-register online / offline listeners
+let wasOnline = true;
+try {
+  Network.addNetworkStateListener((state) => {
+    const online = Boolean(state.isConnected) && state.isInternetReachable !== false;
+    if (online && !wasOnline) {
+      currentSyncState = { ...currentSyncState, isOnline: true };
+      syncNow();
+    } else if (!online) {
+      currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
+      notifySyncState();
+    }
+    wasOnline = online;
   });
+} catch (err) {
+  console.warn('Network listener notice:', err.message);
 }

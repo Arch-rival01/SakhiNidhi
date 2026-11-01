@@ -1,9 +1,11 @@
 import React, { useState } from 'react';
-import { Volume2, VolumeX } from 'lucide-react';
-import { speak, stopSpeaking, triggerHaptic } from '../lib/voice';
+import { Pressable } from 'react-native';
+import { Volume2, VolumeX } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
+import { speak, stopSpeaking, triggerHaptic } from '../lib/voice';
+import tw from '../lib/tw';
 
-export default function SpeakButton({ text, ariaLabel = 'Read screen aloud', className = '' }) {
+export default function SpeakButton({ text, ariaLabel = 'Read screen aloud', style }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const { i18n } = useTranslation();
 
@@ -25,22 +27,24 @@ export default function SpeakButton({ text, ariaLabel = 'Read screen aloud', cla
   };
 
   return (
-    <button
-      type="button"
-      onClick={handleToggle}
-      aria-label={ariaLabel}
-      title={ariaLabel}
-      className={`h-8 w-8 rounded-full flex items-center justify-center transition-all select-none ${
-        isPlaying
-          ? 'bg-[#E8892B] text-white shadow-md animate-pulse ring-2 ring-[#E8892B]/40'
-          : 'bg-slate-100 hover:bg-slate-200 text-[#165A3E] border border-slate-200'
-      } ${className}`}
+    <Pressable
+      onPress={handleToggle}
+      accessibilityRole="button"
+      accessibilityLabel={ariaLabel}
+      hitSlop={6}
+      style={[
+        tw.style(
+          'h-8 w-8 rounded-full items-center justify-center',
+          isPlaying ? 'bg-[#E8892B] shadow-md' : 'bg-slate-100 border border-slate-200'
+        ),
+        style
+      ]}
     >
       {isPlaying ? (
-        <VolumeX className="w-4 h-4 stroke-[2.2]" />
+        <VolumeX size={16} strokeWidth={2.2} color="#FFFFFF" />
       ) : (
-        <Volume2 className="w-4 h-4 stroke-[2.2]" />
+        <Volume2 size={16} strokeWidth={2.2} color="#165A3E" />
       )}
-    </button>
+    </Pressable>
   );
 }

@@ -1,45 +1,33 @@
+import * as ImagePicker from 'expo-image-picker';
+import { requestRecordingPermissionsAsync } from 'expo-audio';
 import { unlockAudio, playChime } from './voice';
+import { localStore } from './storage';
 
 /**
- * Request device permissions for Microphone and Camera, and warm up Speaker/AudioContext.
- * Solves audio playback and hardware capture blocks across Android mobile devices.
+ * Request Microphone and Camera permissions and warm up the speaker.
  */
 export async function requestDevicePermissions() {
   unlockAudio();
-  if (typeof window === 'undefined') return { success: false };
 
   let audioOk = false;
   let videoOk = false;
 
   try {
-    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: true });
-        stream.getTracks().forEach(t => t.stop());
-        audioOk = true;
-        videoOk = true;
-      } catch (err) {
-        // Fallback: try audio and video individually
-        try {
-          const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          aStream.getTracks().forEach(t => t.stop());
-          audioOk = true;
-        } catch {}
-        try {
-          const vStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          vStream.getTracks().forEach(t => t.stop());
-          videoOk = true;
-        } catch {}
-      }
-    }
-  } catch (e) {
-    console.warn('Device permission check notice:', e);
+    const mic = await requestRecordingPermissionsAsync();
+    audioOk = Boolean(mic?.granted);
+  } catch (err) {
+    console.warn('Mic permission notice:', err);
+  }
+
+  try {
+    const cam = await ImagePicker.requestCameraPermissionsAsync();
+    videoOk = Boolean(cam?.granted);
+  } catch (err) {
+    console.warn('Camera permission notice:', err);
   }
 
   if (audioOk || videoOk) {
-    try {
-      localStorage.setItem('sakhinidhi_device_permissions', 'granted');
-    } catch {}
+    localStore.setItem('sakhinidhi_device_permissions', 'granted');
     playChime('success');
   }
 
@@ -47,11 +35,5 @@ export async function requestDevicePermissions() {
 }
 
 export function isDevicePermissionsGranted() {
-  if (typeof window === 'undefined') return true;
-  try {
-    return localStorage.getItem('sakhinidhi_device_permissions') === 'granted';
-  } catch {
-    return false;
-  }
+  return localStore.getItem('sakhinidhi_device_permissions') === 'granted';
 }
-

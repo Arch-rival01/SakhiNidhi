@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { HandCoins, Plus, AlertTriangle, Send, CheckCircle2, Sprout, Store, Scissors, GraduationCap, HelpCircle, Beef, Clock, ShieldCheck, ChevronRight } from 'lucide-react';
+import { View, Text, Pressable, TextInput, Modal, ScrollView, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { HandCoins, AlertTriangle, Send, CheckCircle2, Sprout, Store, Scissors, GraduationCap, HelpCircle, Beef, ChevronDown, Check } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import MemberAvatar from '../components/MemberAvatar';
 import AmountKeypad from '../components/AmountKeypad';
@@ -11,18 +12,30 @@ import { calculateLoanEligibility, calculateMonthlyInterest, splitRepayment, cal
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
 import { showToast } from '../components/Toast';
 import { triggerHaptic, playChime } from '../lib/voice';
+import tw from '../lib/tw';
 
+// Web `color: 'text-x bg-y'` split into RN pieces: pill background class, label text class, icon hex.
 const PURPOSE_OPTIONS = [
-  { id: 'farming', labelKey: 'loans.farming', icon: Sprout, color: 'text-emerald-700 bg-emerald-50' },
-  { id: 'livestock', labelKey: 'loans.livestock', icon: Beef, color: 'text-amber-700 bg-amber-50' },
-  { id: 'shop', labelKey: 'loans.shop', icon: Store, color: 'text-blue-700 bg-blue-50' },
-  { id: 'tools', labelKey: 'loans.tools', icon: Scissors, color: 'text-purple-700 bg-purple-50' },
-  { id: 'school', labelKey: 'loans.school', icon: GraduationCap, color: 'text-rose-700 bg-rose-50' },
-  { id: 'other', labelKey: 'loans.other', icon: HelpCircle, color: 'text-slate-700 bg-slate-50' },
+  { id: 'farming', labelKey: 'loans.farming', icon: Sprout, bg: 'bg-emerald-50', text: 'text-emerald-700', iconColor: '#047857' },
+  { id: 'livestock', labelKey: 'loans.livestock', icon: Beef, bg: 'bg-amber-50', text: 'text-amber-700', iconColor: '#B45309' },
+  { id: 'shop', labelKey: 'loans.shop', icon: Store, bg: 'bg-blue-50', text: 'text-blue-700', iconColor: '#1D4ED8' },
+  { id: 'tools', labelKey: 'loans.tools', icon: Scissors, bg: 'bg-purple-50', text: 'text-purple-700', iconColor: '#7E22CE' },
+  { id: 'school', labelKey: 'loans.school', icon: GraduationCap, bg: 'bg-rose-50', text: 'text-rose-700', iconColor: '#BE123C' },
+  { id: 'other', labelKey: 'loans.other', icon: HelpCircle, bg: 'bg-slate-50', text: 'text-slate-700', iconColor: '#334155' },
 ];
+
+const TENURE_OPTIONS = [3, 4, 5, 6, 12];
+
+// Split a list into rows of `size` (replaces CSS grid-cols-N)
+const chunk = (arr, size) => {
+  const rows = [];
+  for (let i = 0; i < arr.length; i += size) rows.push(arr.slice(i, i + size));
+  return rows;
+};
 
 export default function Loans({ group }) {
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
   const [loans, setLoans] = useState([]);
   const [members, setMembers] = useState([]);
   const [savings, setSavings] = useState([]);
@@ -34,6 +47,7 @@ export default function Loans({ group }) {
   const [selectedPurpose, setSelectedPurpose] = useState('farming');
   const [loanAmount, setLoanAmount] = useState('3000');
   const [tenureMonths, setTenureMonths] = useState(5);
+  const [tenurePickerOpen, setTenurePickerOpen] = useState(false);
 
   const [repayModal, setRepayModal] = useState(null);
   const [repayAmount, setRepayAmount] = useState('');
@@ -82,6 +96,8 @@ export default function Loans({ group }) {
         hasMemberOverdueLoan(selectedBorrower.id)
       )
     : null;
+
+  const openLoans = loans.filter(l => l.status !== 'paid');
 
   const handleDisburseLoan = async () => {
     if (!selectedBorrower || !eligibility?.isEligible) {
@@ -202,7 +218,7 @@ export default function Loans({ group }) {
       };
       const spoken = spokenMap[lang] || spokenMap.hi;
 
-      setTripleModal({
+      const openTriple = () => setTripleModal({
         isOpen: true,
         type: 'success',
         title: `${borrower.name}`,
@@ -212,6 +228,9 @@ export default function Loans({ group }) {
       });
 
       setRepayModal(null);
+      // iOS cannot present a new Modal while the repay sheet is still dismissing
+      if (Platform.OS === 'ios') setTimeout(openTriple, 400);
+      else openTriple();
       await loadAllLoanData();
     } catch (err) {
       console.error(err);
@@ -238,41 +257,49 @@ export default function Loans({ group }) {
     showToast(`${t('home.sms_link_ready')}: ${borrower.name}`, 'info');
   };
 
+  const toggleBtn = (active) => tw.style(
+    'min-h-[38px] px-3.5 rounded-lg items-center justify-center flex-shrink',
+    active && 'bg-[#165A3E] shadow-sm'
+  );
+  const toggleText = (active) => tw.style('font-bold text-xs text-center', active ? 'text-white' : 'text-slate-600');
+
   return (
-    <div className="space-y-4 max-w-2xl mx-auto">
+    <View style={tw`gap-4 w-full max-w-2xl self-center`}>
       {/* Top Toggle Bar */}
-      <div className="flex items-center justify-between gap-2">
-        <div className="flex bg-slate-200/80 p-1 rounded-xl">
-          <button
-            type="button"
-            onClick={() => { playChime('tap'); setActiveView('list'); }}
-            className={`min-h-[38px] px-3.5 rounded-lg font-bold text-xs transition-all ${
-              activeView === 'list' ? 'bg-[#165A3E] text-white shadow-2xs' : 'text-slate-600'
-            }`}
+      <View style={tw`flex-row items-center justify-between gap-2`}>
+        <View style={tw`flex-row bg-slate-200/80 p-1 rounded-xl flex-shrink`}>
+          <Pressable
+            onPress={() => { playChime('tap'); setActiveView('list'); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeView === 'list' }}
+            style={toggleBtn(activeView === 'list')}
           >
-            {t('loans.active_loans')} ({loans.filter(l => l.status !== 'paid').length})
-          </button>
-          <button
-            type="button"
-            onClick={() => { playChime('tap'); setActiveView('new_loan'); }}
-            className={`min-h-[38px] px-3.5 rounded-lg font-bold text-xs transition-all ${
-              activeView === 'new_loan' ? 'bg-[#165A3E] text-white shadow-2xs' : 'text-slate-600'
-            }`}
+            <Text style={toggleText(activeView === 'list')}>
+              {t('loans.active_loans')} ({openLoans.length})
+            </Text>
+          </Pressable>
+          <Pressable
+            onPress={() => { playChime('tap'); setActiveView('new_loan'); }}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: activeView === 'new_loan' }}
+            style={toggleBtn(activeView === 'new_loan')}
           >
-            {t('loans.give_new_loan')}
-          </button>
-        </div>
-      </div>
+            <Text style={toggleText(activeView === 'new_loan')}>
+              {t('loans.give_new_loan')}
+            </Text>
+          </Pressable>
+        </View>
+      </View>
 
       {/* VIEW 1: ACTIVE LOANS LIST */}
-      {activeView === 'list' && (
-        <div className="space-y-2.5">
-          {loans.filter(l => l.status !== 'paid').length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
-              <p className="font-bold text-slate-500 text-sm">{t('meeting.no_active_loans')}</p>
-            </div>
+      {activeView === 'list' ? (
+        <View style={tw`gap-2.5`}>
+          {openLoans.length === 0 ? (
+            <View style={tw`p-8 bg-white rounded-3xl border border-slate-200`}>
+              <Text style={tw`font-bold text-slate-500 text-sm text-center`}>{t('meeting.no_active_loans')}</Text>
+            </View>
           ) : (
-            loans.filter(l => l.status !== 'paid').map((loan) => {
+            openLoans.map((loan) => {
               const borrower = membersMap[loan.memberId] || { name: 'सदस्य' };
               const isOverdue = loan.status === 'overdue';
               const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
@@ -281,191 +308,222 @@ export default function Loans({ group }) {
               const PurposeIcon = purposeOpt.icon;
 
               return (
-                <div
+                <View
                   key={loan.id}
-                  className={`bg-white rounded-2xl p-3.5 sm:p-4 border transition-all ${
-                    isOverdue ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'
-                  }`}
+                  style={tw.style(
+                    'bg-white rounded-2xl p-3.5 border',
+                    // rose-50/20 over white
+                    isOverdue ? 'border-rose-300 bg-[#FFFCFC]' : 'border-slate-200'
+                  )}
                 >
-                  <div className="flex items-start justify-between gap-3 mb-2.5">
-                    <div className="flex items-center gap-2.5">
-                      <div
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
-                        style={{ backgroundColor: borrower.avatarColor || '#165A3E' }}
+                  <View style={tw`flex-row items-start justify-between gap-3 mb-2.5`}>
+                    <View style={tw`flex-row items-center gap-2.5 flex-shrink`}>
+                      <View
+                        style={[
+                          tw`w-10 h-10 rounded-full items-center justify-center shadow-sm flex-shrink-0`,
+                          { backgroundColor: borrower.avatarColor || '#165A3E' }
+                        ]}
                       >
-                        {borrower.name.substring(0, 2).toUpperCase()}
-                      </div>
-                      <div>
-                        <h4 className="font-bold text-sm sm:text-base text-slate-800 leading-tight">
+                        <Text style={tw`font-black text-white text-sm`}>
+                          {borrower.name.substring(0, 2).toUpperCase()}
+                        </Text>
+                      </View>
+                      <View style={tw`flex-shrink`}>
+                        <Text style={tw`font-bold text-sm text-slate-800 leading-tight`}>
                           {borrower.name}
-                        </h4>
-                        <div className="flex items-center gap-1.5 mt-0.5">
-                          <span className={`inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded ${purposeOpt.color}`}>
-                            <PurposeIcon className="w-3 h-3" />
-                            <span>{t(purposeOpt.labelKey)}</span>
-                          </span>
-                          <span className="text-[11px] text-slate-400 font-medium">
+                        </Text>
+                        <View style={tw`flex-row items-center gap-1.5 mt-0.5 flex-wrap`}>
+                          <View style={tw.style('flex-row items-center gap-1 px-2 py-0.5 rounded', purposeOpt.bg)}>
+                            <PurposeIcon size={12} color={purposeOpt.iconColor} />
+                            <Text style={tw.style('text-[10px] font-bold', purposeOpt.text)}>{t(purposeOpt.labelKey)}</Text>
+                          </View>
+                          <Text style={tw`text-[11px] text-slate-400 font-medium`}>
                             {loan.tenureMonths} {t('loans.months')}
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                          </Text>
+                        </View>
+                      </View>
+                    </View>
 
-                    <span
-                      className={`text-[9px] sm:text-[10px] font-black px-2 py-0.5 rounded-full uppercase flex-shrink-0 ${
-                        isOverdue ? 'bg-rose-600 text-white' : 'bg-emerald-600 text-white'
-                      }`}
-                    >
-                      {isOverdue ? t('loans.overdue_badge') : t('loans.active_badge')}
-                    </span>
-                  </div>
+                    <View style={tw.style('px-2 py-0.5 rounded-full flex-shrink-0', isOverdue ? 'bg-rose-600' : 'bg-emerald-600')}>
+                      <Text style={tw`text-[9px] font-black uppercase text-white`}>
+                        {isOverdue ? t('loans.overdue_badge') : t('loans.active_badge')}
+                      </Text>
+                    </View>
+                  </View>
 
-                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50 rounded-xl p-2 sm:p-2.5 my-2.5 text-center">
-                    <div>
-                      <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.balance_principal')}</span>
-                      <span className="text-xs sm:text-sm font-black text-slate-900">₹{loan.principal}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.monthly_interest')}</span>
-                      <span className="text-xs sm:text-sm font-black text-emerald-800">₹{monthlyInt}</span>
-                    </div>
-                    <div>
-                      <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.due_date')}</span>
-                      <span className="text-[10px] sm:text-xs font-bold text-slate-600 truncate block">{loan.dueDate}</span>
-                    </div>
-                  </div>
+                  <View style={tw`flex-row gap-1.5 bg-slate-50 rounded-xl p-2 mb-2.5`}>
+                    <View style={tw`flex-1 items-center`}>
+                      <Text numberOfLines={1} style={tw`text-[9px] font-bold text-slate-400 text-center`}>{t('loans.balance_principal')}</Text>
+                      <Text style={tw`text-xs font-black text-slate-900 text-center`}>₹{loan.principal}</Text>
+                    </View>
+                    <View style={tw`flex-1 items-center`}>
+                      <Text numberOfLines={1} style={tw`text-[9px] font-bold text-slate-400 text-center`}>{t('loans.monthly_interest')}</Text>
+                      <Text style={tw`text-xs font-black text-emerald-800 text-center`}>₹{monthlyInt}</Text>
+                    </View>
+                    <View style={tw`flex-1 items-center`}>
+                      <Text numberOfLines={1} style={tw`text-[9px] font-bold text-slate-400 text-center`}>{t('loans.due_date')}</Text>
+                      <Text numberOfLines={1} style={tw`text-[10px] font-bold text-slate-600 text-center`}>{loan.dueDate}</Text>
+                    </View>
+                  </View>
 
-                  <div className="flex items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
+                  <View style={tw`flex-row items-center gap-2 pt-1`}>
+                    <Pressable
+                      onPress={() => {
                         playChime('tap');
                         setRepayModal({ loan, borrower, emi: suggestedEmi });
                         setRepayAmount(String(suggestedEmi));
                       }}
-                      className="flex-1 min-w-0 min-h-[40px] rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 px-2"
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        tw.style(
+                          'flex-1 min-w-0 min-h-[40px] rounded-xl flex-row items-center justify-center gap-1.5 shadow-sm px-2',
+                          pressed ? 'bg-[#124933]' : 'bg-[#165A3E]'
+                        ),
+                        pressed ? { transform: [{ scale: 0.95 }] } : null
+                      ]}
                     >
-                      <HandCoins className="w-4 h-4 flex-shrink-0" />
-                      <span className="truncate">{t('meeting.take_emi')} (₹{suggestedEmi})</span>
-                    </button>
+                      <HandCoins size={16} color="#FFFFFF" />
+                      <Text numberOfLines={1} style={tw`flex-shrink text-white font-bold text-xs`}>
+                        {t('meeting.take_emi')} (₹{suggestedEmi})
+                      </Text>
+                    </Pressable>
 
-                    <button
-                      type="button"
-                      onClick={() => handleSendSms(loan)}
-                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 flex-shrink-0"
-                      title="SMS"
+                    <Pressable
+                      onPress={() => handleSendSms(loan)}
+                      accessibilityRole="button"
+                      accessibilityLabel="SMS"
+                      style={({ pressed }) => tw.style(
+                        'min-h-[40px] px-3 rounded-xl flex-row items-center justify-center gap-1 flex-shrink-0',
+                        pressed ? 'bg-slate-200' : 'bg-slate-100'
+                      )}
                     >
-                      <Send className="w-3.5 h-3.5 text-slate-600" />
-                      <span>SMS</span>
-                    </button>
-                  </div>
-                </div>
+                      <Send size={14} color="#475569" />
+                      <Text style={tw`text-slate-700 font-bold text-xs`}>SMS</Text>
+                    </Pressable>
+                  </View>
+                </View>
               );
             })
           )}
-        </div>
-      )}
+        </View>
+      ) : null}
 
       {/* VIEW 2: NEW LOAN */}
-      {activeView === 'new_loan' && (
-        <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
-          <div>
-            <label className="block text-xs font-black text-slate-800 uppercase tracking-wider mb-2">
+      {activeView === 'new_loan' ? (
+        <View style={tw`bg-white rounded-2xl p-4 border border-slate-200 shadow-sm gap-4`}>
+          <View>
+            <Text style={tw`text-xs font-black text-slate-800 uppercase tracking-wider mb-2`}>
               1. {t('loans.select_borrower')}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
-              {members.map((m) => {
-                const isSelected = selectedBorrower?.id === m.id;
-                const hasOverdue = hasMemberOverdueLoan(m.id);
-                return (
-                  <MemberAvatar
-                    key={m.id}
-                    name={m.name}
-                    role={m.role}
-                    avatarColor={m.avatarColor}
-                    selected={isSelected}
-                    status={hasOverdue ? 'overdue' : null}
-                    onClick={() => { playChime('tap'); setSelectedBorrower(m); }}
-                  />
-                );
-              })}
-            </div>
-          </div>
+            </Text>
+            <View style={tw`gap-2`}>
+              {chunk(members, 2).map((row, ri) => (
+                <View key={ri} style={tw`flex-row gap-2`}>
+                  {row.map((m) => {
+                    const isSelected = selectedBorrower?.id === m.id;
+                    const hasOverdue = hasMemberOverdueLoan(m.id);
+                    return (
+                      <View key={m.id} style={tw`flex-1`}>
+                        <MemberAvatar
+                          name={m.name}
+                          role={m.role}
+                          avatarColor={m.avatarColor}
+                          selected={isSelected}
+                          status={hasOverdue ? 'overdue' : null}
+                          onClick={() => { playChime('tap'); setSelectedBorrower(m); }}
+                        />
+                      </View>
+                    );
+                  })}
+                  {row.length < 2 ? <View style={tw`flex-1`} /> : null}
+                </View>
+              ))}
+            </View>
+          </View>
 
-          {selectedBorrower && eligibility && (
-            <div
-              className={`p-3 rounded-xl border text-xs font-bold flex items-center gap-2 ${
-                eligibility.isEligible
-                  ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-                  : 'bg-rose-50 border-rose-300 text-rose-900'
-              }`}
+          {selectedBorrower && eligibility ? (
+            <View
+              style={tw.style(
+                'p-3 rounded-xl border flex-row items-center gap-2',
+                eligibility.isEligible ? 'bg-emerald-50 border-emerald-300' : 'bg-rose-50 border-rose-300'
+              )}
             >
               {eligibility.isEligible ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 flex-shrink-0" />
+                <CheckCircle2 size={16} color="#059669" />
               ) : (
-                <AlertTriangle className="w-4 h-4 text-rose-600 flex-shrink-0" />
+                <AlertTriangle size={16} color="#E11D48" />
               )}
-              <span>
+              <Text style={tw.style('flex-shrink text-xs font-bold', eligibility.isEligible ? 'text-emerald-900' : 'text-rose-900')}>
                 {eligibility.isEligible ? t('loans.eligibility_ok') : t('loans.eligibility_error')} (Max: ₹{eligibility.maxAmount})
-              </span>
-            </div>
-          )}
+              </Text>
+            </View>
+          ) : null}
 
-          <div>
-            <label className="block text-xs font-black text-slate-800 uppercase tracking-wider mb-2">
+          <View>
+            <Text style={tw`text-xs font-black text-slate-800 uppercase tracking-wider mb-2`}>
               2. {t('loans.purpose')}
-            </label>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-              {PURPOSE_OPTIONS.map((opt) => {
-                const isSel = selectedPurpose === opt.id;
-                const Icon = opt.icon;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => { playChime('tap'); setSelectedPurpose(opt.id); }}
-                    className={`min-h-[46px] p-2.5 rounded-xl border flex items-center gap-2 transition-all text-left ${
-                      isSel ? 'border-[#165A3E] bg-emerald-50 text-[#165A3E] font-bold' : 'border-slate-200 bg-white hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 flex-shrink-0" />
-                    <span className="text-xs font-semibold truncate">{t(opt.labelKey)}</span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+            </Text>
+            <View style={tw`gap-2`}>
+              {chunk(PURPOSE_OPTIONS, 2).map((row, ri) => (
+                <View key={ri} style={tw`flex-row gap-2`}>
+                  {row.map((opt) => {
+                    const isSel = selectedPurpose === opt.id;
+                    const Icon = opt.icon;
+                    return (
+                      <Pressable
+                        key={opt.id}
+                        onPress={() => { playChime('tap'); setSelectedPurpose(opt.id); }}
+                        accessibilityRole="radio"
+                        accessibilityState={{ selected: isSel }}
+                        style={({ pressed }) => tw.style(
+                          'flex-1 min-h-[46px] p-2.5 rounded-xl border flex-row items-center gap-2',
+                          isSel ? 'border-[#165A3E] bg-emerald-50' : 'border-slate-200',
+                          !isSel && (pressed ? 'bg-slate-50' : 'bg-white')
+                        )}
+                      >
+                        <Icon size={16} color={isSel ? '#165A3E' : '#334155'} />
+                        <Text numberOfLines={1} style={tw.style('flex-shrink text-xs font-semibold', isSel ? 'text-[#165A3E]' : 'text-slate-700')}>
+                          {t(opt.labelKey)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              ))}
+            </View>
+          </View>
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+          <View style={tw`flex-row gap-3`}>
+            <View style={tw`flex-1`}>
+              <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
                 3. {t('loans.tenure_months')}
-              </label>
-              <select
-                value={tenureMonths}
-                onChange={(e) => setTenureMonths(Number(e.target.value))}
-                className="w-full min-h-[46px] px-3 rounded-xl border border-slate-300 font-bold text-xs sm:text-sm bg-white"
+              </Text>
+              {/* <select> replacement: opens a small list picker */}
+              <Pressable
+                onPress={() => { playChime('tap'); setTenurePickerOpen(true); }}
+                accessibilityRole="button"
+                style={tw`w-full min-h-[46px] px-3 rounded-xl border border-slate-300 bg-white flex-row items-center justify-between gap-1`}
               >
-                {[3, 4, 5, 6, 12].map(m => (
-                  <option key={m} value={m}>{m} {t('loans.months')}</option>
-                ))}
-              </select>
-            </div>
+                <Text numberOfLines={1} style={tw`flex-shrink font-bold text-xs text-slate-900`}>
+                  {tenureMonths} {t('loans.months')}
+                </Text>
+                <ChevronDown size={16} color="#64748B" />
+              </Pressable>
+            </View>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
+            <View style={tw`flex-1`}>
+              <Text style={tw`text-xs font-bold text-slate-700 mb-1`}>
                 4. {t('loans.loan_amount')} (₹)
-              </label>
-              <input
-                type="number"
+              </Text>
+              <TextInput
+                keyboardType="number-pad"
                 value={loanAmount}
-                onChange={(e) => setLoanAmount(e.target.value)}
-                className="w-full min-h-[46px] px-3 rounded-xl border border-slate-300 font-black text-sm sm:text-base bg-white"
+                onChangeText={setLoanAmount}
+                style={tw`w-full min-h-[46px] px-3 rounded-xl border border-slate-300 font-black text-sm text-slate-900 bg-white`}
               />
-            </div>
-          </div>
+            </View>
+          </View>
 
-          <div className="pt-2">
+          <View style={tw`pt-2`}>
             <BigButton
               onClick={handleDisburseLoan}
               disabled={!selectedBorrower || !eligibility?.isEligible}
@@ -473,37 +531,93 @@ export default function Loans({ group }) {
             >
               {t('loans.new_loan')}
             </BigButton>
-          </div>
-        </div>
-      )}
+          </View>
+        </View>
+      ) : null}
 
-      {/* Repay Modal */}
-      {repayModal && (
-        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs">
-          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl safe-bottom-inset">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h4 className="font-bold text-base text-slate-800">{repayModal.borrower?.name}</h4>
-                <p className="text-xs text-slate-500 font-semibold">{t('loans.loan_repayment')}: ₹{repayModal.emi}</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setRepayModal(null)}
-                className="text-xs font-bold text-slate-400 p-2"
+      {/* Tenure picker (replaces the web <select>) */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={tenurePickerOpen}
+        onRequestClose={() => setTenurePickerOpen(false)}
+        statusBarTranslucent
+      >
+        <Pressable style={tw`flex-1 bg-black/50 items-center justify-center p-6`} onPress={() => setTenurePickerOpen(false)}>
+          <Pressable style={tw`w-full max-w-xs bg-white rounded-2xl p-2 shadow-xl`} onPress={() => {}}>
+            <Text style={tw`text-xs font-bold text-slate-700 px-3 pt-2 pb-1`}>
+              {t('loans.tenure_months')}
+            </Text>
+            {TENURE_OPTIONS.map((m) => {
+              const isSel = tenureMonths === m;
+              return (
+                <Pressable
+                  key={m}
+                  onPress={() => { playChime('tap'); setTenureMonths(Number(m)); setTenurePickerOpen(false); }}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: isSel }}
+                  style={({ pressed }) => tw.style(
+                    'min-h-[46px] px-3 rounded-xl flex-row items-center justify-between',
+                    isSel ? 'bg-emerald-50' : pressed ? 'bg-slate-50' : 'bg-white'
+                  )}
+                >
+                  <Text style={tw.style('text-sm', isSel ? 'font-black text-[#165A3E]' : 'font-bold text-slate-700')}>
+                    {m} {t('loans.months')}
+                  </Text>
+                  {isSel ? <Check size={16} color="#165A3E" /> : null}
+                </Pressable>
+              );
+            })}
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Repay Modal (bottom sheet) */}
+      <Modal
+        transparent
+        animationType="fade"
+        visible={!!repayModal}
+        onRequestClose={() => setRepayModal(null)}
+        statusBarTranslucent
+      >
+        <View style={tw`flex-1 justify-end bg-black/50`}>
+          {repayModal ? (
+            <View
+              style={[
+                tw`w-full max-w-md self-center bg-white rounded-t-3xl shadow-xl`,
+                { maxHeight: '94%' }
+              ]}
+            >
+              <ScrollView
+                bounces={false}
+                keyboardShouldPersistTaps="handled"
+                contentContainerStyle={[tw`p-5`, { paddingBottom: 20 + insets.bottom }]}
               >
-                {t('common.cancel')}
-              </button>
-            </div>
+                <View style={tw`flex-row items-center justify-between mb-3 gap-2`}>
+                  <View style={tw`flex-shrink`}>
+                    <Text style={tw`font-bold text-base text-slate-800`}>{repayModal.borrower?.name}</Text>
+                    <Text style={tw`text-xs text-slate-500 font-semibold`}>{t('loans.loan_repayment')}: ₹{repayModal.emi}</Text>
+                  </View>
+                  <Pressable
+                    onPress={() => setRepayModal(null)}
+                    accessibilityRole="button"
+                    style={tw`p-2`}
+                  >
+                    <Text style={tw`text-xs font-bold text-slate-400`}>{t('common.cancel')}</Text>
+                  </Pressable>
+                </View>
 
-            <AmountKeypad
-              value={repayAmount}
-              onChange={setRepayAmount}
-              onConfirm={handleConfirmRepayment}
-              confirmLabel={t('loans.repay_modal_title')}
-            />
-          </div>
-        </div>
-      )}
+                <AmountKeypad
+                  value={repayAmount}
+                  onChange={setRepayAmount}
+                  onConfirm={handleConfirmRepayment}
+                  confirmLabel={t('loans.repay_modal_title')}
+                />
+              </ScrollView>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
 
       {/* Triple Confirmation Modal */}
       <TripleConfirmationModal
@@ -515,6 +629,6 @@ export default function Loans({ group }) {
         amount={tripleModal.amount}
         onClose={() => setTripleModal(prev => ({ ...prev, isOpen: false }))}
       />
-    </div>
+    </View>
   );
 }

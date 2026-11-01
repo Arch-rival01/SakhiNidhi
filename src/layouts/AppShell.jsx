@@ -1,22 +1,26 @@
-import React, { useState, useEffect } from 'react';
-import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { View, Text, Pressable, ScrollView, Modal, KeyboardAvoidingView, Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { Home, Calendar, HandCoins, UserCheck, FileText, Globe, Volume2, WifiOff, Check, X } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import SpeakButton from '../components/SpeakButton';
 import Toast from '../components/Toast';
+import { LANGUAGES } from '../components/LanguageChips';
 import { subscribeSyncStatus } from '../lib/sync';
-import { db } from '../lib/db';
-import { calculateFundBalance } from '../lib/finance';
 import { triggerHaptic, playChime, speak } from '../lib/voice';
 import { requestDevicePermissions, isDevicePermissionsGranted } from '../lib/permissions';
+import tw from '../lib/tw';
 
-const LANGUAGES = [
-  { code: 'hi', label: 'हिन्दी' },
-  { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ' },
-  { code: 'ho', label: 'ᱦᱳ (Ho)' },
-  { code: 'mun', label: 'ᱢᱩᱱᱰᱟᱨᱤ' },
-  { code: 'en', label: 'EN' }
+const NAV_ITEMS = [
+  { id: 'home', labelKey: 'nav.home', icon: Home },
+  { id: 'meeting', labelKey: 'nav.meeting', icon: Calendar },
+  { id: 'loans', labelKey: 'nav.loans', icon: HandCoins },
+  { id: 'ckyc', labelKey: 'nav.ckyc', icon: UserCheck },
+  { id: 'reports', labelKey: 'nav.reports', icon: FileText },
 ];
+
+const NAV_HEIGHT = 64;
 
 export default function AppShell({
   currentTab,
@@ -27,7 +31,8 @@ export default function AppShell({
   children
 }) {
   const { t, i18n } = useTranslation();
-  const [fundBalance, setFundBalance] = useState(0);
+  const insets = useSafeAreaInsets();
+  const scrollRef = useRef(null);
   const [syncState, setSyncState] = useState({ isOnline: true, status: 'unconfigured' });
   const [showLangMenu, setShowLangMenu] = useState(false);
   const [showPermissionPrompt, setShowPermissionPrompt] = useState(() => !isDevicePermissionsGranted());
@@ -48,33 +53,10 @@ export default function AppShell({
     return subscribeSyncStatus(setSyncState);
   }, []);
 
+  // Each tab starts at the top, like a fresh page
   useEffect(() => {
-    async function loadBalance() {
-      try {
-        const [savings, repayments, loans, fines] = await Promise.all([
-          db.savings.toArray(),
-          db.repayments.toArray(),
-          db.loans.toArray(),
-          db.fines.toArray()
-        ]);
-        const calc = calculateFundBalance({ savings, repayments, loans, fines });
-        setFundBalance(calc.fundBalance);
-      } catch (err) {
-        console.error('Balance error:', err);
-      }
-    }
-    loadBalance();
-    const interval = setInterval(loadBalance, 3000);
-    return () => clearInterval(interval);
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, [currentTab]);
-
-  const navItems = [
-    { id: 'home', labelKey: 'nav.home', icon: Home },
-    { id: 'meeting', labelKey: 'nav.meeting', icon: Calendar },
-    { id: 'loans', labelKey: 'nav.loans', icon: HandCoins },
-    { id: 'ckyc', labelKey: 'nav.ckyc', icon: UserCheck },
-    { id: 'reports', labelKey: 'nav.reports', icon: FileText },
-  ];
 
   const handleNavClick = (tabId) => {
     playChime('tap');
@@ -101,271 +83,158 @@ export default function AppShell({
 
   // Derive narration live from current active language
   const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
+  const bottomPad = NAV_HEIGHT + Math.max(insets.bottom, 6);
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A]">
-      {/* Desktop Left Sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl flex-shrink-0 sticky top-0 h-[100dvh]">
-        {/* Brand */}
-        <div className="flex items-center gap-3 mb-8">
-          <div className="w-11 h-11 rounded-xl bg-[#E8892B] flex items-center justify-center font-black text-2xl text-white shadow-md">
-            ₹
-          </div>
-          <div>
-            <h1 className="font-black text-2xl leading-none tracking-tight">सखीनिधि</h1>
-            <p className="text-[11px] text-emerald-200 mt-0.5 font-medium">SakhiNidhi • Tribe 2026</p>
-          </div>
-        </div>
+    <View style={tw`flex-1 bg-[#F8F9FA]`}>
+      {/* Top Bar */}
+      <View style={[tw`bg-white border-b border-slate-200 shadow-sm z-30`, { paddingTop: insets.top }]}>
+        <View style={tw`px-4 py-2.5 flex-row items-center justify-between gap-3 w-full max-w-4xl self-center`}>
+          {/* Left: Group Brand */}
+          <View style={tw`flex-row items-center gap-2.5 flex-1`}>
+            <View style={tw`w-9 h-9 rounded-xl bg-[#165A3E] items-center justify-center shadow-sm`}>
+              <Text style={tw`font-black text-lg text-white`}>₹</Text>
+            </View>
+            <View style={tw`flex-1`}>
+              <View style={tw`flex-row items-center gap-1.5`}>
+                <Text numberOfLines={1} style={tw`font-black text-sm text-slate-900 flex-shrink`}>
+                  {group?.name || 'सखी मंडल, जमशेदपुर'}
+                </Text>
+                <View
+                  style={tw.style('w-2 h-2 rounded-full', syncState.isOnline ? 'bg-emerald-500' : 'bg-amber-500')}
+                  accessibilityLabel={syncState.isOnline ? 'Online' : 'Offline Safe'}
+                />
+                {onResetGroup ? (
+                  <Pressable
+                    onPress={onResetGroup}
+                    hitSlop={6}
+                    style={tw`bg-emerald-100 px-1.5 py-0.5 rounded`}
+                  >
+                    <Text style={tw`text-[9px] font-bold text-emerald-800`}>बदलें</Text>
+                  </Pressable>
+                ) : null}
+              </View>
+              <Text numberOfLines={1} style={tw`text-[11px] font-semibold text-slate-500`}>
+                {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
+              </Text>
+            </View>
+          </View>
 
-        {/* Group Summary Box */}
-        <div className="bg-[#0E3D2A] rounded-2xl p-4 mb-6 border border-emerald-700/50">
-          <div className="flex items-center justify-between">
-            <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
-              समूह (SHG)
-            </div>
-            {onResetGroup && (
-              <button
-                type="button"
-                onClick={onResetGroup}
-                className="text-[10px] text-emerald-200 hover:text-white bg-emerald-800/80 hover:bg-emerald-700 px-2 py-0.5 rounded font-bold transition-all"
+          {/* Right: Language Pill + Speaker */}
+          <View style={tw`flex-row items-center gap-1.5`}>
+            <Pressable
+              onPress={() => setShowLangMenu(true)}
+              style={tw`h-8 px-2.5 rounded-full bg-slate-100 flex-row items-center gap-1 border border-slate-200`}
+            >
+              <Globe size={14} color="#165A3E" />
+              <Text style={tw`text-slate-700 font-bold text-xs`}>{currentLangLabel}</Text>
+              <Text style={tw`text-[9px] text-slate-400`}>▼</Text>
+            </Pressable>
+
+            <SpeakButton text={activeNarration} />
+          </View>
+        </View>
+
+        {/* Permission Prompt Banner for Speaker, Mic and Camera */}
+        {showPermissionPrompt ? (
+          <View style={tw`bg-[#165A3E] px-3.5 py-1.5 flex-row items-center justify-between gap-2 border-t border-emerald-700/60`}>
+            <View style={tw`flex-row items-center gap-2 flex-1`}>
+              <Volume2 size={16} color="#FCD34D" />
+              <Text numberOfLines={1} style={tw`text-xs font-bold text-white flex-1`}>
+                {t('permissions.prompt', 'मोबाइल स्पीकर, माइक व कैमरा चालू करें')}
+              </Text>
+            </View>
+            <View style={tw`flex-row items-center gap-1.5`}>
+              <Pressable
+                onPress={handleGrantPermissions}
+                style={tw`bg-amber-400 px-2.5 py-1 rounded-xl shadow-sm`}
               >
-                समूह बदलें
-              </button>
-            )}
-          </div>
-          <div className="text-base font-black truncate text-white mt-0.5">
-            {group?.name || 'सखी मंडल, जमशेदपुर'}
-          </div>
-          <div className="text-xs text-emerald-200 font-medium">
-            {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
-          </div>
-          <div className="mt-3 pt-3 border-t border-emerald-800 flex items-center justify-between">
-            <span className="text-xs text-emerald-300">कोष (Balance):</span>
-            <span className="font-black text-amber-300 text-base">₹{fundBalance.toLocaleString('en-IN')}</span>
-          </div>
-        </div>
+                <Text style={tw`text-slate-900 font-black text-xs`}>{t('permissions.allow', 'अनुमति दें')}</Text>
+              </Pressable>
+              <Pressable onPress={() => setShowPermissionPrompt(false)} hitSlop={8} style={tw`p-1 rounded-lg`}>
+                <X size={14} color="rgba(255,255,255,0.6)" />
+              </Pressable>
+            </View>
+          </View>
+        ) : null}
 
-        {/* Language Select */}
-        <div className="mb-6">
-          <div className="text-[11px] font-black text-emerald-200 uppercase tracking-wider mb-2">
-            भाषा (Language)
-          </div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {LANGUAGES.map((l) => (
-              <button
-                key={l.code}
-                type="button"
-                onClick={() => handleSelectLanguage(l.code)}
-                className={`py-1.5 px-2.5 rounded-lg text-xs font-bold transition-all text-center ${
-                  currentLangCode === l.code
-                    ? 'bg-[#E8892B] text-white shadow-xs'
-                    : 'bg-emerald-900/50 hover:bg-emerald-800 text-emerald-100'
-                }`}
-              >
-                {l.label}
-              </button>
-            ))}
-          </div>
-        </div>
+        {/* Show offline banner ONLY when actually offline */}
+        {!syncState.isOnline ? (
+          <View style={tw`bg-[#E8892B] px-4 py-1.5 flex-row items-center justify-center gap-1.5`}>
+            <WifiOff size={14} color="#FFFFFF" />
+            <Text style={tw`text-white text-xs font-bold`}>{t('common.offline_notice')}</Text>
+          </View>
+        ) : null}
+      </View>
 
-        {/* Nav Links */}
-        <nav className="flex-1 space-y-1.5">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = currentTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-bold text-base transition-all text-left ${
-                  active
-                    ? 'bg-white text-[#165A3E] shadow-sm font-black'
-                    : 'text-emerald-100 hover:bg-emerald-800/40'
-                }`}
-              >
-                <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5] text-[#165A3E]' : 'stroke-[2]'}`} />
-                <span>{t(item.labelKey)}</span>
-              </button>
-            );
-          })}
-
-          {/* Bank Dashboard Link */}
-          <button
-            type="button"
-            onClick={() => handleNavClick('bank')}
-            className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-xl font-bold text-base transition-all text-left mt-3 border ${
-              currentTab === 'bank'
-                ? 'bg-amber-400 text-slate-900 border-amber-300 shadow-sm font-black'
-                : 'text-amber-300 border-amber-400/40 hover:bg-amber-400/10'
-            }`}
-          >
-            <Landmark className="w-5 h-5 stroke-[2]" />
-            <span>{t('nav.bank')}</span>
-          </button>
-        </nav>
-
-        {/* Footer Info */}
-        <div className="pt-4 border-t border-emerald-800/60 text-xs text-emerald-300 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${syncState.isOnline ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
-            <span>{syncState.isOnline ? 'Online' : 'Offline Safe'}</span>
-          </div>
-          <span className="font-mono text-[11px] opacity-75">v1.0.0</span>
-        </div>
-      </aside>
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-24 sm:pb-28 lg:pb-8">
-        {/* Mobile / Tablet Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 max-w-4xl mx-auto">
-            {/* Left: Group Brand */}
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-[#165A3E] flex items-center justify-center font-black text-lg text-white shadow-xs flex-shrink-0">
-                ₹
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="font-black text-sm sm:text-base leading-tight truncate text-slate-900">
-                    {group?.name || 'सखी मंडल, जमशेदपुर'}
-                  </h2>
-                  <span
-                    className={`w-2 h-2 rounded-full flex-shrink-0 ${
-                      syncState.isOnline ? 'bg-emerald-500' : 'bg-amber-500 animate-pulse'
-                    }`}
-                    title={syncState.isOnline ? 'Online' : 'Offline Safe'}
-                  />
-                  {onResetGroup && (
-                    <button
-                      type="button"
-                      onClick={onResetGroup}
-                      className="text-[9px] font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-1.5 py-0.5 rounded transition-all flex-shrink-0"
-                    >
-                      बदलें
-                    </button>
-                  )}
-                </div>
-                <div className="text-[11px] font-semibold text-slate-500 truncate">
-                  {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
-                </div>
-              </div>
-            </div>
-
-            {/* Right: Language Pill Dropdown + Speaker */}
-            <div className="flex items-center gap-1.5 flex-shrink-0">
-              {/* Compact Language Pill */}
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setShowLangMenu(!showLangMenu)}
-                  className="h-8 px-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 border border-slate-200 transition-all"
-                >
-                  <Globe className="w-3.5 h-3.5 text-[#165A3E]" />
-                  <span>{currentLangLabel}</span>
-                  <span className="text-[9px] text-slate-400">▼</span>
-                </button>
-
-                {showLangMenu && (
-                  <>
-                    <div className="fixed inset-0 z-40" onClick={() => setShowLangMenu(false)} />
-                    <div className="absolute right-0 top-10 w-36 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50">
-                      {LANGUAGES.map((l) => (
-                        <button
-                          key={l.code}
-                          type="button"
-                          onClick={() => handleSelectLanguage(l.code)}
-                          className={`w-full px-3 py-2 text-left text-xs font-bold flex items-center justify-between hover:bg-slate-50 ${
-                            currentLangCode === l.code ? 'text-[#165A3E] bg-emerald-50' : 'text-slate-700'
-                          }`}
-                        >
-                          <span>{l.label}</span>
-                          {currentLangCode === l.code && <Check className="w-3.5 h-3.5 text-[#165A3E]" />}
-                        </button>
-                      ))}
-                    </div>
-                  </>
-                )}
-              </div>
-
-              <SpeakButton text={activeNarration} />
-            </div>
-          </div>
-
-          {/* Permission Prompt Banner for Android Speaker, Mic and Camera */}
-          {showPermissionPrompt && (
-            <div className="bg-gradient-to-r from-emerald-900 to-[#165A3E] text-white px-3.5 py-1.5 text-xs flex items-center justify-between gap-2 shadow-inner border-t border-emerald-700/60">
-              <div className="flex items-center gap-2 min-w-0">
-                <Volume2 className="w-4 h-4 text-amber-300 flex-shrink-0 animate-bounce" />
-                <span className="truncate text-xs font-bold text-white">
-                  {t('permissions.prompt', 'मोबाइल स्पीकर, माइक व कैमरा चालू करें')}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
-                <button
-                  type="button"
-                  onClick={handleGrantPermissions}
-                  className="bg-amber-400 hover:bg-amber-300 active:scale-95 text-slate-900 font-black px-2.5 py-1 rounded-xl text-xs shadow-xs"
-                >
-                  {t('permissions.allow', 'अनुमति दें')}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowPermissionPrompt(false)}
-                  className="text-white/60 hover:text-white p-1 rounded-lg"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          )}
-
-          {/* Show offline banner ONLY when actually offline */}
-          {!syncState.isOnline && (
-            <div className="bg-[#E8892B] text-white px-4 py-1.5 text-xs font-bold flex items-center justify-center gap-1.5">
-              <WifiOff className="w-3.5 h-3.5" />
-              <span>{t('common.offline_notice')}</span>
-            </div>
-          )}
-        </header>
-
-        {/* Page Content */}
-        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-4 py-4 sm:py-6">
+      {/* Page Content */}
+      <KeyboardAvoidingView style={tw`flex-1`} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+        <ScrollView
+          ref={scrollRef}
+          style={tw`flex-1`}
+          contentContainerStyle={[tw`w-full max-w-4xl self-center px-3.5 py-4`, { paddingBottom: bottomPad + 24 }]}
+          keyboardShouldPersistTaps="handled"
+        >
           {children}
-        </main>
-      </div>
+        </ScrollView>
+      </KeyboardAvoidingView>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) - 5 optimized tabs */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] px-1 pt-1 pb-1.5 safe-bottom-inset w-full max-w-full overflow-hidden">
-        <div className="grid grid-cols-5 gap-0.5 max-w-lg mx-auto w-full">
-          {navItems.map((item) => {
+      {/* Bottom Navigation Bar - 5 tabs */}
+      <View
+        style={[
+          tw`absolute bottom-0 left-0 right-0 z-40 bg-white border-t border-slate-200 shadow-lg px-1 pt-1`,
+          { paddingBottom: Math.max(insets.bottom, 6) }
+        ]}
+      >
+        <View style={tw`flex-row w-full max-w-lg self-center`}>
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const active = currentTab === item.id;
             return (
-              <button
+              <Pressable
                 key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                className={`min-h-[52px] py-1 px-0.5 rounded-xl flex flex-col items-center justify-center transition-all select-none touch-manipulation focus:outline-none min-w-0 ${
-                  active
-                    ? 'text-[#165A3E] font-black'
-                    : 'text-slate-500 hover:text-slate-800 font-semibold'
-                }`}
+                onPress={() => handleNavClick(item.id)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={tw`flex-1 min-h-[52px] py-1 px-0.5 rounded-xl items-center justify-center`}
               >
-                <div className={`p-1.5 rounded-xl transition-colors ${active ? 'bg-emerald-100/90' : 'bg-transparent'}`}>
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5] text-[#165A3E]' : 'stroke-[1.8]'}`} />
-                </div>
-                <span className="text-[9.5px] sm:text-[10.5px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
+                <View style={tw.style('p-1.5 rounded-xl', active ? 'bg-emerald-100/90' : 'bg-transparent')}>
+                  <Icon size={20} strokeWidth={active ? 2.5 : 1.8} color={active ? '#165A3E' : '#64748B'} />
+                </View>
+                <Text
+                  numberOfLines={1}
+                  style={tw.style('text-[10px] text-center w-full px-0.5 mt-0.5 font-bold', active ? 'text-[#165A3E]' : 'text-slate-500')}
+                >
                   {t(item.labelKey)}
-                </span>
-              </button>
+                </Text>
+              </Pressable>
             );
           })}
-        </div>
-      </nav>
+        </View>
+      </View>
+
+      {/* Language Menu */}
+      <Modal transparent animationType="fade" visible={showLangMenu} onRequestClose={() => setShowLangMenu(false)} statusBarTranslucent>
+        <Pressable style={tw`flex-1`} onPress={() => setShowLangMenu(false)}>
+          <View style={[tw`absolute right-4 w-40 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5`, { top: insets.top + 52 }]}>
+            {LANGUAGES.map((l) => (
+              <Pressable
+                key={l.code}
+                onPress={() => handleSelectLanguage(l.code)}
+                style={tw.style('px-3 py-2.5 flex-row items-center justify-between', currentLangCode === l.code && 'bg-emerald-50')}
+              >
+                <Text style={tw.style('text-sm font-bold', currentLangCode === l.code ? 'text-[#165A3E]' : 'text-slate-700')}>
+                  {l.label}
+                </Text>
+                {currentLangCode === l.code ? <Check size={14} color="#165A3E" /> : null}
+              </Pressable>
+            ))}
+          </View>
+        </Pressable>
+      </Modal>
 
       {/* Global Toast */}
-      <Toast />
-    </div>
+      <Toast bottomOffset={bottomPad + 12} />
+    </View>
   );
 }

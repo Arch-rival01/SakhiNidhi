@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Users, Volume2, ShieldCheck, Landmark, ChevronRight, X } from 'lucide-react';
+import { View, Text, Pressable, Modal, ScrollView } from 'react-native';
+import { Users, Volume2, ShieldCheck, Landmark, ChevronRight, X } from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { speak, stopSpeaking, triggerHaptic } from '../lib/voice';
+import { localStore } from '../lib/storage';
+import tw from '../lib/tw';
 import BigButton from './BigButton';
 
 /**
@@ -54,6 +56,7 @@ export default function TutorialModal({ isOpen, onClose }) {
       });
     }
     return () => stopSpeaking();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, currentSlide]);
 
   if (!isOpen) return null;
@@ -72,76 +75,90 @@ export default function TutorialModal({ isOpen, onClose }) {
 
   const handleComplete = () => {
     stopSpeaking();
-    if (typeof localStorage !== 'undefined') {
-      localStorage.setItem('sakhinidhi_tutorial_seen', 'true');
-    }
+    localStore.setItem('sakhinidhi_tutorial_seen', 'true');
     onClose();
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/75 backdrop-blur-sm">
-      <div className="relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl flex flex-col items-center text-center overflow-hidden">
-        {/* Skip button top right */}
-        <button
-          type="button"
-          onClick={handleComplete}
-          className="absolute top-4 right-4 text-sm font-bold text-slate-400 hover:text-slate-700 p-2 flex items-center gap-1 rounded-full"
+    <Modal
+      transparent
+      animationType="fade"
+      visible={!!isOpen}
+      onRequestClose={handleComplete}
+      statusBarTranslucent
+    >
+      <View style={tw`flex-1 bg-black/75`}>
+        <ScrollView
+          contentContainerStyle={tw`flex-grow items-center justify-center p-4`}
+          keyboardShouldPersistTaps="handled"
         >
-          <span>{t('tutorial.skip')}</span>
-          <X className="w-4 h-4" />
-        </button>
+          <View style={tw`relative w-full max-w-md bg-white rounded-3xl p-6 shadow-2xl items-center`}>
+            {/* Skip button top right */}
+            <Pressable
+              onPress={handleComplete}
+              accessibilityRole="button"
+              hitSlop={6}
+              style={tw`absolute top-4 right-4 p-2 flex-row items-center gap-1 rounded-full z-10`}
+            >
+              {({ pressed }) => (
+                <>
+                  <Text style={tw.style('text-sm font-bold', pressed ? 'text-slate-700' : 'text-slate-400')}>
+                    {t('tutorial.skip')}
+                  </Text>
+                  <X size={16} color={pressed ? '#334155' : '#94A3B8'} />
+                </>
+              )}
+            </Pressable>
 
-        {/* Big Icon Circle */}
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={current.id}
-            initial={{ scale: 0.7, opacity: 0 }}
-            animate={{ scale: 1, opacity: 1 }}
-            exit={{ scale: 0.7, opacity: 0 }}
-            className={`w-28 h-28 rounded-full ${current.color} text-white flex items-center justify-center shadow-lg my-6`}
-          >
-            <Icon className="w-14 h-14 stroke-[2.3]" />
-          </motion.div>
-        </AnimatePresence>
+            {/* Big Icon Circle */}
+            <View
+              key={current.id}
+              style={tw.style('w-28 h-28 rounded-full items-center justify-center shadow-lg my-6', current.color)}
+            >
+              <Icon size={56} strokeWidth={2.3} color="#FFFFFF" />
+            </View>
 
-        {/* Text Content */}
-        <h3 className="font-black text-2xl text-slate-800 mb-2 leading-tight">
-          {t(current.titleKey)}
-        </h3>
-        <p className="text-base font-semibold text-slate-600 mb-6 max-w-xs">
-          {t(current.descKey)}
-        </p>
+            {/* Text Content */}
+            <Text style={tw`font-black text-2xl text-slate-800 mb-2 leading-tight text-center`}>
+              {t(current.titleKey)}
+            </Text>
+            <Text style={tw`text-base font-semibold text-slate-600 mb-6 max-w-xs text-center`}>
+              {t(current.descKey)}
+            </Text>
 
-        {/* Voice replay button */}
-        <button
-          type="button"
-          onClick={() => speak(current.spoken, { lang: i18n.language || 'hi' })}
-          className="flex items-center gap-2 text-xs font-bold text-[#1B6B4A] bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full mb-6"
-        >
-          <Volume2 className="w-4 h-4" />
-          <span>दोबारा सुनें (Listen again)</span>
-        </button>
+            {/* Voice replay button */}
+            <Pressable
+              onPress={() => speak(current.spoken, { lang: i18n.language || 'hi' })}
+              accessibilityRole="button"
+              style={tw`flex-row items-center gap-2 bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full mb-6`}
+            >
+              <Volume2 size={16} color="#1B6B4A" />
+              <Text style={tw`text-xs font-bold text-[#1B6B4A]`}>दोबारा सुनें (Listen again)</Text>
+            </Pressable>
 
-        {/* Progress Dots */}
-        <div className="flex gap-2 mb-6">
-          {slides.map((s, idx) => (
-            <button
-              key={s.id}
-              type="button"
-              onClick={() => setCurrentSlide(idx)}
-              className={`h-2.5 rounded-full transition-all ${
-                currentSlide === idx ? 'w-8 bg-[#1B6B4A]' : 'w-2.5 bg-slate-200'
-              }`}
-            />
-          ))}
-        </div>
+            {/* Progress Dots */}
+            <View style={tw`flex-row gap-2 mb-6`}>
+              {slides.map((s, idx) => (
+                <Pressable
+                  key={s.id}
+                  onPress={() => setCurrentSlide(idx)}
+                  accessibilityRole="button"
+                  hitSlop={8}
+                  style={tw.style(
+                    'h-2.5 rounded-full',
+                    currentSlide === idx ? 'w-8 bg-[#1B6B4A]' : 'w-2.5 bg-slate-200'
+                  )}
+                />
+              ))}
+            </View>
 
-        {/* Primary Action Button */}
-        <BigButton onClick={handleNext} icon={ChevronRight}>
-          {currentSlide === slides.length - 1 ? t('tutorial.get_started') : t('common.next')}
-        </BigButton>
-      </div>
-    </div>
+            {/* Primary Action Button */}
+            <BigButton onClick={handleNext} icon={ChevronRight}>
+              {currentSlide === slides.length - 1 ? t('tutorial.get_started') : t('common.next')}
+            </BigButton>
+          </View>
+        </ScrollView>
+      </View>
+    </Modal>
   );
 }
-

@@ -1,0 +1,67 @@
+{
+  "expo": {
+    "name": "SakhiNidhi",
+    "slug": "sakhinidhi",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "backgroundColor": "#F8F9FA",
+    "splash": {
+      "backgroundColor": "#165A3E"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "org.sakhinidhi.app"
+    },
+    "android": {
+      "package": "org.sakhinidhi.app",
+      "adaptiveIcon": {
+        "backgroundColor": "#165A3E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "permissions": [
+        "android.permission.RECORD_AUDIO",
+        "android.permission.CAMERA",
+        "android.permission.VIBRATE"
+      ]
+    },
+    "plugins": [
+      "expo-sqlite",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SakhiNidhi uses the microphone to enter amounts and attendance by voice.",
+          "speechRecognitionPermission": "SakhiNidhi uses speech recognition to enter amounts and attendance by voice.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ],
+      [
+        "expo-audio",
+        {
+          "microphonePermission": "SakhiNidhi uses the microphone for voice entry."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "SakhiNidhi uses the camera to photograph member KYC documents.",
+          "photosPermission": "SakhiNidhi lets you attach KYC documents from your gallery."
+        }
+      ],
+      "expo-sharing"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png",
+      "name": "SakhiNidhi",
+      "themeColor": "#165A3E",
+      "backgroundColor": "#F8F9FA"
+    }
+  }
+}

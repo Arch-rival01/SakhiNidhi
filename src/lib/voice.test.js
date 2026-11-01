@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { parseSpokenAmount, parseMeetingVoiceCommand, sanitizeSpokenText } from './voice';
+import { parseSpokenAmount, parseMeetingVoiceCommand, sanitizeSpokenText } from './voiceParser';
 
 describe('Multi-Language Speech Sanitizer', () => {
   it('converts Ol Chiki text safely to prevent mobile TTS crashes', () => {

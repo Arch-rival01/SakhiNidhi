@@ -1,3 +1,5 @@
+import { Linking, Platform } from 'react-native';
+
 /**
  * SakhiNidhi SMS Reminders & Dispatcher Engine
  * Supports deep-linking (sms:+91...?...), queuing, and future Capacitor/Gateway plugins.
@@ -57,20 +59,18 @@ export function getSmsDeepLink(phoneNumber, message) {
   const encodedMsg = encodeURIComponent(message || '');
   
   // Use semicolon or question mark based on OS detection, or standard format
-  const isIOS = typeof navigator !== 'undefined' && /iPad|iPhone|iPod/.test(navigator.userAgent);
+  const isIOS = Platform.OS === 'ios';
   const separator = isIOS ? '&' : '?';
   
   return `sms:${cleanPhone}${separator}body=${encodedMsg}`;
 }
 
 /**
- * Dispatches an SMS. Currently opens deep link, can be swapped with Capacitor plugin.
+ * Dispatches an SMS by opening the phone's SMS app with the message prefilled.
  */
 export function sendSmsNotification(phoneNumber, message) {
   const link = getSmsDeepLink(phoneNumber, message);
-  if (typeof window !== 'undefined') {
-    window.location.href = link;
-  }
+  Linking.openURL(link).catch((err) => console.warn('SMS open notice:', err.message));
   return link;
 }
 

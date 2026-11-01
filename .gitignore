@@ -19,6 +19,7 @@ dist-ssr
 .env.development.local
 .env.test.local
 .env.production.local
+!.env.example
 
 # Editor directories and files
 .vscode/*
@@ -31,12 +32,23 @@ dist-ssr
 *.sln
 *.sw?
 
-# Android build outputs & local caches
-android/app/build/
-android/.gradle/
-android/build/
-android/local.properties
-android/.idea/
-android/*.iml
-android/app/*.iml
+# Expo
+.expo/
+web-build/
+expo-env.d.ts
+.metro-health-check*
+.kotlin/
+*.orig.*
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+*.pem
 
+# Generated native folders (npx expo prebuild)
+/ios
+/android
+
+# Release signing keys
+*.keystore

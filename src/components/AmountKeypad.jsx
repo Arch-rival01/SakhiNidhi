@@ -1,8 +1,18 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Delete, Mic, MicOff, RotateCcw, Volume2 } from 'lucide-react';
-import { triggerHaptic, startVoiceRecognition, stopVoiceRecognition, speak, playChime } from '../lib/voice';
+import { View, Text, Pressable } from 'react-native';
+import { Delete, Mic, MicOff, RotateCcw, Volume2 } from 'lucide-react-native';
+import {
+  triggerHaptic,
+  startVoiceRecognition,
+  stopVoiceRecognition,
+  isVoiceRecognitionAvailable,
+  speak,
+  playChime
+} from '../lib/voice';
 import { useTranslation } from 'react-i18next';
+import tw from '../lib/tw';
+
+const pressScale = (pressed, scale) => (pressed ? { transform: [{ scale }] } : null);
 
 /**
  * AmountKeypad: Large, tactile numeric keypad designed for rural users.
@@ -122,8 +132,13 @@ export default function AmountKeypad({
       },
       onError: (err) => {
         setIsListening(false);
-        if (err && (err.error === 'no-speech' || err.error === 'aborted')) {
+        // Native build passes a message string; the web build passed an event with .error
+        const code = typeof err === 'string' ? err : err && err.error;
+        if (code === 'no-speech' || code === 'aborted') {
           setSpeechFeedback('');
+        } else if (typeof err === 'string' && err && !isVoiceRecognitionAvailable()) {
+          // e.g. Expo Go: no native speech module -> explain why and point to the keypad
+          setSpeechFeedback(`माइक शुरू नहीं हुआ, बटन का उपयोग करें (${err})`);
         } else {
           setSpeechFeedback('माइक शुरू नहीं हुआ, बटन का उपयोग करें');
         }
@@ -135,137 +150,183 @@ export default function AmountKeypad({
   };
 
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'clear', '0', 'backspace'];
+  // 3-column grid: flex-wrap with gap-3; basis 30% + grow gives exactly 3 equal keys per row
+  const keyCell = { flexBasis: '30%', flexGrow: 1 };
 
   return (
-    <div className="w-full flex flex-col items-center">
+    <View style={tw`w-full items-center`}>
       {/* Big Display Window */}
-      <div className="w-full bg-white border-2 border-emerald-600/30 rounded-3xl p-4 shadow-sm mb-4 text-center">
-        <div className="text-xs sm:text-sm font-bold text-slate-500 mb-1">
+      <View style={tw`w-full bg-white border-2 border-emerald-600/30 rounded-3xl p-4 shadow-sm mb-4 items-center`}>
+        <Text style={tw`text-xs font-bold text-slate-500 mb-1 text-center`}>
           {t('meeting.entered_amount', 'दर्ज राशि')}
-        </div>
-        <div className="flex items-center justify-center gap-2 text-4xl sm:text-5xl font-black text-emerald-900 tracking-tight">
-          <span className="text-3xl text-emerald-700 font-bold">₹</span>
-          <span>{value || '0'}</span>
-          <button
-            type="button"
-            onClick={handleSpeakCurrentAmount}
-            className="p-2 rounded-full bg-emerald-50 hover:bg-emerald-100 text-emerald-800 transition-all ml-1 shadow-2xs"
-            title="राशि सुनें (Hear Amount)"
+        </Text>
+        <View style={tw`flex-row items-center justify-center gap-2`}>
+          <Text style={tw`text-3xl text-emerald-700 font-bold`}>₹</Text>
+          <Text style={tw`text-4xl font-black text-emerald-900 tracking-tight`}>{value || '0'}</Text>
+          <Pressable
+            onPress={handleSpeakCurrentAmount}
+            accessibilityRole="button"
+            accessibilityLabel="राशि सुनें (Hear Amount)"
+            hitSlop={6}
+            style={({ pressed }) =>
+              tw.style('p-2 rounded-full ml-1 shadow-sm', pressed ? 'bg-emerald-100' : 'bg-emerald-50')
+            }
           >
-            <Volume2 className="w-5 h-5 text-emerald-700" />
-          </button>
-        </div>
-        <div className="text-sm font-bold text-emerald-800 mt-1 min-h-[22px]">
+            <Volume2 size={20} color="#047857" />
+          </Pressable>
+        </View>
+        <Text style={tw`text-sm font-bold text-emerald-800 mt-1 min-h-[22px] text-center`}>
           {getAmountInWords(numValue)}
-        </div>
+        </Text>
 
-        {speechFeedback && (
-          <div className="text-xs font-semibold text-amber-700 bg-amber-50 rounded-lg py-1 px-2 mt-2">
-            {speechFeedback}
-          </div>
-        )}
-      </div>
+        {speechFeedback ? (
+          <View style={tw`self-stretch bg-amber-50 rounded-lg py-1 px-2 mt-2`}>
+            <Text style={tw`text-xs font-semibold text-amber-700 text-center`}>{speechFeedback}</Text>
+          </View>
+        ) : null}
+      </View>
 
       {/* Quick Cash Chips */}
-      <div className="grid grid-cols-4 gap-2 w-full mb-4">
-        {[50, 100, 200, 500].map((chip) => (
-          <motion.button
-            key={chip}
-            type="button"
-            whileTap={{ scale: 0.94 }}
-            onClick={() => handleQuickChip(chip)}
-            className={`min-h-[48px] rounded-xl font-extrabold text-lg flex items-center justify-center transition-all border ${
-              numValue === chip
-                ? 'bg-[#1B6B4A] text-white border-[#1B6B4A] shadow'
-                : 'bg-white hover:bg-emerald-50 text-[#1B6B4A] border-emerald-200'
-            }`}
-          >
-            +₹{chip}
-          </motion.button>
-        ))}
-      </div>
+      <View style={tw`flex-row gap-2 w-full mb-4`}>
+        {[50, 100, 200, 500].map((chip) => {
+          const active = numValue === chip;
+          return (
+            <Pressable
+              key={chip}
+              onPress={() => handleQuickChip(chip)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                tw.style(
+                  'flex-1 min-h-[48px] rounded-xl items-center justify-center border',
+                  active
+                    ? 'bg-[#1B6B4A] border-[#1B6B4A] shadow'
+                    : pressed
+                    ? 'bg-emerald-50 border-emerald-200'
+                    : 'bg-white border-emerald-200'
+                ),
+                pressScale(pressed, 0.94)
+              ]}
+            >
+              <Text style={tw.style('font-extrabold text-lg', active ? 'text-white' : 'text-[#1B6B4A]')}>
+                {`+₹${chip}`}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
 
       {/* Numeric Keypad Grid */}
-      <div className="grid grid-cols-3 gap-3 w-full mb-4">
+      <View style={tw`flex-row flex-wrap gap-3 w-full mb-4`}>
         {keys.map((k) => {
           if (k === 'clear') {
             return (
-              <motion.button
+              <Pressable
                 key="clear"
-                type="button"
-                whileTap={{ scale: 0.93 }}
-                onClick={handleClear}
-                className="min-h-[62px] rounded-2xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-base flex flex-col items-center justify-center border border-slate-200 shadow-sm"
+                onPress={handleClear}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  tw.style(
+                    'min-h-[62px] rounded-2xl items-center justify-center border border-slate-200 shadow-sm',
+                    pressed ? 'bg-slate-200' : 'bg-slate-100'
+                  ),
+                  keyCell,
+                  pressScale(pressed, 0.93)
+                ]}
               >
-                <RotateCcw className="w-5 h-5 mb-0.5" />
-                <span>Clear</span>
-              </motion.button>
+                <RotateCcw size={20} color="#334155" style={tw`mb-0.5`} />
+                <Text style={tw`text-slate-700 font-bold text-base`}>Clear</Text>
+              </Pressable>
             );
           }
 
           if (k === 'backspace') {
             return (
-              <motion.button
+              <Pressable
                 key="backspace"
-                type="button"
-                whileTap={{ scale: 0.93 }}
-                onClick={handleBackspace}
-                className="min-h-[62px] rounded-2xl bg-amber-50 hover:bg-amber-100 text-amber-800 font-bold text-base flex flex-col items-center justify-center border border-amber-200 shadow-sm"
+                onPress={handleBackspace}
+                accessibilityRole="button"
+                style={({ pressed }) => [
+                  tw.style(
+                    'min-h-[62px] rounded-2xl items-center justify-center border border-amber-200 shadow-sm',
+                    pressed ? 'bg-amber-100' : 'bg-amber-50'
+                  ),
+                  keyCell,
+                  pressScale(pressed, 0.93)
+                ]}
               >
-                <Delete className="w-5 h-5" />
-                <span className="text-[11px] font-bold">{t('meeting.clear_btn', 'हटाएं')}</span>
-              </motion.button>
+                <Delete size={20} color="#92400E" />
+                <Text style={tw`text-[11px] font-bold text-amber-800`}>{t('meeting.clear_btn', 'हटाएं')}</Text>
+              </Pressable>
             );
           }
 
           return (
-            <motion.button
+            <Pressable
               key={k}
-              type="button"
-              whileTap={{ scale: 0.92 }}
-              onClick={() => handleDigit(k)}
-              className="min-h-[64px] rounded-2xl bg-white hover:bg-slate-50 active:bg-slate-100 text-slate-800 font-black text-2xl flex items-center justify-center border-2 border-slate-200 shadow-sm select-none touch-manipulation"
+              onPress={() => handleDigit(k)}
+              accessibilityRole="button"
+              style={({ pressed }) => [
+                tw.style(
+                  'min-h-[64px] rounded-2xl items-center justify-center border-2 border-slate-200 shadow-sm',
+                  pressed ? 'bg-slate-100' : 'bg-white'
+                ),
+                keyCell,
+                pressScale(pressed, 0.92)
+              ]}
             >
-              {k}
-            </motion.button>
+              <Text style={tw`text-slate-800 font-black text-2xl`}>{k}</Text>
+            </Pressable>
           );
         })}
-      </div>
+      </View>
 
       {/* Voice Mic Button - Always visible with label on all screen sizes */}
-      <div className="w-full flex gap-2.5">
-        <motion.button
-          type="button"
-          whileTap={{ scale: 0.95 }}
-          onClick={handleMicToggle}
-          className={`min-h-[56px] px-3.5 sm:px-4 rounded-2xl font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 border-2 transition-all flex-shrink-0 ${
-            isListening
-              ? 'bg-rose-600 text-white border-rose-700 animate-pulse ring-4 ring-rose-200'
-              : 'bg-emerald-50 text-emerald-900 border-emerald-300 hover:bg-emerald-100'
-          }`}
+      <View style={tw`w-full flex-row gap-2.5`}>
+        <Pressable
+          onPress={handleMicToggle}
+          accessibilityRole="button"
+          style={({ pressed }) => [
+            tw.style(
+              'min-h-[56px] px-3.5 rounded-2xl flex-row items-center justify-center gap-1.5 border-2 flex-shrink-0',
+              isListening
+                ? 'bg-rose-600 border-rose-700'
+                : pressed
+                ? 'bg-emerald-100 border-emerald-300'
+                : 'bg-emerald-50 border-emerald-300'
+            ),
+            pressScale(pressed, 0.95)
+          ]}
         >
-          {isListening ? <MicOff className="w-5 h-5 text-white" /> : <Mic className="w-5 h-5 text-emerald-700" />}
-          <span className="whitespace-nowrap">
+          {isListening ? <MicOff size={20} color="#FFFFFF" /> : <Mic size={20} color="#047857" />}
+          <Text numberOfLines={1} style={tw.style('font-black text-xs', isListening ? 'text-white' : 'text-emerald-900')}>
             {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
-          </span>
-        </motion.button>
+          </Text>
+        </Pressable>
 
-        {onConfirm && (
-          <motion.button
-            type="button"
-            whileTap={{ scale: 0.96 }}
+        {onConfirm ? (
+          <Pressable
             disabled={numValue <= 0}
-            onClick={() => {
+            accessibilityRole="button"
+            accessibilityState={{ disabled: numValue <= 0 }}
+            onPress={() => {
               triggerHaptic('success');
               onConfirm(numValue);
             }}
-            className="flex-1 min-h-[56px] rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-sm sm:text-base flex items-center justify-center gap-1.5 shadow-md disabled:opacity-50 disabled:cursor-not-allowed"
+            style={({ pressed }) => [
+              tw.style(
+                'flex-1 min-h-[56px] rounded-2xl flex-row items-center justify-center gap-1.5 shadow-md',
+                pressed ? 'bg-[#124933]' : 'bg-[#165A3E]',
+                numValue <= 0 && 'opacity-50'
+              ),
+              pressScale(pressed, 0.96)
+            ]}
           >
-            <span>{confirmLabel}</span>
-          </motion.button>
-        )}
-      </div>
-    </div>
+            <Text numberOfLines={2} style={tw`text-white font-black text-sm text-center`}>
+              {confirmLabel}
+            </Text>
+          </Pressable>
+        ) : null}
+      </View>
+    </View>
   );
 }
-
