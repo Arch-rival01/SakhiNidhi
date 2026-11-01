@@ -85,12 +85,12 @@ export default async function handler(req, res) {
     });
   }
 
-  // 2. Maximum Payload Size Guard (2 MB max)
+  // 2. Maximum Payload Size Guard (10 MB max - safe upper limit for SHG accounts & records)
   const contentLength = parseInt(req.headers['content-length'] || '0', 10);
-  if (contentLength > 2 * 1024 * 1024) {
+  if (contentLength > 10 * 1024 * 1024) {
     return res.status(413).json({
       error: 'Payload Too Large',
-      message: 'Request payload exceeds the 2 MB limit.'
+      message: 'Request payload exceeds the 10 MB limit.'
     });
   }
 
