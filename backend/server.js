@@ -273,6 +273,25 @@ const server = app.listen(PORT, () => {
   console.log(`Supabase URL: ${SUPABASE_URL}`);
   console.log(`Health Check: http://localhost:${PORT}/health`);
   console.log(`====================================================`);
+
+  // Auto Keep-Alive / Anti-Sleep Pinger for Render Free Tier
+  // Render spins down free web services after 15 minutes of inactivity.
+  // Pinging the public /health URL every 12 minutes keeps the container warm 24/7.
+  const externalUrl = process.env.RENDER_EXTERNAL_URL || process.env.PUBLIC_URL || 'https://sakhinidhi-backend.onrender.com';
+  if (NODE_ENV === 'production' && externalUrl) {
+    const PING_INTERVAL_MS = 12 * 60 * 1000; // 12 minutes
+    console.log(`[Keep-Alive] Initialized self-ping every 12 mins targeting: ${externalUrl}/health`);
+
+    setInterval(async () => {
+      try {
+        const pingRes = await fetch(`${externalUrl.replace(/\/+$/, '')}/health`);
+        const status = pingRes.status;
+        console.log(`[Keep-Alive] Inbound self-ping sent at ${new Date().toISOString()} -> Status: ${status} (Render stayed awake)`);
+      } catch (err) {
+        console.warn(`[Keep-Alive] Self-ping notice:`, err.message);
+      }
+    }, PING_INTERVAL_MS);
+  }
 });
 
 // Graceful Shutdown
