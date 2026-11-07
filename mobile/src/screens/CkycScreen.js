@@ -60,7 +60,13 @@ export default function CkycScreen() {
   const verifiedCount = members.filter((m) => m.ckyc_status === 'verified').length;
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      overScrollMode="never"
+      renderToHardwareTextureAndroid={true}
+    >
       {/* Banner */}
       <View style={styles.banner}>
         <View style={styles.bannerHeader}>

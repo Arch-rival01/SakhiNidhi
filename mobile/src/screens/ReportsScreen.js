@@ -98,7 +98,13 @@ export default function ReportsScreen() {
   ];
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      overScrollMode="never"
+      renderToHardwareTextureAndroid={true}
+    >
       <Text style={styles.title}>रिपोर्ट व पासबुक केंद्र</Text>
       <Text style={styles.sub}>ऑफ़लाइन PDF जनरेशन व WhatsApp शेयरिंग</Text>
 

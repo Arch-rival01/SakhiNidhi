@@ -88,32 +88,30 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
       <div className="absolute bottom-[10%] left-[20%] w-[600px] h-[600px] rounded-full bg-sky-300/15 blur-[140px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-5s' }} />
 
       {/* 1. FLOATING COLOROS AQUAMORPHIC NAVBAR */}
-      <header className="sticky top-2 sm:top-4 z-50 px-2.5 sm:px-6 max-w-6xl mx-auto">
+      <header className="sticky top-2 sm:top-4 z-50 px-2 sm:px-6 max-w-6xl mx-auto w-full">
         <motion.nav
           initial={{ y: -30, opacity: 0 }}
           animate={{ y: 0, opacity: 1 }}
           transition={colorOsSpring}
-          className="aquamorphic-glass-glow rounded-[22px] sm:rounded-[28px] px-3 sm:px-6 h-14 sm:h-16 flex items-center justify-between shadow-[0_12px_40px_-10px_rgba(22,90,62,0.1)] gap-2"
+          className="aquamorphic-glass-glow rounded-[20px] sm:rounded-[28px] px-2.5 sm:px-6 h-13 sm:h-16 flex items-center justify-between shadow-[0_12px_40px_-10px_rgba(22,90,62,0.1)] gap-2 w-full overflow-hidden"
         >
           {/* Logo & Brand */}
-          <motion.div
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.98 }}
-            className="flex items-center gap-2 sm:gap-3 cursor-pointer min-w-0"
+          <div
+            className="flex items-center gap-1.5 sm:gap-3 cursor-pointer min-w-0"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#165A3E] via-[#1b6b4a] to-[#0E3D2A] text-white flex items-center justify-center font-black text-base sm:text-xl shadow-[0_4px_16px_rgba(22,90,62,0.3)] shrink-0">
+            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#165A3E] via-[#1b6b4a] to-[#0E3D2A] text-white flex items-center justify-center font-black text-sm sm:text-xl shadow-[0_4px_16px_rgba(22,90,62,0.3)] shrink-0">
               ₹
             </div>
             <div className="min-w-0">
               <span className="font-black text-sm sm:text-lg tracking-tight text-slate-900 block leading-tight truncate">
-                सखीनिधि <span className="text-[#165A3E] font-extrabold text-xs sm:text-base">(SakhiNidhi)</span>
+                सखीनिधि <span className="hidden sm:inline text-[#165A3E] font-extrabold text-xs sm:text-base">(SakhiNidhi)</span>
               </span>
-              <span className="hidden sm:block text-[10px] text-emerald-800 font-bold tracking-wide truncate">
+              <span className="hidden md:block text-[10px] text-emerald-800 font-bold tracking-wide truncate">
                 Idea Tribe 2026 • Women-led Enterprises
               </span>
             </div>
-          </motion.div>
+          </div>
 
           {/* Center Nav Links (Pills with fluid hover) */}
           <div className="hidden md:flex items-center gap-2 p-1 rounded-full bg-slate-100/60 backdrop-blur-md border border-white/50 text-xs font-bold text-slate-600">
@@ -142,127 +140,111 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
 
           {/* Right Action Buttons */}
           <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
-            <motion.button
+            <button
               type="button"
-              whileHover={{ scale: 1.03, y: -1 }}
-              whileTap={{ scale: 0.96 }}
-              transition={colorOsSnappy}
               onClick={onPreviewApp}
-              className="hidden sm:flex h-10 px-4 rounded-2xl bg-white/80 hover:bg-white text-[#165A3E] font-bold text-xs items-center gap-1.5 border border-emerald-200/60 shadow-xs"
+              className="hidden sm:flex h-9 sm:h-10 px-3 sm:px-4 rounded-xl sm:rounded-2xl bg-white/80 hover:bg-white text-[#165A3E] font-bold text-xs items-center gap-1.5 border border-emerald-200/60 shadow-xs cursor-pointer"
             >
-              <Smartphone className="w-4 h-4 text-[#165A3E]" />
-              <span>Launch Web App</span>
-            </motion.button>
+              <Smartphone className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#165A3E]" />
+              <span>Launch App</span>
+            </button>
 
-            <motion.button
+            <button
               type="button"
-              whileHover={{ scale: 1.04, y: -2 }}
-              whileTap={{ scale: 0.95 }}
-              transition={colorOsSnappy}
               onClick={handleDirectApkDownload}
-              className="h-9 sm:h-10 px-3.5 sm:px-5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#165A3E] to-[#124933] text-white font-black text-xs sm:text-sm flex items-center gap-1.5 sm:gap-2 shadow-[0_8px_20px_rgba(22,90,62,0.25)] cursor-pointer shrink-0"
+              className="h-8 sm:h-10 px-2.5 sm:px-5 rounded-xl sm:rounded-2xl bg-gradient-to-r from-[#165A3E] to-[#124933] text-white font-black text-[11px] sm:text-sm flex items-center gap-1 sm:gap-2 shadow-[0_6px_16px_rgba(22,90,62,0.25)] cursor-pointer shrink-0"
             >
               <Download className="w-3.5 h-3.5 sm:w-4 sm:h-4 stroke-[2.5]" />
-              <span>Download APK</span>
-            </motion.button>
+              <span className="hidden xs:inline">Download</span>
+              <span>APK</span>
+            </button>
           </div>
         </motion.nav>
       </header>
 
       {/* 2. HERO SECTION WITH COLOROS FLUID CARDS & INTERACTIVE MOCKUP */}
-      <section className="relative pt-8 pb-12 sm:pt-20 sm:pb-24 px-3 sm:px-6">
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center">
+      <section className="relative pt-6 pb-12 sm:pt-20 sm:pb-24 px-3 sm:px-6 w-full max-w-full overflow-hidden">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-8 items-center w-full">
           {/* Left Hero Content */}
           <motion.div
             initial={{ opacity: 0, x: -30 }}
             animate={{ opacity: 1, x: 0 }}
             transition={colorOsGentle}
-            className="lg:col-span-7 text-center lg:text-left space-y-4 sm:space-y-6"
+            className="lg:col-span-7 text-center lg:text-left space-y-4 sm:space-y-6 w-full min-w-0"
           >
             {/* Pulsing Pill Badge */}
-            <motion.div
-              initial={{ scale: 0.9, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={colorOsSpring}
-              className="inline-flex items-center gap-2 aquamorphic-pill px-3 py-1.5 sm:px-4 sm:py-2 text-[11px] sm:text-xs font-bold text-[#165A3E] shadow-2xs max-w-full"
-            >
+            <div className="inline-flex items-center gap-1.5 sm:gap-2 aquamorphic-pill px-3 py-1.5 sm:px-4 sm:py-2 text-[10.5px] sm:text-xs font-bold text-[#165A3E] shadow-2xs max-w-full">
               <span className="flex h-2 w-2 rounded-full bg-emerald-500 animate-ping shrink-0" />
               <span className="truncate">Idea Tribe 2026 • Rural Digital Finance</span>
-            </motion.div>
+            </div>
 
             {/* Headline */}
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.18] tracking-tight break-words">
+            <h1 className="text-2xl xs:text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.2] tracking-tight break-words">
               Offline-First Accounting for{' '}
-              <span className="bg-gradient-to-r from-[#165A3E] via-[#1f7c55] to-[#E8892B] bg-clip-text text-transparent inline-block">
+              <span className="bg-gradient-to-r from-[#165A3E] via-[#1f7c55] to-[#E8892B] bg-clip-text text-transparent">
                 Rural Women SHGs
               </span>
             </h1>
 
             {/* Subheading */}
-            <p className="text-xs sm:text-base text-slate-600 font-medium leading-relaxed max-w-xl mx-auto lg:mx-0 px-1 sm:px-0">
+            <p className="text-xs sm:text-base text-slate-600 font-medium leading-relaxed max-w-xl mx-auto lg:mx-0 px-1">
               Transforming tribal Self-Help Group meetings into verifiable, dispute-free digital books. 100% offline, audio-guided in 5 indigenous languages, and distributed as a free native Android APK.
             </p>
 
             {/* CTAs with Spring Physics */}
             <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-2.5 sm:gap-4 pt-2 w-full max-w-md mx-auto lg:mx-0">
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                transition={colorOsSnappy}
                 onClick={handleDirectApkDownload}
-                className="w-full sm:w-auto min-h-[48px] sm:min-h-[52px] px-6 sm:px-7 py-3 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#E8892B] to-[#d4781e] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[0_10px_25px_-5px_rgba(232,137,43,0.4)] cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] sm:min-h-[52px] px-6 sm:px-7 py-2.5 sm:py-3.5 rounded-2xl sm:rounded-3xl bg-gradient-to-r from-[#E8892B] to-[#d4781e] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[0_8px_20px_rgba(232,137,43,0.35)] cursor-pointer"
               >
-                <Download className="w-5 h-5 stroke-[2.5]" />
+                <Download className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 <span>Download Android APK</span>
-              </motion.button>
+              </button>
 
-              <motion.button
+              <button
                 type="button"
-                whileHover={{ scale: 1.03, y: -2 }}
-                whileTap={{ scale: 0.96 }}
-                transition={colorOsSnappy}
                 onClick={onPreviewApp}
-                className="w-full sm:w-auto min-h-[48px] sm:min-h-[52px] px-5 sm:px-6 py-3 rounded-2xl sm:rounded-3xl aquamorphic-glass hover:bg-white text-slate-800 font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-xs"
+                className="w-full sm:w-auto min-h-[46px] sm:min-h-[52px] px-5 sm:px-6 py-2.5 sm:py-3.5 rounded-2xl sm:rounded-3xl aquamorphic-glass hover:bg-white text-slate-800 font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-xs cursor-pointer"
               >
                 <Play className="w-4 h-4 text-[#165A3E] fill-[#165A3E]" />
                 <span>Try Demo in Browser</span>
-              </motion.button>
+              </button>
             </div>
 
             {/* Badges Bar (ColorOS Frosted Pills) */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2.5 pt-2 text-[11px] sm:text-xs font-semibold text-slate-600">
-              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3 py-1.5 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-1.5 sm:gap-2.5 pt-1 text-[10.5px] sm:text-xs font-semibold text-slate-600">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-2.5 sm:px-3 py-1.5 shadow-2xs">
                 <WifiOff className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                <span>100% Offline (No Internet)</span>
+                <span>100% Offline</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3 py-1.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-2.5 sm:px-3 py-1.5 shadow-2xs">
                 <Volume2 className="w-3.5 h-3.5 text-[#E8892B] shrink-0" />
-                <span>Audio Read-Aloud Voice</span>
+                <span>Audio Read-Aloud</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3 py-1.5 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-2.5 sm:px-3 py-1.5 shadow-2xs">
                 <Globe className="w-3.5 h-3.5 text-blue-600 shrink-0" />
-                <span>Ol Chiki (ᱥᱟᱱᱛᱟᱲᱤ) & Ho</span>
+                <span>Ol Chiki & Ho</span>
               </span>
             </div>
           </motion.div>
 
           {/* Right Phone Mockup with Butter-Smooth Interactive Screen */}
           <motion.div
-            initial={{ opacity: 0, scale: 0.9, y: 20 }}
-            animate={{ opacity: 1, scale: 1, y: 0 }}
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
             transition={colorOsSpring}
-            className="lg:col-span-5 flex justify-center w-full"
+            className="lg:col-span-5 flex justify-center w-full min-w-0"
           >
-            <div className="relative w-full max-w-[290px] xs:max-w-[315px] sm:max-w-[345px] bg-slate-900 p-2 sm:p-3 rounded-[38px] sm:rounded-[46px] shadow-[0_25px_60px_-15px_rgba(15,23,42,0.4)] border-4 border-slate-800 ring-1 ring-slate-700/50 mx-auto">
+            <div className="relative w-full max-w-[280px] xs:max-w-[310px] sm:max-w-[340px] bg-slate-900 p-2 sm:p-3 rounded-[36px] sm:rounded-[46px] shadow-[0_20px_50px_-10px_rgba(15,23,42,0.4)] border-4 border-slate-800 ring-1 ring-slate-700/50 mx-auto">
               {/* Phone Speaker & Camera Notch */}
-              <div className="absolute top-4 left-1/2 -translate-x-1/2 w-28 h-4 bg-slate-900 rounded-full z-20 flex items-center justify-center gap-2">
-                <div className="w-10 h-1 bg-slate-800 rounded-full" />
-                <div className="w-2 h-2 rounded-full bg-slate-800" />
+              <div className="absolute top-3.5 left-1/2 -translate-x-1/2 w-24 h-3.5 bg-slate-900 rounded-full z-20 flex items-center justify-center gap-2">
+                <div className="w-8 h-1 bg-slate-800 rounded-full" />
+                <div className="w-1.5 h-1.5 rounded-full bg-slate-800" />
               </div>
 
               {/* Phone Screen Container */}
-              <div className="relative bg-[#F8F9FA] rounded-[34px] sm:rounded-[38px] overflow-hidden border border-slate-300/40 text-slate-900 text-left pt-5 sm:pt-6 pb-3 sm:pb-4">
+              <div className="relative bg-[#F8F9FA] rounded-[30px] sm:rounded-[38px] overflow-hidden border border-slate-300/40 text-slate-900 text-left pt-5 sm:pt-6 pb-3 sm:pb-4">
                 {/* Simulated Header */}
                 <div className="bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white px-3 sm:px-4 py-2.5 sm:py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2 min-w-0">

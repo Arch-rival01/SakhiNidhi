@@ -108,7 +108,13 @@ export default function MeetingScreen({ navigation, route }) {
   const totalRepayments = Object.values(repayments).reduce((sum, amt) => sum + Number(amt || 0), 0);
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      overScrollMode="never"
+      renderToHardwareTextureAndroid={true}
+    >
       {/* 4-Step ColorOS Step Indicator Bar */}
       <View style={styles.stepBar}>
         {[

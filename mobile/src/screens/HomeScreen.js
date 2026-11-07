@@ -91,6 +91,8 @@ export default function HomeScreen({ navigation }) {
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={['#165A3E']} />}
       showsVerticalScrollIndicator={false}
+      overScrollMode="never"
+      renderToHardwareTextureAndroid={true}
     >
       {/* 1. ColorOS Aquamorphic Fund Balance Card */}
       <View>

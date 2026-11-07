@@ -68,7 +68,13 @@ export default function LoansScreen({ navigation }) {
   };
 
   return (
-    <ScrollView style={styles.container} contentContainerStyle={styles.content}>
+    <ScrollView
+      style={styles.container}
+      contentContainerStyle={styles.content}
+      showsVerticalScrollIndicator={false}
+      overScrollMode="never"
+      renderToHardwareTextureAndroid={true}
+    >
       {/* Header with Disburse CTA */}
       <View style={styles.header}>
         <View>
