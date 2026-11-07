@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
@@ -20,6 +21,8 @@ export default function App() {
   const { t, i18n } = useTranslation();
   const [currentRoute, setCurrentRoute] = useState('landing'); // 'landing' | 'download' | 'bank' | 'app'
   const [appTab, setAppTab] = useState('home');
+  const [tabHistory, setTabHistory] = useState(['home']);
+  const [direction, setDirection] = useState(1); // 1 = forward, -1 = backward
   const [group, setGroup] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
@@ -58,6 +61,35 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Tab Switching with Directional Spring Animation History
+  const switchTab = (newTab, explicitDir = null) => {
+    if (newTab === appTab) return;
+    const dir = explicitDir !== null ? explicitDir : (newTab === 'home' ? -1 : 1);
+    setDirection(dir);
+    setTabHistory(prev => dir > 0 ? [...prev, newTab] : (prev.length > 1 ? prev.slice(0, -1) : ['home']));
+    setAppTab(newTab);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  };
+
+  const goBackTab = () => {
+    if (tabHistory.length > 1) {
+      const nextHistory = [...tabHistory];
+      nextHistory.pop();
+      const target = nextHistory[nextHistory.length - 1] || 'home';
+      setDirection(-1);
+      setTabHistory(nextHistory);
+      setAppTab(target);
+      return true;
+    }
+    if (appTab !== 'home') {
+      setDirection(-1);
+      setTabHistory(['home']);
+      setAppTab('home');
+      return true;
+    }
+    return false;
+  };
+
   // Hardware Back Button Handler (Capacitor Android back button & gesture)
   useEffect(() => {
     let lastBackTime = 0;
@@ -72,13 +104,11 @@ export default function App() {
 
       // 2. If in the main App (APK mode)
       if (currentRoute === 'app') {
-        // If not on 'home' tab, navigate back to 'home' instead of closing!
-        if (appTab !== 'home') {
-          setAppTab('home');
-          return;
-        }
+        // Smoothly animate back through tab history
+        const handled = goBackTab();
+        if (handled) return;
 
-        // If on 'home' tab, require double-press to exit (standard Android pattern)
+        // If on 'home' tab and history is empty, require double-press to exit (standard Android pattern)
         const now = Date.now();
         if (now - lastBackTime < 2500) {
           CapApp.exitApp();
@@ -106,7 +136,7 @@ export default function App() {
     return () => {
       backButtonHandler.then(listener => listener.remove()).catch(() => {});
     };
-  }, [currentRoute, appTab]);
+  }, [currentRoute, appTab, tabHistory]);
 
   // Initialize DB - Clean offline-first with immediate cloud sync & selected group recovery
   useEffect(() => {
@@ -234,22 +264,40 @@ export default function App() {
     return (
       <AppShell
         currentTab={appTab}
-        onTabChange={setAppTab}
+        onTabChange={(tab) => switchTab(tab)}
         group={group}
         onResetGroup={handleResetGroup}
         screenNarration={getTabNarration()}
+        onBack={goBackTab}
+        canGoBack={tabHistory.length > 1 || appTab !== 'home'}
       >
-        {appTab === 'home' && <Home group={group} onNavigate={setAppTab} />}
-        {appTab === 'meeting' && <Meeting group={group} onFinish={() => setAppTab('home')} />}
-        {appTab === 'loans' && <Loans group={group} />}
-        {appTab === 'ckyc' && <CKYC group={group} onNavigate={setAppTab} />}
-        {appTab === 'reports' && (
-          <Reports
-            group={group}
-            onNavigate={setAppTab}
-            onResetGroup={handleResetGroup}
-          />
-        )}
+        <AnimatePresence mode="wait" custom={direction}>
+          <motion.div
+            key={appTab}
+            custom={direction}
+            variants={{
+              initial: (dir) => ({ opacity: 0, x: dir > 0 ? 32 : -32, scale: 0.98 }),
+              animate: { opacity: 1, x: 0, scale: 1, transition: { type: 'spring', stiffness: 360, damping: 28 } },
+              exit: (dir) => ({ opacity: 0, x: dir > 0 ? -32 : 32, scale: 0.98, transition: { duration: 0.16, ease: 'easeOut' } })
+            }}
+            initial="initial"
+            animate="animate"
+            exit="exit"
+            className="w-full"
+          >
+            {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+            {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
+            {appTab === 'loans' && <Loans group={group} />}
+            {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+            {appTab === 'reports' && (
+              <Reports
+                group={group}
+                onNavigate={(tab) => switchTab(tab, 1)}
+                onResetGroup={handleResetGroup}
+              />
+            )}
+          </motion.div>
+        </AnimatePresence>
       </AppShell>
     );
   }

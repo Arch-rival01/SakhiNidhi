@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X } from 'lucide-react';
+import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X, ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import SpeakButton from '../components/SpeakButton';
@@ -25,6 +25,8 @@ export default function AppShell({
   group,
   onResetGroup,
   screenNarration = '',
+  onBack,
+  canGoBack = false,
   children
 }) {
   const { t, i18n } = useTranslation();
@@ -221,8 +223,19 @@ export default function AppShell({
         {/* Mobile / Tablet Top Bar */}
         <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
           <div className="px-4 py-2.5 flex items-center justify-between gap-3 max-w-4xl mx-auto">
-            {/* Left: Group Brand */}
-            <div className="flex items-center gap-2.5 min-w-0">
+            {/* Left: Back Button (if canGoBack) + Group Brand */}
+            <div className="flex items-center gap-2 min-w-0">
+              {canGoBack && onBack && (
+                <motion.button
+                  whileTap={{ scale: 0.88 }}
+                  type="button"
+                  onClick={onBack}
+                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#165A3E] flex items-center justify-center border border-slate-200/90 shadow-2xs flex-shrink-0 transition-colors"
+                  title="पीछे जाएं (Go Back)"
+                >
+                  <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+                </motion.button>
+              )}
               <div className="w-9 h-9 rounded-xl bg-[#165A3E] flex items-center justify-center font-black text-lg text-white shadow-xs flex-shrink-0">
                 ₹
               </div>
