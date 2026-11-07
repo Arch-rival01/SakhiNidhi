@@ -44,9 +44,8 @@ export default function DownloadPage() {
     triggerHaptic('success');
     showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
 
-    // Primary download from Vercel static asset
     const link = document.createElement('a');
-    link.href = '/downloads/sakhinidhi.apk';
+    link.href = 'https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk';
     link.download = 'SakhiNidhi.apk';
     document.body.appendChild(link);
     link.click();
@@ -130,7 +129,7 @@ export default function DownloadPage() {
         {/* Action Buttons */}
         <div className="w-full max-w-sm space-y-3">
           <motion.a
-            href="/downloads/sakhinidhi.apk"
+            href="https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk"
             download="SakhiNidhi.apk"
             whileHover={{ scale: 1.03, y: -2 }}
             whileTap={{ scale: 0.96 }}
@@ -141,16 +140,10 @@ export default function DownloadPage() {
             <span>{t('download.download_button')}</span>
           </motion.a>
 
-          <motion.button
-            type="button"
-            whileHover={{ scale: 1.02 }}
-            whileTap={{ scale: 0.97 }}
-            onClick={handleInstallPwa}
-            className="w-full min-h-[46px] px-4 py-2.5 rounded-2xl bg-white/10 hover:bg-white/20 text-white font-bold text-xs flex items-center justify-center gap-2 border border-white/20 transition-all cursor-pointer"
-          >
-            <Smartphone className="w-4 h-4 text-amber-300" />
-            <span>{t('download.install_pwa_button')}</span>
-          </motion.button>
+          <div className="w-full min-h-[42px] px-4 py-2 rounded-2xl bg-white/10 text-white font-bold text-xs flex items-center justify-center gap-2 border border-white/20">
+            <Smartphone className="w-4 h-4 text-emerald-300" />
+            <span>React Native Standalone Android APK (v1.0.0)</span>
+          </div>
 
           {/* GitHub Direct Link Fallback */}
           <div className="pt-1 text-center">

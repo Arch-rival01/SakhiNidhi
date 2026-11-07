@@ -35,11 +35,19 @@
       ]
     }
   ],
-  "rewrites": [
+  "redirects": [
+    {
+      "source": "/downloads/sakhinidhi.apk",
+      "destination": "https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk",
+      "permanent": false
+    },
     {
       "source": "/downloads/SakhiNidhi.apk",
-      "destination": "/downloads/sakhinidhi.apk"
-    },
+      "destination": "https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk",
+      "permanent": false
+    }
+  ],
+  "rewrites": [
     {
       "source": "/app",
       "destination": "/index.html"

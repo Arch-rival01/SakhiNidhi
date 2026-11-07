@@ -58,7 +58,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
     triggerHaptic('success');
     showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
     const link = document.createElement('a');
-    link.href = '/downloads/sakhinidhi.apk';
+    link.href = 'https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk';
     link.download = 'SakhiNidhi.apk';
     document.body.appendChild(link);
     link.click();
