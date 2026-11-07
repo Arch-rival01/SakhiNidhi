@@ -48,23 +48,32 @@ jobs:
       - name: Grant Execute Permission to Gradlew
         run: chmod +x ./mobile/android/gradlew
 
-      - name: Configure Kotlin 1.9.25 for Compose Compatibility
+      - name: Configure Kotlin 1.9.25 & Standalone Release Build
         run: |
           sed -i 's/1.9.24/1.9.25/g' mobile/android/build.gradle || true
           echo "android.kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "compose.suppressKotlinVersionCompatibilityCheck=true" >> mobile/android/gradle.properties
+          # Ensure release build uses debug keystore so it creates a signed, standalone offline APK
+          sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/g' mobile/android/app/build.gradle || true
 
-      - name: Build Standalone Debug APK
+      - name: Build Standalone Optimized Release APK
         run: |
           cd mobile/android
-          ./gradlew assembleDebug -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
+          ./gradlew assembleRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
 
       - name: Prepare Direct APK
         run: |
-          cp mobile/android/app/build/outputs/apk/debug/app-debug.apk SakhiNidhi.apk
+          if [ -f mobile/android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp mobile/android/app/build/outputs/apk/release/app-release.apk SakhiNidhi.apk
+          elif [ -f mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            cp mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk SakhiNidhi.apk
+          else
+            find mobile/android/app/build/outputs/apk -name "*.apk" -exec cp {} SakhiNidhi.apk \;
+          fi
           mkdir -p public/downloads
           cp SakhiNidhi.apk public/downloads/sakhinidhi.apk
+          ls -lh SakhiNidhi.apk
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4

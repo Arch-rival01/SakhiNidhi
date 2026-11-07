@@ -108,9 +108,9 @@ export default function AppShell({
   return (
     <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A] z-10">
       {/* Desktop Left Sidebar (>= 1024px) - 100% Permanently Static & Fixed */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-full overflow-y-auto z-20 sticky top-0 left-0">
+      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-full overflow-hidden z-20 sticky top-0 left-0 select-none">
         {/* Brand */}
-        <div className="flex items-center gap-3 mb-8">
+        <div className="flex items-center gap-3 mb-6 shrink-0">
           <div className="w-11 h-11 rounded-xl bg-[#E8892B] flex items-center justify-center font-black text-2xl text-white shadow-md">
             ₹
           </div>
@@ -121,7 +121,7 @@ export default function AppShell({
         </div>
 
         {/* Group Summary Box */}
-        <div className="bg-[#0E3D2A] rounded-2xl p-4 mb-6 border border-emerald-700/50">
+        <div className="bg-[#0E3D2A] rounded-2xl p-4 mb-4 border border-emerald-700/50 shrink-0">
           <div className="flex items-center justify-between">
             <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
               समूह (SHG)
@@ -149,7 +149,7 @@ export default function AppShell({
         </div>
 
         {/* Language Select */}
-        <div className="mb-6">
+        <div className="mb-4 shrink-0">
           <div className="text-[11px] font-black text-emerald-200 uppercase tracking-wider mb-2">
             भाषा (Language)
           </div>
@@ -172,7 +172,7 @@ export default function AppShell({
         </div>
 
         {/* Nav Links */}
-        <nav className="flex-1 space-y-1.5">
+        <nav className="flex-1 space-y-1.5 overflow-y-auto pr-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = currentTab === item.id;

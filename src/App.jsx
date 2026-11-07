@@ -61,6 +61,22 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
+  // Lock body scroll and reset viewport when in App mode so header and sidebar remain 100% static
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    if (currentRoute === 'app') {
+      document.documentElement.style.overflow = 'hidden';
+      document.documentElement.style.height = '100dvh';
+      document.body.style.overflow = 'hidden';
+      document.body.style.height = '100dvh';
+    } else {
+      document.documentElement.style.overflow = '';
+      document.documentElement.style.height = '';
+      document.body.style.overflow = '';
+      document.body.style.height = '';
+    }
+  }, [currentRoute]);
+
   // Tab Switching with Directional Spring Animation History
   const switchTab = (newTab, explicitDir = null) => {
     if (newTab === appTab) return;
