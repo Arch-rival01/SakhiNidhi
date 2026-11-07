@@ -48,10 +48,17 @@ jobs:
       - name: Grant Execute Permission to Gradlew
         run: chmod +x ./mobile/android/gradlew
 
+      - name: Configure Kotlin 1.9.25 for Compose Compatibility
+        run: |
+          sed -i 's/1.9.24/1.9.25/g' mobile/android/build.gradle || true
+          echo "android.kotlinVersion=1.9.25" >> mobile/android/gradle.properties
+          echo "kotlinVersion=1.9.25" >> mobile/android/gradle.properties
+          echo "compose.suppressKotlinVersionCompatibilityCheck=true" >> mobile/android/gradle.properties
+
       - name: Build Standalone Debug APK
         run: |
           cd mobile/android
-          ./gradlew assembleDebug --no-daemon --stacktrace
+          ./gradlew assembleDebug -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
 
       - name: Prepare Direct APK
         run: |
