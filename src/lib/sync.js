@@ -18,7 +18,7 @@ function getSyncApiEndpoint() {
   }
   if (typeof window !== 'undefined') {
     const origin = window.location.origin;
-    // When running inside Android Capacitor local origin or offline file protocol, route to production domain
+    // When running inside Android app or local origin, route directly to live Render backend
     if (
       origin.includes('localhost') ||
       origin.startsWith('capacitor://') ||
@@ -26,10 +26,10 @@ function getSyncApiEndpoint() {
       origin.startsWith('http://localhost') ||
       origin.startsWith('https://localhost')
     ) {
-      return 'https://sakhi-nidhi.vercel.app/api/sync';
+      return 'https://sakhinidhi-backend.onrender.com/api/sync';
     }
   }
-  return '/api/sync';
+  return 'https://sakhinidhi-backend.onrender.com/api/sync';
 }
 
 export function isSyncConfigured() {

@@ -8,7 +8,7 @@
 
 import { getDatabase } from './db';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhi-nidhi.vercel.app';
+const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhinidhi-backend.onrender.com';
 
 export async function syncMobileWithCloud() {
   const db = await getDatabase();
