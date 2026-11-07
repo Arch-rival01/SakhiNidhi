@@ -106,9 +106,9 @@ export default function AppShell({
   const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row aquamorphic-bg text-[#0F172A] relative overflow-x-hidden">
-      {/* Desktop Left Sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl flex-shrink-0 sticky top-0 h-[100dvh]">
+    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A] relative">
+      {/* Desktop Left Sidebar (>= 1024px) - 100% Static / Fixed */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-[100dvh] overflow-y-auto z-20">
         {/* Brand */}
         <div className="flex items-center gap-3 mb-8">
           <div className="w-11 h-11 rounded-xl bg-[#E8892B] flex items-center justify-center font-black text-2xl text-white shadow-md">
@@ -218,10 +218,10 @@ export default function AppShell({
         </div>
       </aside>
 
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0 pb-24 sm:pb-28 lg:pb-8">
-        {/* Mobile / Tablet Top Bar */}
-        <header className="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
+      {/* Main Content Area - Static Header + Independent Scrolling Content */}
+      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] max-h-[100dvh] overflow-hidden relative">
+        {/* Mobile / Tablet / Desktop Top Bar - 100% Static & Pinned */}
+        <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
           <div className="px-4 py-2.5 flex items-center justify-between gap-3 max-w-4xl mx-auto">
             {/* Left: Back Button (if canGoBack) + Group Brand */}
             <div className="flex items-center gap-2 min-w-0">
@@ -343,15 +343,17 @@ export default function AppShell({
           )}
         </header>
 
-        {/* Page Content */}
-        <main className="flex-1 w-full max-w-4xl mx-auto px-3.5 sm:px-4 py-4 sm:py-6">
-          {children}
+        {/* Page Content - ONLY this area scrolls smoothly */}
+        <main className="flex-1 w-full overflow-y-auto px-3.5 sm:px-4 py-4 sm:py-6 pb-28 lg:pb-10 overscroll-contain">
+          <div className="max-w-4xl mx-auto w-full">
+            {children}
+          </div>
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) - ColorOS Aquamorphic Floating Dock */}
-      <div className="lg:hidden fixed bottom-2 left-2 right-2 z-40 max-w-lg mx-auto safe-bottom-inset pointer-events-none">
-        <nav className="aquamorphic-glass-glow rounded-[26px] p-1.5 shadow-[0_12px_36px_-6px_rgba(22,90,62,0.18)] border border-white/80 pointer-events-auto">
+      {/* Mobile Bottom Navigation Bar (< 1024px) - Pinned Dock */}
+      <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40 max-w-lg mx-auto safe-bottom-inset pointer-events-none">
+        <nav className="bg-white/95 backdrop-blur-md rounded-[26px] p-1.5 shadow-[0_12px_36px_-6px_rgba(22,90,62,0.18)] border border-slate-200/90 pointer-events-auto">
           <div className="grid grid-cols-5 gap-1 w-full relative">
             {navItems.map((item) => {
               const Icon = item.icon;

@@ -635,7 +635,7 @@ export default function CKYC({ group, onNavigate }) {
   return (
     <div className="space-y-3.5 pb-20 w-full max-w-full overflow-hidden">
       {/* 1. Top Header Banner with Role Explainer */}
-      <div className="aquamorphic-glass-glow bg-gradient-to-br from-[#165A3E] via-[#124933] to-[#0A2E20] text-white rounded-[28px] p-4 sm:p-6 shadow-lg border border-emerald-500/40 w-full overflow-hidden">
+      <div className="bg-gradient-to-br from-[#165A3E] via-[#124933] to-[#0A2E20] text-white rounded-[26px] p-4 sm:p-6 shadow-md border border-emerald-700/60 w-full overflow-hidden">
         <div className="flex items-center justify-between gap-2.5 mb-2">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-400 text-slate-900 flex items-center justify-center font-black shadow-xs flex-shrink-0">
@@ -664,19 +664,19 @@ export default function CKYC({ group, onNavigate }) {
 
         {/* 3 Metric Badges */}
         <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-emerald-600/40 text-center">
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
+          <div className="bg-white/10 rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.total_members', 'कुल सदस्य')}
             </span>
             <span className="text-base sm:text-xl font-black text-white">{members.length}</span>
           </div>
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
+          <div className="bg-white/10 rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.verified', 'सत्यापित')}
             </span>
             <span className="text-base sm:text-xl font-black text-amber-300">{verifiedCount}</span>
           </div>
-          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
+          <div className="bg-white/10 rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.bank_ready', 'बैंक लिंकेज')}
             </span>
@@ -701,7 +701,7 @@ export default function CKYC({ group, onNavigate }) {
           whileTap={{ scale: 0.95 }}
           type="button"
           onClick={handleOpenGroupRegisterPdf}
-          className="sm:hidden min-h-[42px] px-3.5 rounded-2xl aquamorphic-glass border border-slate-200 text-[#165A3E] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs truncate"
+          className="sm:hidden min-h-[42px] px-3.5 rounded-2xl bg-white border border-slate-200 text-[#165A3E] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs truncate"
         >
           <FileText className="w-3.5 h-3.5 text-[#165A3E] flex-shrink-0" />
           <span className="truncate">{t('ckyc.group_register', 'CKYC रजिस्टर (PDF)')}</span>
@@ -717,11 +717,11 @@ export default function CKYC({ group, onNavigate }) {
             placeholder={t('ckyc.search_placeholder', 'सदस्य का नाम, फोन या CKYC नंबर खोजें...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200/90 aquamorphic-glass text-xs font-semibold focus:outline-none focus:border-[#165A3E] shadow-2xs"
+            className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200 bg-white text-xs font-semibold focus:outline-none focus:border-[#165A3E] shadow-2xs text-slate-800 placeholder:text-slate-400"
           />
         </div>
 
-        <div className="flex gap-1 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80 flex-shrink-0">
+        <div className="flex gap-1 bg-slate-100 p-1.5 rounded-2xl border border-slate-200/80 flex-shrink-0">
           {[
             { id: 'all', label: `${t('ckyc.filter_all', 'सभी')} (${members.length})` },
             { id: 'verified', label: `${t('ckyc.filter_verified', 'सत्यापित')} (${verifiedCount})` },
@@ -743,7 +743,7 @@ export default function CKYC({ group, onNavigate }) {
         </div>
       </div>
 
-      {/* 4. Members CKYC Cards List - Compact & Mobile Edge Friendly */}
+      {/* 4. Members CKYC Cards List - Crisp High Contrast Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
         {filteredMembers.map((member) => {
           const isVerified = isMemberStrictlyVerified(member);
@@ -757,7 +757,7 @@ export default function CKYC({ group, onNavigate }) {
             <motion.div
               whileHover={{ y: -2 }}
               key={member.id}
-              className="aquamorphic-glass rounded-[26px] p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs hover:border-[#165A3E] transition-all flex flex-col justify-between gap-3 w-full overflow-hidden"
+              className="bg-white rounded-[22px] p-3.5 sm:p-4 border border-slate-200 shadow-xs hover:border-[#165A3E] transition-all flex flex-col justify-between gap-3 w-full overflow-hidden"
             >
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -795,11 +795,11 @@ export default function CKYC({ group, onNavigate }) {
                       )}
                     </div>
 
-                    <div className="text-[11px] text-slate-500 font-medium truncate mt-0.5">
+                    <div className="text-[11px] text-slate-600 font-medium truncate mt-0.5">
                       {member.guardianName ? `${t('ckyc.guardian_name', 'पति/पिता')}: ${member.guardianName}` : `${t('ckyc.mobile_no', 'फोन')}: ${member.phone || '—'}`}
                     </div>
 
-                    <div className="text-[10px] font-mono text-slate-400 truncate">
+                    <div className="text-[10px] font-mono text-slate-500 truncate">
                       {member.ckycNumber ? `ID: ${member.ckycNumber}` : `${t('ckyc.village', 'गांव')}: ${member.village || group?.village || 'झारखंड'}`}
                     </div>
                   </div>
@@ -808,14 +808,14 @@ export default function CKYC({ group, onNavigate }) {
                 {/* Verification Badge */}
                 <div className="flex-shrink-0">
                   {isVerified ? (
-                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-300">
-                      <CheckCircle2 className="w-3 h-3 text-emerald-600 stroke-[2.5]" />
+                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-emerald-100 text-emerald-900 px-2.5 py-0.5 rounded-full border border-emerald-300">
+                      <CheckCircle2 className="w-3 h-3 text-emerald-700 stroke-[2.5]" />
                       <span>{t('ckyc.verified', 'सत्यापित')}</span>
                     </span>
                   ) : (
                     <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full border border-amber-300">
-                      <AlertCircle className="w-3 h-3 text-amber-600 stroke-[2.5]" />
-                      <span>{t('ckyc.pending', 'सत्यापन अभी बाकी है')}</span>
+                      <AlertCircle className="w-3 h-3 text-amber-700 stroke-[2.5]" />
+                      <span>{t('ckyc.pending', 'सत्यापन बाकी')}</span>
                     </span>
                   )}
                 </div>
@@ -823,19 +823,19 @@ export default function CKYC({ group, onNavigate }) {
 
               {/* 5 Compact Document Status Checklist Pills */}
               <div className="grid grid-cols-5 gap-1.5 pt-1.5 border-t border-slate-100 text-center">
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_aadhaar', 'आधार')} {hasAadhaar ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {member.hasNoPan ? 'F60 ✓' : `${t('ckyc.badge_pan', 'पैन')} ${hasPan ? '✓' : '✗'}`}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_photo', 'फ़ोटो')} {hasPhoto ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_sign', 'हस्ताक्षर')} {hasSignature ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_bank', 'बैंक')} {hasPassbook ? '✓' : '✗'}
                 </div>
               </div>

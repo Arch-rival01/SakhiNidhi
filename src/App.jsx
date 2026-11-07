@@ -271,19 +271,14 @@ export default function App() {
         onBack={goBackTab}
         canGoBack={tabHistory.length > 1 || appTab !== 'home'}
       >
-        <AnimatePresence mode="wait" custom={direction}>
+        <AnimatePresence mode="wait" initial={false}>
           <motion.div
             key={appTab}
-            custom={direction}
-            variants={{
-              initial: (dir) => ({ opacity: 0, x: dir > 0 ? 32 : -32, scale: 0.98 }),
-              animate: { opacity: 1, x: 0, scale: 1, transition: { type: 'spring', stiffness: 360, damping: 28 } },
-              exit: (dir) => ({ opacity: 0, x: dir > 0 ? -32 : 32, scale: 0.98, transition: { duration: 0.16, ease: 'easeOut' } })
-            }}
-            initial="initial"
-            animate="animate"
-            exit="exit"
-            className="w-full"
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
+            className="w-full transform-gpu"
           >
             {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
             {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}

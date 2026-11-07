@@ -15,6 +15,7 @@ import Animated, {
 } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
+import { speakHindi } from '../services/permissions';
 import {
   Calendar,
   PiggyBank,
@@ -74,9 +75,8 @@ export default function HomeScreen({ navigation }) {
 
   const speakBalance = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Speech.speak(
-      `सखी मंडल का कुल कोष ${balance.fund} रुपये है। कुल बचत ${balance.savings} रुपये और बकाया ऋण ${balance.loans} रुपये है।`,
-      { language: 'hi-IN' }
+    speakHindi(
+      `सखी मंडल का कुल कोष ${balance.fund} रुपये है। कुल बचत ${balance.savings} रुपये और बकाया ऋण ${balance.loans} रुपये है।`
     );
   };
 
@@ -142,7 +142,7 @@ export default function HomeScreen({ navigation }) {
         <Animated.View entering={FadeInDown.delay(100).duration(400).springify()} style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => handlePressTile('Meeting')}
+            onPress={() => handlePressTile('MeetingTab')}
             style={[styles.tileCard, { borderColor: 'rgba(22,90,62,0.18)' }]}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#ECFDF5' }]}>
@@ -161,7 +161,7 @@ export default function HomeScreen({ navigation }) {
         <Animated.View entering={FadeInDown.delay(150).duration(400).springify()} style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => handlePressTile('Meeting', { initialStep: 2 })}
+            onPress={() => handlePressTile('MeetingTab', { initialStep: 2 })}
             style={[styles.tileCard, { borderColor: 'rgba(232,137,43,0.2)' }]}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#FFFBEB' }]}>
@@ -180,7 +180,7 @@ export default function HomeScreen({ navigation }) {
         <Animated.View entering={FadeInDown.delay(200).duration(400).springify()} style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => handlePressTile('Loans')}
+            onPress={() => handlePressTile('LoansTab')}
             style={[styles.tileCard, { borderColor: 'rgba(225,29,72,0.18)' }]}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#FFF1F2' }]}>
@@ -199,7 +199,7 @@ export default function HomeScreen({ navigation }) {
         <Animated.View entering={FadeInDown.delay(250).duration(400).springify()} style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => handlePressTile('Reports')}
+            onPress={() => handlePressTile('ReportsTab')}
             style={[styles.tileCard, { borderColor: 'rgba(37,99,235,0.18)' }]}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#EFF6FF' }]}>
@@ -219,7 +219,7 @@ export default function HomeScreen({ navigation }) {
       <Animated.View entering={FadeInDown.delay(300).duration(400).springify()}>
         <TouchableOpacity
           activeOpacity={0.9}
-          onPress={() => handlePressTile('CKYC')}
+          onPress={() => handlePressTile('CkycTab')}
           style={styles.ckycBanner}
         >
           <View style={styles.ckycIconCircle}>

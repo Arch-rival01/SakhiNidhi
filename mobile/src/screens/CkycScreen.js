@@ -10,6 +10,7 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
+import { requestCameraPermission } from '../services/permissions';
 import { UserCheck, Camera, CheckCircle2, AlertCircle, FileText } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 
@@ -32,11 +33,8 @@ export default function CkycScreen() {
 
   const handleCapturePhoto = async (member) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const { status } = await ImagePicker.requestCameraPermissionsAsync();
-    if (status !== 'granted') {
-      Alert.alert('अनुमति आवश्यक', 'कैमरा खोलने के लिए अनुमति दें।');
-      return;
-    }
+    const hasCamPermission = await requestCameraPermission();
+    if (!hasCamPermission) return;
 
     const result = await ImagePicker.launchCameraAsync({
       allowsEditing: true,

@@ -10,6 +10,7 @@ import {
 import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
+import { speakHindi } from '../services/permissions';
 import {
   Users,
   PiggyBank,
@@ -77,7 +78,7 @@ export default function MeetingScreen({ navigation, route }) {
 
   const handleLockMeeting = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Speech.speak('साप्ताहिक बैठक सफलतापूर्वक लॉक हो गई और सुरक्षित सहेज ली गई।', { language: 'hi-IN' });
+    speakHindi('साप्ताहिक बैठक सफलतापूर्वक लॉक हो गई और सुरक्षित सहेज ली गई।');
 
     try {
       const db = await getDatabase();

@@ -1,15 +1,14 @@
 import React from 'react';
-import { View, StyleSheet, TouchableOpacity } from 'react-native';
+import { View, StyleSheet, TouchableOpacity, Platform } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
-import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   Home,
   Calendar,
   HandCoins,
   UserCheck,
-  FileText,
-  ArrowLeft
+  FileText
 } from 'lucide-react-native';
 
 import HomeScreen from '../screens/HomeScreen';
@@ -19,115 +18,83 @@ import CkycScreen from '../screens/CkycScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 
 const Tab = createBottomTabNavigator();
-const Stack = createNativeStackNavigator();
-
-function BottomTabs() {
-  return (
-    <Tab.Navigator
-      screenOptions={{
-        headerStyle: { backgroundColor: '#FFFFFF' },
-        headerShadowVisible: false,
-        headerTitleStyle: { fontWeight: '900', color: '#165A3E', fontSize: 17 },
-        tabBarStyle: {
-          backgroundColor: '#FFFFFF',
-          borderTopWidth: 1,
-          borderTopColor: '#E2E8F0',
-          height: 64,
-          paddingBottom: 8,
-          paddingTop: 8
-        },
-        tabBarActiveTintColor: '#165A3E',
-        tabBarInactiveTintColor: '#64748B',
-        tabBarLabelStyle: { fontWeight: '800', fontSize: 10 }
-      }}
-    >
-      <Tab.Screen
-        name="HomeTab"
-        component={HomeScreen}
-        options={{
-          title: 'सखीनिधि (SakhiNidhi)',
-          tabBarLabel: 'होम',
-          tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={2.4} />
-        }}
-      />
-      <Tab.Screen
-        name="MeetingTab"
-        component={MeetingScreen}
-        options={{
-          title: 'साप्ताहिक बैठक',
-          tabBarLabel: 'बैठक',
-          tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} strokeWidth={2.4} />
-        }}
-      />
-      <Tab.Screen
-        name="LoansTab"
-        component={LoansScreen}
-        options={{
-          title: 'ऋण व किस्त',
-          tabBarLabel: 'ऋण',
-          tabBarIcon: ({ color, size }) => <HandCoins size={size} color={color} strokeWidth={2.4} />
-        }}
-      />
-      <Tab.Screen
-        name="CkycTab"
-        component={CkycScreen}
-        options={{
-          title: 'सचिव CKYC केंद्र',
-          tabBarLabel: 'CKYC',
-          tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} strokeWidth={2.4} />
-        }}
-      />
-      <Tab.Screen
-        name="ReportsTab"
-        component={ReportsScreen}
-        options={{
-          title: 'रिपोर्ट व पासबुक',
-          tabBarLabel: 'रिपोर्ट',
-          tabBarIcon: ({ color, size }) => <FileText size={size} color={color} strokeWidth={2.4} />
-        }}
-      />
-    </Tab.Navigator>
-  );
-}
 
 export default function RootNavigator() {
+  const insets = useSafeAreaInsets();
+  const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 16);
+
   return (
     <NavigationContainer>
-      <Stack.Navigator
+      <Tab.Navigator
         screenOptions={{
-          animation: 'slide_from_right',
-          headerStyle: { backgroundColor: '#FFFFFF' },
+          headerStyle: { backgroundColor: '#FFFFFF', elevation: 1, shadowOpacity: 0.05 },
           headerShadowVisible: false,
           headerTitleStyle: { fontWeight: '900', color: '#165A3E', fontSize: 17 },
-          headerTintColor: '#165A3E'
+          tabBarStyle: {
+            backgroundColor: '#FFFFFF',
+            borderTopWidth: 1,
+            borderTopColor: '#E2E8F0',
+            height: 60 + bottomInset,
+            paddingBottom: bottomInset,
+            paddingTop: 8,
+            elevation: 8,
+            shadowColor: '#000',
+            shadowOffset: { width: 0, height: -2 },
+            shadowOpacity: 0.05,
+            shadowRadius: 8
+          },
+          tabBarActiveTintColor: '#165A3E',
+          tabBarInactiveTintColor: '#64748B',
+          tabBarLabelStyle: { fontWeight: '800', fontSize: 10 },
+          tabBarHideOnKeyboard: true
         }}
       >
-        <Stack.Screen
-          name="MainTabs"
-          component={BottomTabs}
-          options={{ headerShown: false }}
+        <Tab.Screen
+          name="HomeTab"
+          component={HomeScreen}
+          options={{
+            title: 'सखीनिधि (SakhiNidhi)',
+            tabBarLabel: 'होम',
+            tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={2.4} />
+          }}
         />
-        <Stack.Screen
-          name="Meeting"
+        <Tab.Screen
+          name="MeetingTab"
           component={MeetingScreen}
-          options={{ title: 'साप्ताहिक बैठक रजिस्टर' }}
+          options={{
+            title: 'साप्ताहिक बैठक',
+            tabBarLabel: 'बैठक',
+            tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} strokeWidth={2.4} />
+          }}
         />
-        <Stack.Screen
-          name="Loans"
+        <Tab.Screen
+          name="LoansTab"
           component={LoansScreen}
-          options={{ title: 'ऋण व किस्त खाता' }}
+          options={{
+            title: 'ऋण व किस्त',
+            tabBarLabel: 'ऋण',
+            tabBarIcon: ({ color, size }) => <HandCoins size={size} color={color} strokeWidth={2.4} />
+          }}
         />
-        <Stack.Screen
-          name="CKYC"
+        <Tab.Screen
+          name="CkycTab"
           component={CkycScreen}
-          options={{ title: 'सदस्य CKYC केंद्र' }}
+          options={{
+            title: 'सचिव CKYC केंद्र',
+            tabBarLabel: 'CKYC',
+            tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} strokeWidth={2.4} />
+          }}
         />
-        <Stack.Screen
-          name="Reports"
+        <Tab.Screen
+          name="ReportsTab"
           component={ReportsScreen}
-          options={{ title: 'पासबुक व रिपोर्ट डाउनलोड' }}
+          options={{
+            title: 'रिपोर्ट व पासबुक',
+            tabBarLabel: 'रिपोर्ट',
+            tabBarIcon: ({ color, size }) => <FileText size={size} color={color} strokeWidth={2.4} />
+          }}
         />
-      </Stack.Navigator>
+      </Tab.Navigator>
     </NavigationContainer>
   );
 }
