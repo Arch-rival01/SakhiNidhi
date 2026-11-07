@@ -104,7 +104,7 @@ export default function AppShell({
   const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
 
   return (
-    <div className="min-h-[100dvh] flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A]">
+    <div className="min-h-[100dvh] flex flex-col lg:flex-row aquamorphic-bg text-[#0F172A] relative overflow-x-hidden">
       {/* Desktop Left Sidebar (>= 1024px) */}
       <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl flex-shrink-0 sticky top-0 h-[100dvh]">
         {/* Brand */}

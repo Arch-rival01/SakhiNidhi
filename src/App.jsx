@@ -189,7 +189,7 @@ export default function App() {
         </main>
 
         <footer className="py-4 text-center text-xs text-slate-400 border-t border-slate-200">
-          SakhiNidhi • Tribe 2026 Hackathon
+          SakhiNidhi • Idea Tribe 2026 Hackathon
         </footer>
       </div>
     );

@@ -37,18 +37,20 @@ export default function MemberAvatar({
   return (
     <motion.button
       type="button"
-      whileTap={{ scale: 0.95 }}
+      whileHover={{ y: -3, scale: 1.02 }}
+      whileTap={{ scale: 0.94 }}
+      transition={{ type: 'spring', stiffness: 450, damping: 28 }}
       onClick={handleClick}
-      className={`relative w-full flex flex-col items-center justify-between p-2 sm:p-3 rounded-2xl transition-all select-none touch-manipulation focus:outline-none min-h-[110px] sm:min-h-[120px] ${
+      className={`relative w-full flex flex-col items-center justify-between p-2.5 sm:p-3 rounded-[24px] transition-all select-none touch-manipulation focus:outline-none min-h-[110px] sm:min-h-[120px] ${
         selected
-          ? 'bg-emerald-50 ring-2 ring-[#165A3E] shadow-sm border border-[#165A3E]'
+          ? 'bg-emerald-50/90 ring-2 ring-[#165A3E] shadow-sm border border-[#165A3E]'
           : hasAmount
-          ? 'bg-emerald-50/70 border-2 border-emerald-500 shadow-2xs hover:bg-emerald-50'
+          ? 'aquamorphic-glass-glow border-2 border-emerald-500/80 shadow-xs'
           : isPresent
-          ? 'bg-white hover:bg-emerald-50/40 border-2 border-emerald-400 shadow-2xs'
+          ? 'aquamorphic-glass-glow border-2 border-emerald-400 shadow-xs'
           : isAbsent
-          ? 'bg-rose-50/40 hover:bg-rose-50/70 border border-rose-300 opacity-60'
-          : 'bg-white hover:bg-slate-50 border border-slate-200 shadow-2xs'
+          ? 'bg-rose-50/60 border border-rose-300 opacity-60'
+          : 'aquamorphic-glass-glow border border-slate-200/80 shadow-2xs'
       }`}
     >
       {/* Top Status Corner Badges */}

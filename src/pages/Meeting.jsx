@@ -431,7 +431,7 @@ export default function Meeting({ group, onFinish }) {
 
       {/* STEP 1: ATTENDANCE */}
       {currentStep === 1 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 25 }} className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
@@ -441,18 +441,19 @@ export default function Meeting({ group, onFinish }) {
                 {t('meeting.attendance_hint')}
               </p>
             </div>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
               onClick={handleMarkAllPresent}
-              className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3.5 py-2 rounded-xl transition-all flex-shrink-0 active:scale-95 border border-emerald-300/40"
+              className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-4 py-2 rounded-2xl transition-all flex-shrink-0 border border-emerald-300/50 shadow-2xs"
             >
               {t('meeting.mark_all_present')}
-            </button>
+            </motion.button>
           </div>
 
-          <div className="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 flex items-center justify-between">
+          <div className="aquamorphic-glass-glow rounded-[24px] p-4 flex items-center justify-between">
             <span className="font-bold text-emerald-900 text-xs sm:text-sm">{t('meeting.total_attendance')}:</span>
-            <span className="font-extrabold text-emerald-800 text-base sm:text-lg">
+            <span className="font-black text-emerald-800 text-base sm:text-lg">
               {presentCount} / {members.length} {t('meeting.members_count')}
             </span>
           </div>
@@ -482,7 +483,7 @@ export default function Meeting({ group, onFinish }) {
 
       {/* STEP 2: MEMBER SAVINGS */}
       {currentStep === 2 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 25 }} className="space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
               <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
@@ -492,14 +493,15 @@ export default function Meeting({ group, onFinish }) {
                 {t('meeting.savings_hint')}
               </p>
             </div>
-            <div className="flex items-center justify-between sm:justify-end gap-3 bg-white p-2.5 rounded-2xl border border-slate-200 shadow-2xs">
-              <button
+            <div className="flex items-center justify-between sm:justify-end gap-3 aquamorphic-glass p-3 rounded-[22px] border border-slate-200/80 shadow-2xs">
+              <motion.button
+                whileTap={{ scale: 0.94 }}
                 type="button"
                 onClick={handleSetAllDefaultSavings}
-                className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3 py-1.5 rounded-xl border border-emerald-300/40 active:scale-95 transition-all"
+                className="text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 hover:bg-[#165A3E]/20 px-3.5 py-2 rounded-xl border border-emerald-300/40 transition-all"
               >
                 {t('meeting.set_all_default', { amount: group?.weeklySaving || 100 })}
-              </button>
+              </motion.button>
               <div className="text-right flex-shrink-0 pl-2 border-l border-slate-200">
                 <span className="text-[10px] font-bold text-slate-500 uppercase">{t('meeting.total_saved')}</span>
                 <div className="text-lg sm:text-xl font-black text-emerald-800 leading-none">₹{totalSavingsToday}</div>
@@ -508,26 +510,27 @@ export default function Meeting({ group, onFinish }) {
           </div>
 
           {/* Prominent "बोलकर बताएं" Quick Action Banner in Step 2 */}
-          <div className="p-3 bg-gradient-to-r from-[#165A3E] to-[#0E3D2A] rounded-2xl text-white shadow-sm flex items-center justify-between gap-2.5 border border-emerald-700/60">
+          <div className="p-3.5 bg-gradient-to-r from-[#165A3E] via-[#114b33] to-[#0E3D2A] rounded-[24px] text-white shadow-md flex items-center justify-between gap-2.5 border border-emerald-600/40">
             <div className="flex items-center gap-2.5 min-w-0 flex-1">
-              <button
+              <motion.button
+                whileTap={{ scale: 0.92 }}
                 type="button"
                 onClick={handleStartVoiceCommand}
-                className={`w-10 h-10 rounded-xl flex items-center justify-center font-black shadow-xs flex-shrink-0 transition-all ${
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center font-black shadow-xs flex-shrink-0 transition-all ${
                   isListening
                     ? 'bg-rose-500 text-white animate-pulse ring-4 ring-rose-200'
-                    : 'bg-amber-400 hover:bg-amber-300 text-slate-900 active:scale-95'
+                    : 'bg-amber-400 hover:bg-amber-300 text-slate-900'
                 }`}
                 title={t('meeting.voice_action', 'बोलकर बताएं')}
               >
                 {isListening ? <MicOff className="w-5 h-5 text-white animate-bounce" /> : <Mic className="w-5 h-5 text-slate-900" />}
-              </button>
+              </motion.button>
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1.5 flex-wrap">
                   <span className="font-black text-xs sm:text-sm text-white truncate">
                     {isListening ? t('meeting.listening', 'सुन रहे हैं... बोलिए') : t('meeting.voice_action', 'बोलकर बताएं')}
                   </span>
-                  <span className="text-[8px] font-black bg-amber-400 text-slate-900 px-1 py-0.5 rounded uppercase flex-shrink-0">
+                  <span className="text-[8px] font-black bg-amber-400 text-slate-900 px-1.5 py-0.5 rounded-full uppercase flex-shrink-0">
                     बोलकर
                   </span>
                 </div>
@@ -537,17 +540,18 @@ export default function Meeting({ group, onFinish }) {
               </div>
             </div>
 
-            <button
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
               onClick={handleStartVoiceCommand}
-              className={`px-3 py-1.5 rounded-xl font-black text-xs transition-all active:scale-95 flex-shrink-0 shadow-xs ${
+              className={`px-3.5 py-2 rounded-xl font-black text-xs transition-all flex-shrink-0 shadow-xs ${
                 isListening
                   ? 'bg-rose-500 text-white animate-pulse'
                   : 'bg-white text-[#165A3E] hover:bg-emerald-50'
               }`}
             >
               {isListening ? t('meeting.speak_amount_stop', 'रुकें') : t('meeting.speak_amount_mic', 'बोलकर बताएं')}
-            </button>
+            </motion.button>
           </div>
 
           {/* Member Savings Cards Grid - Optimized Media Queries */}
@@ -583,7 +587,7 @@ export default function Meeting({ group, onFinish }) {
 
       {/* STEP 3: LOAN REPAYMENTS */}
       {currentStep === 3 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 25 }} className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
               <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
@@ -600,11 +604,11 @@ export default function Meeting({ group, onFinish }) {
           </div>
 
           {activeLoans.length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+            <div className="p-8 text-center aquamorphic-glass rounded-[28px] border border-slate-200">
               <p className="font-bold text-slate-500 text-sm">{t('meeting.no_active_loans')}</p>
             </div>
           ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-3">
               {activeLoans.map((loan) => {
                 const borrower = members.find(m => m.id === loan.memberId) || { name: 'सदस्य' };
                 const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
@@ -612,19 +616,20 @@ export default function Meeting({ group, onFinish }) {
                 const repaymentDone = Boolean(repaymentsMap[loan.id]);
 
                 return (
-                  <div
+                  <motion.div
+                    whileHover={{ y: -2 }}
                     key={loan.id}
-                    className={`p-3.5 sm:p-4 rounded-2xl border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    className={`p-4 sm:p-4.5 rounded-[24px] border transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs ${
                       repaymentDone
-                        ? 'bg-emerald-50 border-emerald-400'
+                        ? 'bg-emerald-50/90 border-emerald-300'
                         : loan.status === 'overdue'
-                        ? 'bg-red-50 border-red-300'
-                        : 'bg-white border-slate-200'
+                        ? 'bg-rose-50/90 border-rose-200'
+                        : 'aquamorphic-glass border-slate-200/90'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <div
-                        className="w-10 h-10 sm:w-11 sm:h-11 rounded-full flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
+                        className="w-11 h-11 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
                         style={{ backgroundColor: borrower.avatarColor || '#165A3E' }}
                       >
                         {borrower.name.substring(0, 2).toUpperCase()}
@@ -635,7 +640,7 @@ export default function Meeting({ group, onFinish }) {
                           {t('loans.balance_principal')}: ₹{loan.principal} • {t('loans.monthly_interest')}: ₹{monthlyInt}
                         </div>
                         {loan.status === 'overdue' && (
-                          <span className="text-[10px] font-extrabold text-red-700 bg-red-100 px-2 py-0.5 rounded-md inline-block mt-1">
+                          <span className="text-[10px] font-extrabold text-red-700 bg-red-100 px-2.5 py-0.5 rounded-full inline-block mt-1">
                             {t('loans.overdue_badge')}
                           </span>
                         )}
@@ -649,16 +654,17 @@ export default function Meeting({ group, onFinish }) {
                           <span>₹{repaymentsMap[loan.id].amount} {t('common.done')}</span>
                         </div>
                       ) : (
-                        <button
+                        <motion.button
+                          whileTap={{ scale: 0.94 }}
                           type="button"
                           onClick={() => handleOpenRepayKeypad(loan, borrower)}
-                          className="min-h-[42px] px-4 rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs shadow-xs flex items-center gap-1.5 active:scale-95"
+                          className="min-h-[42px] px-4 rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs shadow-xs flex items-center gap-1.5"
                         >
                           <span>{t('meeting.take_emi')} (₹{suggestedEmi})</span>
-                        </button>
+                        </motion.button>
                       )}
                     </div>
-                  </div>
+                  </motion.div>
                 );
               })}
             </div>
@@ -677,12 +683,13 @@ export default function Meeting({ group, onFinish }) {
 
       {/* STEP 4: MEETING SUMMARY & LOCK */}
       {currentStep === 4 && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-4">
+        <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ type: "spring", stiffness: 300, damping: 25 }} className="space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-extrabold text-xl sm:text-2xl text-slate-800">
               4. {t('meeting.step_summary')}
             </h3>
-            <button
+            <motion.button
+              whileTap={{ scale: 0.94 }}
               type="button"
               onClick={() => {
                 const lang = i18n.language || 'hi';
@@ -696,24 +703,24 @@ export default function Meeting({ group, onFinish }) {
                 const text = summaryTexts[lang] || summaryTexts.hi;
                 speak(text, { lang });
               }}
-              className="flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 px-3 py-1.5 rounded-full"
+              className="flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-[#165A3E]/10 px-3.5 py-2 rounded-full border border-emerald-200/50"
             >
               <Volume2 className="w-3.5 h-3.5" />
               <span>{t('common.speak')}</span>
-            </button>
+            </motion.button>
           </div>
 
           {/* Grand Summary Card */}
-          <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#165A3E]/30 shadow-sm space-y-4">
+          <div className="aquamorphic-glass-glow rounded-[28px] p-5 sm:p-6 border border-[#165A3E]/30 shadow-lg space-y-4">
             <div className="grid grid-cols-2 gap-3 pb-4 border-b border-slate-100">
-              <div className="bg-emerald-50 rounded-2xl p-3.5">
+              <div className="bg-emerald-50/80 rounded-[20px] p-3.5 border border-emerald-100/60">
                 <span className="text-xs font-bold text-emerald-800 uppercase">{t('meeting.step_attendance')}</span>
                 <div className="text-xl sm:text-2xl font-black text-emerald-900 mt-1">
                   {presentCount} / {members.length}
                 </div>
               </div>
 
-              <div className="bg-amber-50 rounded-2xl p-3.5">
+              <div className="bg-amber-50/80 rounded-[20px] p-3.5 border border-amber-100/60">
                 <span className="text-xs font-bold text-amber-800 uppercase">{t('meeting.step_savings')}</span>
                 <div className="text-xl sm:text-2xl font-black text-amber-900 mt-1">
                   ₹{totalSavingsToday}

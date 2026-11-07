@@ -240,35 +240,51 @@ export default function Loans({ group }) {
 
   return (
     <div className="space-y-4 max-w-2xl mx-auto">
-      {/* Top Toggle Bar */}
+      {/* Top Toggle Bar with ColorOS Spring Pill */}
       <div className="flex items-center justify-between gap-2">
-        <div className="flex bg-slate-200/80 p-1 rounded-xl">
-          <button
+        <div className="flex bg-slate-200/60 backdrop-blur-md p-1.5 rounded-2xl border border-white/60">
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.95 }}
             onClick={() => { playChime('tap'); setActiveView('list'); }}
-            className={`min-h-[38px] px-3.5 rounded-lg font-bold text-xs transition-all ${
-              activeView === 'list' ? 'bg-[#165A3E] text-white shadow-2xs' : 'text-slate-600'
+            className={`relative min-h-[40px] px-4 rounded-xl font-black text-xs transition-colors ${
+              activeView === 'list' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {t('loans.active_loans')} ({loans.filter(l => l.status !== 'paid').length})
-          </button>
-          <button
+            {activeView === 'list' && (
+              <motion.div
+                layoutId="activeLoanView"
+                transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                className="absolute inset-0 bg-gradient-to-r from-[#165A3E] to-[#1a6646] rounded-xl shadow-xs -z-10"
+              />
+            )}
+            <span>{t('loans.active_loans')} ({loans.filter(l => l.status !== 'paid').length})</span>
+          </motion.button>
+          <motion.button
             type="button"
+            whileTap={{ scale: 0.95 }}
             onClick={() => { playChime('tap'); setActiveView('new_loan'); }}
-            className={`min-h-[38px] px-3.5 rounded-lg font-bold text-xs transition-all ${
-              activeView === 'new_loan' ? 'bg-[#165A3E] text-white shadow-2xs' : 'text-slate-600'
+            className={`relative min-h-[40px] px-4 rounded-xl font-black text-xs transition-colors ${
+              activeView === 'new_loan' ? 'text-white' : 'text-slate-600 hover:text-slate-900'
             }`}
           >
-            {t('loans.give_new_loan')}
-          </button>
+            {activeView === 'new_loan' && (
+              <motion.div
+                layoutId="activeLoanView"
+                transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                className="absolute inset-0 bg-gradient-to-r from-[#165A3E] to-[#1a6646] rounded-xl shadow-xs -z-10"
+              />
+            )}
+            <span>{t('loans.give_new_loan')}</span>
+          </motion.button>
         </div>
       </div>
 
       {/* VIEW 1: ACTIVE LOANS LIST */}
       {activeView === 'list' && (
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {loans.filter(l => l.status !== 'paid').length === 0 ? (
-            <div className="p-8 text-center bg-white rounded-3xl border border-slate-200">
+            <div className="p-8 text-center aquamorphic-glass-glow rounded-[28px] border border-slate-200/70">
               <p className="font-bold text-slate-500 text-sm">{t('meeting.no_active_loans')}</p>
             </div>
           ) : (
@@ -281,10 +297,12 @@ export default function Loans({ group }) {
               const PurposeIcon = purposeOpt.icon;
 
               return (
-                <div
+                <motion.div
                   key={loan.id}
-                  className={`bg-white rounded-2xl p-3.5 sm:p-4 border transition-all ${
-                    isOverdue ? 'border-rose-300 bg-rose-50/20' : 'border-slate-200'
+                  whileHover={{ y: -3 }}
+                  transition={{ type: 'spring', stiffness: 400, damping: 28 }}
+                  className={`aquamorphic-glass-glow rounded-[26px] p-4 sm:p-5 border transition-all ${
+                    isOverdue ? 'border-rose-300 bg-rose-50/30' : 'border-slate-200/80'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3 mb-2.5">
@@ -320,7 +338,7 @@ export default function Loans({ group }) {
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50 rounded-xl p-2 sm:p-2.5 my-2.5 text-center">
+                  <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50/80 rounded-2xl p-2.5 my-2.5 text-center border border-slate-100">
                     <div>
                       <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.balance_principal')}</span>
                       <span className="text-xs sm:text-sm font-black text-slate-900">₹{loan.principal}</span>
@@ -336,30 +354,32 @@ export default function Loans({ group }) {
                   </div>
 
                   <div className="flex items-center gap-2 pt-1">
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.95 }}
                       onClick={() => {
                         playChime('tap');
                         setRepayModal({ loan, borrower, emi: suggestedEmi });
                         setRepayAmount(String(suggestedEmi));
                       }}
-                      className="flex-1 min-w-0 min-h-[40px] rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 px-2"
+                      className="flex-1 min-w-0 min-h-[42px] rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 shadow-xs active:scale-95 px-2"
                     >
                       <HandCoins className="w-4 h-4 flex-shrink-0" />
                       <span className="truncate">{t('meeting.take_emi')} (₹{suggestedEmi})</span>
-                    </button>
+                    </motion.button>
 
-                    <button
+                    <motion.button
                       type="button"
+                      whileTap={{ scale: 0.95 }}
                       onClick={() => handleSendSms(loan)}
-                      className="min-h-[40px] px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 flex-shrink-0"
+                      className="min-h-[42px] px-3.5 rounded-2xl bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 font-bold text-xs flex items-center justify-center gap-1 flex-shrink-0 shadow-2xs"
                       title="SMS"
                     >
                       <Send className="w-3.5 h-3.5 text-slate-600" />
                       <span>SMS</span>
-                    </button>
+                    </motion.button>
                   </div>
-                </div>
+                </motion.div>
               );
             })
           )}

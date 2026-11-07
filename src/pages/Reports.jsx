@@ -229,7 +229,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       {scoreData && <CreditGauge scoreData={scoreData} />}
 
       {/* 2. PDF Reports */}
-      <div className="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200 shadow-2xs space-y-4">
+      <div className="aquamorphic-glass-glow rounded-[28px] p-5 sm:p-6 border border-slate-200/80 shadow-xs space-y-4">
         <div className="flex items-center gap-2">
           <BookOpen className="w-5 h-5 text-[#165A3E]" />
           <h3 className="font-extrabold text-base text-slate-800">
@@ -238,8 +238,8 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
         </div>
 
         {/* Member Passbook */}
-        <div className="p-3.5 bg-emerald-50/50 rounded-xl border border-emerald-200/80 space-y-2.5">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
+        <div className="p-4 bg-emerald-50/70 rounded-2xl border border-emerald-200/80 space-y-2.5">
+          <div className="flex items-center gap-1.5 text-xs font-black text-emerald-950">
             <User className="w-4 h-4 text-emerald-700" />
             <span>{t('reports.passbook')}</span>
           </div>
@@ -248,75 +248,79 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
             <select
               value={selectedMemberId || ''}
               onChange={(e) => setSelectedMemberId(Number(e.target.value))}
-              className="flex-1 min-h-[42px] px-3 rounded-lg border border-emerald-300 font-bold text-xs sm:text-sm text-slate-800 bg-white"
+              className="flex-1 min-h-[44px] px-3.5 rounded-xl border border-emerald-300/80 font-bold text-xs sm:text-sm text-slate-800 bg-white shadow-2xs"
             >
               {members.map(m => (
                 <option key={m.id} value={m.id}>{m.name} ({m.role})</option>
               ))}
             </select>
 
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleDownloadPassbook}
-              className="min-h-[42px] px-4 rounded-lg bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-1.5 active:scale-95"
+              className="min-h-[44px] px-5 rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-bold text-xs flex items-center justify-center gap-2 shadow-xs cursor-pointer"
             >
-              <Download className="w-3.5 h-3.5" />
+              <Download className="w-4 h-4" />
               <span>{t('reports.download')}</span>
-            </button>
+            </motion.button>
           </div>
         </div>
 
         {/* 3 Other Registers Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {/* Cash Book */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/80 flex flex-col justify-between shadow-2xs">
             <div className="mb-2">
-              <FileText className="w-5 h-5 text-[#165A3E] mb-1" />
+              <FileText className="w-5 h-5 text-[#165A3E] mb-1.5" />
               <div className="font-bold text-xs text-slate-800 leading-snug">{t('reports.cash_book_name')}</div>
-              <div className="text-[10px] text-slate-500">{t('reports.cash_book_desc')}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{t('reports.cash_book_desc')}</div>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleDownloadCashBook}
-              className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 text-[#165A3E] border border-slate-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition-all"
+              className="w-full py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#165A3E] border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>PDF</span>
-            </button>
+              <span>PDF डाउनलोड</span>
+            </motion.button>
           </div>
 
           {/* Loan Register */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/80 flex flex-col justify-between shadow-2xs">
             <div className="mb-2">
-              <Landmark className="w-5 h-5 text-[#E8892B] mb-1" />
+              <Landmark className="w-5 h-5 text-[#E8892B] mb-1.5" />
               <div className="font-bold text-xs text-slate-800 leading-snug">{t('reports.loan_reg_name')}</div>
-              <div className="text-[10px] text-slate-500">{t('reports.loan_reg_desc')}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{t('reports.loan_reg_desc')}</div>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleDownloadLoanRegister}
-              className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 text-[#E8892B] border border-slate-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition-all"
+              className="w-full py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-[#E8892B] border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>PDF</span>
-            </button>
+              <span>PDF डाउनलोड</span>
+            </motion.button>
           </div>
 
           {/* Attendance Register */}
-          <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+          <div className="p-3.5 rounded-2xl bg-white/80 border border-slate-200/80 flex flex-col justify-between shadow-2xs">
             <div className="mb-2">
-              <Calendar className="w-5 h-5 text-blue-600 mb-1" />
+              <Calendar className="w-5 h-5 text-blue-600 mb-1.5" />
               <div className="font-bold text-xs text-slate-800 leading-snug">{t('reports.att_reg_name')}</div>
-              <div className="text-[10px] text-slate-500">{t('reports.att_reg_desc')}</div>
+              <div className="text-[10px] text-slate-500 mt-0.5">{t('reports.att_reg_desc')}</div>
             </div>
-            <button
+            <motion.button
               type="button"
+              whileTap={{ scale: 0.94 }}
               onClick={handleDownloadAttendance}
-              className="w-full py-2 rounded-lg bg-white hover:bg-slate-100 text-blue-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1 active:scale-95 transition-all"
+              className="w-full py-2.5 rounded-xl bg-slate-50 hover:bg-slate-100 text-blue-700 border border-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 transition-all shadow-2xs cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>PDF</span>
-            </button>
+              <span>PDF डाउनलोड</span>
+            </motion.button>
           </div>
         </div>
       </div>

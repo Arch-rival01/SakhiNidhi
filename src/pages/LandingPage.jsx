@@ -187,12 +187,12 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
               className="inline-flex items-center gap-2 aquamorphic-pill px-4 py-2 text-xs font-bold text-[#165A3E] shadow-2xs"
             >
               <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping" />
-              <span>Idea Tribe 2026 • Digital Financial Swaraj</span>
+              <span>Idea Tribe 2026 • Digital Financial </span>
             </motion.div>
 
             {/* Headline */}
             <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.12] tracking-tight">
-              Fluid, Offline-First Accounting for{' '}
+              Offline-First Accounting for{' '}
               <span className="bg-gradient-to-r from-[#165A3E] via-[#1f7c55] to-[#E8892B] bg-clip-text text-transparent">
                 Rural Women SHGs
               </span>

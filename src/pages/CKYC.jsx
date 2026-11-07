@@ -635,10 +635,10 @@ export default function CKYC({ group, onNavigate }) {
   return (
     <div className="space-y-3.5 pb-20 w-full max-w-full overflow-hidden">
       {/* 1. Top Header Banner with Role Explainer */}
-      <div className="bg-gradient-to-br from-[#165A3E] via-[#124933] to-[#0A2E20] text-white rounded-2xl sm:rounded-3xl p-3.5 sm:p-5 shadow-md border border-emerald-700/60 w-full overflow-hidden">
+      <div className="aquamorphic-glass-glow bg-gradient-to-br from-[#165A3E] via-[#124933] to-[#0A2E20] text-white rounded-[28px] p-4 sm:p-6 shadow-lg border border-emerald-500/40 w-full overflow-hidden">
         <div className="flex items-center justify-between gap-2.5 mb-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-amber-400 text-slate-900 flex items-center justify-center font-black shadow-xs flex-shrink-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-amber-400 text-slate-900 flex items-center justify-center font-black shadow-xs flex-shrink-0">
               <UserCheck className="w-5 h-5 sm:w-6 sm:h-6 stroke-[2.5]" />
             </div>
             <div className="min-w-0">
@@ -651,31 +651,32 @@ export default function CKYC({ group, onNavigate }) {
             </div>
           </div>
 
-          <button
+          <motion.button
+            whileTap={{ scale: 0.94 }}
             type="button"
             onClick={handleOpenGroupRegisterPdf}
-            className="hidden sm:flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-3 py-1.5 rounded-xl text-xs font-bold border border-white/20 transition-all active:scale-95 flex-shrink-0"
+            className="hidden sm:flex items-center gap-1.5 bg-white/15 hover:bg-white/25 text-white px-3.5 py-2 rounded-2xl text-xs font-bold border border-white/25 transition-all flex-shrink-0 shadow-xs"
           >
             <FileText className="w-4 h-4 text-amber-300" />
             <span>{t('ckyc.group_register', 'CKYC रजिस्टर PDF')}</span>
-          </button>
+          </motion.button>
         </div>
 
         {/* 3 Metric Badges */}
-        <div className="grid grid-cols-3 gap-1.5 sm:gap-2 mt-2.5 pt-2.5 border-t border-emerald-600/40 text-center">
-          <div className="bg-white/10 rounded-xl p-1.5 sm:p-2 min-w-0">
+        <div className="grid grid-cols-3 gap-2 mt-3 pt-3 border-t border-emerald-600/40 text-center">
+          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.total_members', 'कुल सदस्य')}
             </span>
             <span className="text-base sm:text-xl font-black text-white">{members.length}</span>
           </div>
-          <div className="bg-white/10 rounded-xl p-1.5 sm:p-2 min-w-0">
+          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.verified', 'सत्यापित')}
             </span>
             <span className="text-base sm:text-xl font-black text-amber-300">{verifiedCount}</span>
           </div>
-          <div className="bg-white/10 rounded-xl p-1.5 sm:p-2 min-w-0">
+          <div className="bg-white/10 backdrop-blur-md rounded-2xl p-2 min-w-0 border border-white/10">
             <span className="text-[9px] sm:text-[10px] text-emerald-200 block font-semibold uppercase truncate">
               {t('ckyc.bank_ready', 'बैंक लिंकेज')}
             </span>
@@ -685,40 +686,42 @@ export default function CKYC({ group, onNavigate }) {
       </div>
 
       {/* 2. Primary Actions Bar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2 w-full">
-        <button
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 w-full">
+        <motion.button
+          whileTap={{ scale: 0.95 }}
           type="button"
           onClick={handleOpenAddMember}
-          className="w-full sm:w-auto min-h-[44px] px-3.5 py-2.5 rounded-xl sm:rounded-2xl bg-[#E8892B] hover:bg-[#d4781e] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-1.5 shadow-md active:scale-95 transition-all truncate"
+          className="w-full sm:w-auto min-h-[46px] px-4 py-2.5 rounded-2xl bg-[#E8892B] hover:bg-[#d4781e] text-white font-black text-xs sm:text-sm flex items-center justify-center gap-2 shadow-md transition-all truncate"
         >
           <Plus className="w-4 h-4 stroke-[3] flex-shrink-0" />
           <span className="truncate">{t('ckyc.add_member', '+ नया सदस्य व CKYC जोड़ें')}</span>
-        </button>
+        </motion.button>
 
-        <button
+        <motion.button
+          whileTap={{ scale: 0.95 }}
           type="button"
           onClick={handleOpenGroupRegisterPdf}
-          className="sm:hidden min-h-[40px] px-3 rounded-xl bg-white border border-slate-200 text-[#165A3E] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs active:scale-95 truncate"
+          className="sm:hidden min-h-[42px] px-3.5 rounded-2xl aquamorphic-glass border border-slate-200 text-[#165A3E] font-bold text-xs flex items-center justify-center gap-1.5 shadow-2xs truncate"
         >
           <FileText className="w-3.5 h-3.5 text-[#165A3E] flex-shrink-0" />
           <span className="truncate">{t('ckyc.group_register', 'CKYC रजिस्टर (PDF)')}</span>
-        </button>
+        </motion.button>
       </div>
 
       {/* 3. Search and Status Filter */}
       <div className="flex flex-col sm:flex-row gap-2 w-full">
         <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-3.5" />
           <input
             type="text"
             placeholder={t('ckyc.search_placeholder', 'सदस्य का नाम, फोन या CKYC नंबर खोजें...')}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            className="w-full pl-9 pr-3 py-2 rounded-xl sm:rounded-2xl border border-slate-200 bg-white text-xs font-semibold focus:outline-none focus:border-[#165A3E] shadow-2xs"
+            className="w-full pl-10 pr-4 py-2.5 rounded-2xl border border-slate-200/90 aquamorphic-glass text-xs font-semibold focus:outline-none focus:border-[#165A3E] shadow-2xs"
           />
         </div>
 
-        <div className="flex gap-1 bg-slate-100 p-1 rounded-xl sm:rounded-2xl border border-slate-200 flex-shrink-0">
+        <div className="flex gap-1 bg-slate-100/90 p-1.5 rounded-2xl border border-slate-200/80 flex-shrink-0">
           {[
             { id: 'all', label: `${t('ckyc.filter_all', 'सभी')} (${members.length})` },
             { id: 'verified', label: `${t('ckyc.filter_verified', 'सत्यापित')} (${verifiedCount})` },
@@ -728,7 +731,7 @@ export default function CKYC({ group, onNavigate }) {
               key={flt.id}
               type="button"
               onClick={() => { playChime('tap'); setFilterStatus(flt.id); }}
-              className={`px-2.5 py-1.5 rounded-lg sm:rounded-xl text-[11px] font-bold transition-all truncate ${
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-bold transition-all truncate ${
                 filterStatus === flt.id
                   ? 'bg-white text-[#165A3E] shadow-xs'
                   : 'text-slate-600 hover:text-slate-900'
@@ -741,7 +744,7 @@ export default function CKYC({ group, onNavigate }) {
       </div>
 
       {/* 4. Members CKYC Cards List - Compact & Mobile Edge Friendly */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 w-full">
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 w-full">
         {filteredMembers.map((member) => {
           const isVerified = isMemberStrictlyVerified(member);
           const hasAadhaar = Boolean(member.aadhaarDoc);
@@ -751,9 +754,10 @@ export default function CKYC({ group, onNavigate }) {
           const hasPassbook = Boolean(member.bankPassbookDoc || member.accountNumber);
 
           return (
-            <div
+            <motion.div
+              whileHover={{ y: -2 }}
               key={member.id}
-              className="bg-white rounded-2xl p-3 sm:p-3.5 border border-slate-200/90 shadow-2xs hover:border-[#165A3E] transition-all flex flex-col justify-between gap-2.5 w-full overflow-hidden"
+              className="aquamorphic-glass rounded-[26px] p-3.5 sm:p-4 border border-slate-200/90 shadow-2xs hover:border-[#165A3E] transition-all flex flex-col justify-between gap-3 w-full overflow-hidden"
             >
               <div className="flex items-start justify-between gap-2 min-w-0">
                 <div className="flex items-center gap-2.5 min-w-0 flex-1">
@@ -762,12 +766,12 @@ export default function CKYC({ group, onNavigate }) {
                     <img
                       src={member.photoDoc}
                       alt={member.name}
-                      className="w-11 h-11 rounded-xl object-cover border-2 border-[#165A3E] shadow-xs flex-shrink-0 cursor-pointer"
+                      className="w-12 h-12 rounded-2xl object-cover border-2 border-[#165A3E] shadow-xs flex-shrink-0 cursor-pointer"
                       onClick={() => setPreviewDoc({ title: `${member.name} - फ़ोटो`, dataUrl: member.photoDoc })}
                     />
                   ) : (
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
+                      className="w-12 h-12 rounded-2xl flex items-center justify-center font-black text-white text-sm shadow-xs flex-shrink-0"
                       style={{ backgroundColor: member.avatarColor || '#165A3E' }}
                     >
                       {member.name.substring(0, 2).toUpperCase()}
@@ -780,12 +784,12 @@ export default function CKYC({ group, onNavigate }) {
                         {member.name}
                       </h3>
                       {member.role === 'leader' && (
-                        <span className="text-[8px] font-black text-[#165A3E] bg-emerald-100 px-1 py-0.5 rounded uppercase flex-shrink-0">
+                        <span className="text-[8px] font-black text-[#165A3E] bg-emerald-100 px-1.5 py-0.5 rounded-full uppercase flex-shrink-0">
                           {t('ckyc.role_leader', 'अध्यक्ष')}
                         </span>
                       )}
                       {member.role === 'treasurer' && (
-                        <span className="text-[8px] font-black text-[#E8892B] bg-amber-100 px-1 py-0.5 rounded uppercase flex-shrink-0">
+                        <span className="text-[8px] font-black text-[#E8892B] bg-amber-100 px-1.5 py-0.5 rounded-full uppercase flex-shrink-0">
                           {t('ckyc.role_treasurer', 'सचिव')}
                         </span>
                       )}
@@ -804,12 +808,12 @@ export default function CKYC({ group, onNavigate }) {
                 {/* Verification Badge */}
                 <div className="flex-shrink-0">
                   {isVerified ? (
-                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full border border-emerald-300">
+                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full border border-emerald-300">
                       <CheckCircle2 className="w-3 h-3 text-emerald-600 stroke-[2.5]" />
                       <span>{t('ckyc.verified', 'सत्यापित')}</span>
                     </span>
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-amber-100 text-amber-900 px-2 py-0.5 rounded-full border border-amber-300">
+                    <span className="inline-flex items-center gap-1 text-[9px] sm:text-[10px] font-black bg-amber-100 text-amber-900 px-2.5 py-0.5 rounded-full border border-amber-300">
                       <AlertCircle className="w-3 h-3 text-amber-600 stroke-[2.5]" />
                       <span>{t('ckyc.pending', 'सत्यापन अभी बाकी है')}</span>
                     </span>
@@ -818,45 +822,47 @@ export default function CKYC({ group, onNavigate }) {
               </div>
 
               {/* 5 Compact Document Status Checklist Pills */}
-              <div className="grid grid-cols-5 gap-1 pt-1.5 border-t border-slate-100 text-center">
-                <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+              <div className="grid grid-cols-5 gap-1.5 pt-1.5 border-t border-slate-100 text-center">
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                   {t('ckyc.badge_aadhaar', 'आधार')} {hasAadhaar ? '✓' : '✗'}
                 </div>
-                <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                   {member.hasNoPan ? 'F60 ✓' : `${t('ckyc.badge_pan', 'पैन')} ${hasPan ? '✓' : '✗'}`}
                 </div>
-                <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                   {t('ckyc.badge_photo', 'फ़ोटो')} {hasPhoto ? '✓' : '✗'}
                 </div>
-                <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                   {t('ckyc.badge_sign', 'हस्ताक्षर')} {hasSignature ? '✓' : '✗'}
                 </div>
-                <div className={`p-1 rounded-lg border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
+                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-50 text-slate-400 border-slate-200'}`}>
                   {t('ckyc.badge_bank', 'बैंक')} {hasPassbook ? '✓' : '✗'}
                 </div>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex items-center gap-1.5 pt-0.5">
-                <button
+              <div className="flex items-center gap-2 pt-0.5">
+                <motion.button
+                  whileTap={{ scale: 0.95 }}
                   type="button"
                   onClick={() => handleOpenMemberCKYC(member)}
-                  className="flex-1 min-w-0 py-1.5 px-2.5 rounded-xl bg-slate-100 hover:bg-[#165A3E] hover:text-white text-slate-800 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all active:scale-95 truncate"
+                  className="flex-1 min-w-0 py-2 px-3 rounded-2xl bg-slate-100 hover:bg-[#165A3E] hover:text-white text-slate-800 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-all truncate"
                 >
                   <Upload className="w-3.5 h-3.5 flex-shrink-0" />
                   <span className="truncate">{t('ckyc.upload_doc', 'दस्तावेज़ जोड़ें / सुधारें')}</span>
-                </button>
+                </motion.button>
 
-                <button
+                <motion.button
+                  whileTap={{ scale: 0.92 }}
                   type="button"
                   onClick={() => handleOpenMemberPdf(member)}
                   title={t('ckyc.view_pdf_in_app', 'ऐप में CKYC Dossier देखें')}
-                  className="p-1.5 rounded-xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-all active:scale-95 flex-shrink-0"
+                  className="p-2 rounded-2xl border border-slate-200 hover:bg-slate-100 text-slate-600 transition-all flex-shrink-0"
                 >
                   <FileText className="w-4 h-4 text-[#165A3E]" />
-                </button>
+                </motion.button>
               </div>
-            </div>
+            </motion.div>
           );
         })}
       </div>
