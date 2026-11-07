@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { motion, AnimatePresence } from 'framer-motion';
 import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
@@ -335,34 +336,44 @@ export default function AppShell({
         </main>
       </div>
 
-      {/* Mobile Bottom Navigation Bar (< 1024px) - 5 optimized tabs */}
-      <nav className="lg:hidden fixed bottom-0 left-0 right-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200/90 shadow-[0_-2px_12px_rgba(0,0,0,0.06)] px-1 pt-1 pb-1.5 safe-bottom-inset w-full max-w-full overflow-hidden">
-        <div className="grid grid-cols-5 gap-0.5 max-w-lg mx-auto w-full">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const active = currentTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => handleNavClick(item.id)}
-                className={`min-h-[52px] py-1 px-0.5 rounded-xl flex flex-col items-center justify-center transition-all select-none touch-manipulation focus:outline-none min-w-0 ${
-                  active
-                    ? 'text-[#165A3E] font-black'
-                    : 'text-slate-500 hover:text-slate-800 font-semibold'
-                }`}
-              >
-                <div className={`p-1.5 rounded-xl transition-colors ${active ? 'bg-emerald-100/90' : 'bg-transparent'}`}>
-                  <Icon className={`w-5 h-5 ${active ? 'stroke-[2.5] text-[#165A3E]' : 'stroke-[1.8]'}`} />
-                </div>
-                <span className="text-[9.5px] sm:text-[10.5px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
-                  {t(item.labelKey)}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
+      {/* Mobile Bottom Navigation Bar (< 1024px) - ColorOS Aquamorphic Floating Dock */}
+      <div className="lg:hidden fixed bottom-2 left-2 right-2 z-40 max-w-lg mx-auto safe-bottom-inset pointer-events-none">
+        <nav className="aquamorphic-glass-glow rounded-[26px] p-1.5 shadow-[0_12px_36px_-6px_rgba(22,90,62,0.18)] border border-white/80 pointer-events-auto">
+          <div className="grid grid-cols-5 gap-1 w-full relative">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const active = currentTab === item.id;
+              return (
+                <motion.button
+                  key={item.id}
+                  type="button"
+                  whileTap={{ scale: 0.9 }}
+                  transition={{ type: 'spring', stiffness: 450, damping: 28 }}
+                  onClick={() => handleNavClick(item.id)}
+                  className={`relative min-h-[50px] py-1 px-0.5 rounded-2xl flex flex-col items-center justify-center transition-colors select-none touch-manipulation focus:outline-none min-w-0 ${
+                    active
+                      ? 'text-[#165A3E] font-black'
+                      : 'text-slate-500 hover:text-slate-800 font-semibold'
+                  }`}
+                >
+                  {/* ColorOS Fluid Animated Active Pill Indicator */}
+                  {active && (
+                    <motion.div
+                      layoutId="activeDockPill"
+                      transition={{ type: 'spring', stiffness: 380, damping: 28 }}
+                      className="absolute inset-0 bg-emerald-100/90 rounded-2xl border border-emerald-300/60 shadow-xs -z-10"
+                    />
+                  )}
+                  <Icon className={`w-5 h-5 transition-transform ${active ? 'stroke-[2.5] scale-110 text-[#165A3E]' : 'stroke-[1.8]'}`} />
+                  <span className="text-[9.5px] sm:text-[10px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
+                    {t(item.labelKey)}
+                  </span>
+                </motion.button>
+              );
+            })}
+          </div>
+        </nav>
+      </div>
 
       {/* Global Toast */}
       <Toast />

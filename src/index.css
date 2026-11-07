@@ -70,3 +70,45 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   background: #CBD5E1;
   border-radius: 9999px;
 }
+
+/* ColorOS Aquamorphic & Fluid Surface Physics */
+.aquamorphic-bg {
+  background: radial-gradient(circle at 15% 15%, rgba(22, 90, 62, 0.08) 0%, transparent 45%),
+              radial-gradient(circle at 85% 20%, rgba(232, 137, 43, 0.07) 0%, transparent 40%),
+              radial-gradient(circle at 50% 80%, rgba(14, 165, 233, 0.06) 0%, transparent 50%),
+              #FCFAF7;
+}
+
+.aquamorphic-glass {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(20px) saturate(180%);
+  -webkit-backdrop-filter: blur(20px) saturate(180%);
+  border: 1px solid rgba(255, 255, 255, 0.7);
+  box-shadow: 0 10px 30px -5px rgba(22, 90, 62, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.02);
+}
+
+.aquamorphic-glass-glow {
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(24px) saturate(200%);
+  -webkit-backdrop-filter: blur(24px) saturate(200%);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 20px 40px -15px rgba(22, 90, 62, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.aquamorphic-pill {
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.65);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+}
+
+@keyframes colorosFloat {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-7px); }
+}
+
+.animate-coloros-float {
+  animation: colorosFloat 6s ease-in-out infinite;
+}

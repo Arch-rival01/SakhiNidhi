@@ -12,6 +12,10 @@
 import { db } from './db';
 
 function getSyncApiEndpoint() {
+  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_BACKEND_URL) {
+    const custom = import.meta.env.VITE_BACKEND_URL.replace(/\/+$/, '');
+    return `${custom}/api/sync`;
+  }
   if (typeof window !== 'undefined') {
     const origin = window.location.origin;
     // When running inside Android Capacitor local origin or offline file protocol, route to production domain

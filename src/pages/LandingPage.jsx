@@ -22,18 +22,41 @@ import {
   Heart,
   Calendar,
   HandCoins,
-  ShieldAlert
+  ShieldAlert,
+  Zap,
+  Layers,
+  Cpu
 } from 'lucide-react';
 import { showToast } from '../components/Toast';
 import { playChime, triggerHaptic } from '../lib/voice';
 
+// ColorOS Aquamorphic Spring Physics Constants
+const colorOsSpring = {
+  type: 'spring',
+  stiffness: 320,
+  damping: 26,
+  mass: 0.85
+};
+
+const colorOsGentle = {
+  type: 'spring',
+  stiffness: 220,
+  damping: 22
+};
+
+const colorOsSnappy = {
+  type: 'spring',
+  stiffness: 450,
+  damping: 30
+};
+
 export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp }) {
-  const [activeTab, setActiveTab] = useState('meeting');
+  const [activePreviewTab, setActivePreviewTab] = useState('meeting');
 
   const handleDirectApkDownload = () => {
     playChime('cash');
     triggerHaptic('success');
-    showToast('Android APK डाउनलोड हो रहा है...', 'success');
+    showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
     const link = document.createElement('a');
     link.href = '/downloads/sakhinidhi.apk';
     link.download = 'SakhiNidhi.apk';
@@ -58,125 +81,180 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
   };
 
   return (
-    <div className="min-h-screen bg-[#FDFCFB] text-slate-800 font-sans selection:bg-[#165A3E] selection:text-white">
-      {/* 1. TOP STICKY NAVBAR */}
-      <nav className="sticky top-0 z-50 bg-white/90 backdrop-blur-md border-b border-slate-200/80 shadow-xs">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
+    <div className="min-h-screen aquamorphic-bg text-slate-800 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-hidden">
+      {/* Dynamic Ambient Background Water-Glow Orbs (ColorOS Aquamorphic depth) */}
+      <div className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full bg-emerald-300/20 blur-[130px] pointer-events-none animate-coloros-float" />
+      <div className="absolute top-[25%] right-[-10%] w-[500px] h-[500px] rounded-full bg-amber-300/15 blur-[120px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-3s' }} />
+      <div className="absolute bottom-[10%] left-[20%] w-[600px] h-[600px] rounded-full bg-sky-300/15 blur-[140px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-5s' }} />
+
+      {/* 1. FLOATING COLOROS AQUAMORPHIC NAVBAR */}
+      <header className="sticky top-4 z-50 px-4 sm:px-6 max-w-6xl mx-auto">
+        <motion.nav
+          initial={{ y: -30, opacity: 0 }}
+          animate={{ y: 0, opacity: 1 }}
+          transition={colorOsSpring}
+          className="aquamorphic-glass-glow rounded-[28px] px-4 sm:px-6 h-16 flex items-center justify-between shadow-[0_12px_40px_-10px_rgba(22,90,62,0.1)]"
+        >
           {/* Logo & Brand */}
-          <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#165A3E] to-[#0E3D2A] text-white flex items-center justify-center font-black text-xl shadow-xs">
+          <motion.div
+            whileHover={{ scale: 1.02 }}
+            whileTap={{ scale: 0.98 }}
+            className="flex items-center gap-3 cursor-pointer"
+            onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          >
+            <div className="w-10 h-10 rounded-2xl bg-gradient-to-br from-[#165A3E] via-[#1b6b4a] to-[#0E3D2A] text-white flex items-center justify-center font-black text-xl shadow-[0_4px_16px_rgba(22,90,62,0.3)]">
               ₹
             </div>
             <div>
               <span className="font-black text-lg tracking-tight text-slate-900 block leading-tight">
                 सखीनिधि <span className="text-[#165A3E] font-extrabold text-sm sm:text-base">(SakhiNidhi)</span>
               </span>
-              <span className="text-[10px] text-emerald-800 font-bold block">
+              <span className="text-[10px] text-emerald-800 font-bold block tracking-wide">
                 Idea Tribe 2026 • Women-led Enterprises
               </span>
             </div>
-          </div>
+          </motion.div>
 
-          {/* Nav Links */}
-          <div className="flex items-center gap-3 sm:gap-5">
-            <div className="hidden md:flex items-center gap-6 text-xs font-bold text-slate-600">
-              <button type="button" onClick={scrollToAbout} className="hover:text-[#165A3E] transition-colors">
-                About Project
-              </button>
-              <button type="button" onClick={scrollToFeatures} className="hover:text-[#165A3E] transition-colors">
-                Key Features
-              </button>
-              <button type="button" onClick={scrollToInstall} className="hover:text-[#165A3E] transition-colors">
-                Install Guide
-              </button>
-            </div>
-
+          {/* Center Nav Links (Pills with fluid hover) */}
+          <div className="hidden md:flex items-center gap-2 p-1 rounded-full bg-slate-100/60 backdrop-blur-md border border-white/50 text-xs font-bold text-slate-600">
             <button
               type="button"
-              onClick={onPreviewApp}
-              className="hidden sm:flex h-9 px-3.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-[#165A3E] font-bold text-xs items-center gap-1.5 border border-emerald-200/80 transition-all active:scale-95"
+              onClick={scrollToAbout}
+              className="px-4 py-2 rounded-full hover:bg-white hover:text-[#165A3E] hover:shadow-xs transition-all active:scale-95"
             >
-              <Smartphone className="w-3.5 h-3.5" />
-              <span>Launch Web App</span>
+              About Platform
             </button>
-
-            <a
-              href="/downloads/sakhinidhi.apk"
-              download="SakhiNidhi.apk"
-              className="h-9 sm:h-10 px-4 sm:px-5 rounded-xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-xs sm:text-sm flex items-center gap-1.5 shadow-sm active:scale-95 transition-all cursor-pointer"
+            <button
+              type="button"
+              onClick={scrollToFeatures}
+              className="px-4 py-2 rounded-full hover:bg-white hover:text-[#165A3E] hover:shadow-xs transition-all active:scale-95"
             >
-              <Download className="w-4 h-4 stroke-[2.4]" />
-              <span>Download APK</span>
-            </a>
+              Features
+            </button>
+            <button
+              type="button"
+              onClick={scrollToInstall}
+              className="px-4 py-2 rounded-full hover:bg-white hover:text-[#165A3E] hover:shadow-xs transition-all active:scale-95"
+            >
+              Installation
+            </button>
           </div>
-        </div>
-      </nav>
 
-      {/* 2. HERO SECTION WITH MODERN PHONE MOCKUP */}
-      <section className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 px-4 sm:px-6 overflow-hidden">
-        {/* Decorative soft glow backgrounds */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full max-w-7xl h-[500px] bg-gradient-to-b from-emerald-100/40 via-amber-50/30 to-transparent -z-10 blur-3xl pointer-events-none" />
+          {/* Right Action Buttons */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.03, y: -1 }}
+              whileTap={{ scale: 0.96 }}
+              transition={colorOsSnappy}
+              onClick={onPreviewApp}
+              className="hidden sm:flex h-10 px-4 rounded-2xl bg-white/80 hover:bg-white text-[#165A3E] font-bold text-xs items-center gap-1.5 border border-emerald-200/60 shadow-xs"
+            >
+              <Smartphone className="w-4 h-4 text-[#165A3E]" />
+              <span>Launch Web App</span>
+            </motion.button>
 
-        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-8 items-center">
+            <motion.button
+              type="button"
+              whileHover={{ scale: 1.04, y: -2 }}
+              whileTap={{ scale: 0.95 }}
+              transition={colorOsSnappy}
+              onClick={handleDirectApkDownload}
+              className="h-10 px-5 rounded-2xl bg-gradient-to-r from-[#165A3E] to-[#124933] text-white font-black text-xs sm:text-sm flex items-center gap-2 shadow-[0_8px_20px_rgba(22,90,62,0.25)] cursor-pointer"
+            >
+              <Download className="w-4 h-4 stroke-[2.5]" />
+              <span>Download APK</span>
+            </motion.button>
+          </div>
+        </motion.nav>
+      </header>
+
+      {/* 2. HERO SECTION WITH COLOROS FLUID CARDS & INTERACTIVE MOCKUP */}
+      <section className="relative pt-12 pb-16 sm:pt-20 sm:pb-24 px-4 sm:px-6">
+        <div className="max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-8 items-center">
           {/* Left Hero Content */}
-          <div className="lg:col-span-7 text-center lg:text-left space-y-5">
-            <div className="inline-flex items-center gap-2 bg-gradient-to-r from-emerald-50 to-amber-50 border border-emerald-200/80 text-[#165A3E] px-4 py-1.5 rounded-full text-xs font-bold shadow-2xs">
-              <span className="flex h-2 w-2 rounded-full bg-emerald-600 animate-pulse" />
-              <span>Idea Tribe 2026 Hackathon • Women-led Enterprises</span>
-            </div>
+          <motion.div
+            initial={{ opacity: 0, x: -30 }}
+            animate={{ opacity: 1, x: 0 }}
+            transition={colorOsGentle}
+            className="lg:col-span-7 text-center lg:text-left space-y-6"
+          >
+            {/* Pulsing Pill Badge */}
+            <motion.div
+              initial={{ scale: 0.9, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={colorOsSpring}
+              className="inline-flex items-center gap-2 aquamorphic-pill px-4 py-2 text-xs font-bold text-[#165A3E] shadow-2xs"
+            >
+              <span className="flex h-2.5 w-2.5 rounded-full bg-emerald-500 animate-ping" />
+              <span>Idea Tribe 2026 • Digital Financial Swaraj</span>
+            </motion.div>
 
-            <h1 className="text-3xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.15] tracking-tight">
-              Digital Financial Swaraj for{' '}
-              <span className="bg-gradient-to-r from-[#165A3E] to-[#22865d] bg-clip-text text-transparent">
-                Tribal Women SHGs
+            {/* Headline */}
+            <h1 className="text-4xl sm:text-5xl lg:text-6xl font-black text-slate-900 leading-[1.12] tracking-tight">
+              Fluid, Offline-First Accounting for{' '}
+              <span className="bg-gradient-to-r from-[#165A3E] via-[#1f7c55] to-[#E8892B] bg-clip-text text-transparent">
+                Rural Women SHGs
               </span>
             </h1>
 
+            {/* Subheading */}
             <p className="text-sm sm:text-lg text-slate-600 font-medium leading-relaxed max-w-xl mx-auto lg:mx-0">
-              An offline-first, audio-guided micro-accounting app built for Self-Help Groups in Jharkhand. Distributed as a free, lightweight native Android APK running 100% without internet.
+              Transforming tribal Self-Help Group meetings into verifiable, dispute-free digital books. 100% offline, audio-guided in 5 indigenous languages, and distributed as a free native Android APK.
             </p>
 
-            {/* CTAs */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3.5 pt-2">
-              <a
-                href="/downloads/sakhinidhi.apk"
-                download="SakhiNidhi.apk"
-                className="min-h-[50px] px-6 py-3.5 rounded-2xl bg-[#E8892B] hover:bg-[#d97706] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-md shadow-amber-900/10 active:scale-97 transition-all cursor-pointer"
+            {/* CTAs with Spring Physics */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 pt-2">
+              <motion.button
+                type="button"
+                whileHover={{ scale: 1.03, y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                transition={colorOsSnappy}
+                onClick={handleDirectApkDownload}
+                className="min-h-[52px] px-7 py-3.5 rounded-3xl bg-gradient-to-r from-[#E8892B] to-[#d4781e] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[0_10px_25px_-5px_rgba(232,137,43,0.4)] cursor-pointer"
               >
                 <Download className="w-5 h-5 stroke-[2.5]" />
                 <span>Download Android APK</span>
-              </a>
+              </motion.button>
 
-              <button
+              <motion.button
                 type="button"
+                whileHover={{ scale: 1.03, y: -2 }}
+                whileTap={{ scale: 0.96 }}
+                transition={colorOsSnappy}
                 onClick={onPreviewApp}
-                className="min-h-[50px] px-5 py-3.5 rounded-2xl bg-white hover:bg-slate-50 text-slate-800 font-bold text-sm sm:text-base flex items-center justify-center gap-2 border border-slate-200 shadow-2xs active:scale-97 transition-all"
+                className="min-h-[52px] px-6 py-3.5 rounded-3xl aquamorphic-glass hover:bg-white text-slate-800 font-bold text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-xs"
               >
                 <Play className="w-4 h-4 text-[#165A3E] fill-[#165A3E]" />
                 <span>Try Demo in Browser</span>
-              </button>
+              </motion.button>
             </div>
 
-            {/* Badges Bar */}
-            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-3 pt-3 text-xs font-semibold text-slate-500">
-              <span className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
+            {/* Badges Bar (ColorOS Frosted Pills) */}
+            <div className="flex flex-wrap items-center justify-center lg:justify-start gap-2.5 pt-2 text-xs font-semibold text-slate-600">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3.5 py-1.5 shadow-2xs">
                 <WifiOff className="w-4 h-4 text-emerald-600" />
-                <span>100% Offline (Zero Network)</span>
+                <span>100% Offline (No Internet)</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3.5 py-1.5 shadow-2xs">
                 <Volume2 className="w-4 h-4 text-[#E8892B]" />
-                <span>Voice Audio & Hindi Parser</span>
+                <span>Audio Read-Aloud Voice</span>
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-white px-3 py-1.5 rounded-xl border border-slate-200/80 shadow-2xs">
+              <span className="inline-flex items-center gap-1.5 aquamorphic-pill px-3.5 py-1.5 shadow-2xs">
                 <Globe className="w-4 h-4 text-blue-600" />
                 <span>Ol Chiki (ᱥᱟᱱᱛᱟᱲᱤ) & Ho</span>
               </span>
             </div>
-          </div>
+          </motion.div>
 
-          {/* Right Phone Mockup */}
-          <div className="lg:col-span-5 flex justify-center">
-            <div className="relative w-full max-w-[320px] sm:max-w-[340px] bg-slate-900 p-3 rounded-[42px] shadow-2xl border-4 border-slate-800 ring-1 ring-slate-700/50">
+          {/* Right Phone Mockup with Butter-Smooth Interactive Screen */}
+          <motion.div
+            initial={{ opacity: 0, scale: 0.9, y: 20 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            transition={colorOsSpring}
+            className="lg:col-span-5 flex justify-center"
+          >
+            <div className="relative w-full max-w-[330px] sm:max-w-[350px] bg-slate-900 p-3 rounded-[46px] shadow-[0_25px_60px_-15px_rgba(15,23,42,0.4)] border-4 border-slate-800 ring-1 ring-slate-700/50">
               {/* Phone Speaker & Camera Notch */}
               <div className="absolute top-4 left-1/2 -translate-x-1/2 w-28 h-4 bg-slate-900 rounded-full z-20 flex items-center justify-center gap-2">
                 <div className="w-10 h-1 bg-slate-800 rounded-full" />
@@ -184,9 +262,9 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
               </div>
 
               {/* Phone Screen Container */}
-              <div className="relative bg-[#F8F9FA] rounded-[34px] overflow-hidden border border-slate-300/40 text-slate-900 text-left pt-6 pb-4">
-                {/* Simulated App Header */}
-                <div className="bg-[#165A3E] text-white px-4 py-3 flex items-center justify-between">
+              <div className="relative bg-[#F8F9FA] rounded-[38px] overflow-hidden border border-slate-300/40 text-slate-900 text-left pt-6 pb-4">
+                {/* Simulated Header */}
+                <div className="bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white px-4 py-3 flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <div className="w-7 h-7 rounded-lg bg-[#E8892B] flex items-center justify-center font-black text-sm text-white">
                       ₹
@@ -196,80 +274,160 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                       <div className="text-[9px] text-emerald-200 mt-0.5">सुंदरनगर • 12 सदस्य</div>
                     </div>
                   </div>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse" />
                 </div>
 
-                {/* Simulated Content */}
+                {/* Interactive Simulated Tabs */}
                 <div className="p-3.5 space-y-3">
-                  {/* Balance Card */}
-                  <div className="bg-gradient-to-br from-[#165A3E] to-[#0E3D2A] text-white rounded-2xl p-4 shadow-sm">
-                    <span className="text-[10px] font-bold text-emerald-200 uppercase">समूह कुल कोष (Balance)</span>
-                    <div className="text-2xl font-black mt-0.5">₹48,500</div>
-                    <div className="mt-2 pt-2 border-t border-emerald-600/50 flex justify-between text-[10px] text-emerald-100">
-                      <span>बचत: ₹36,000</span>
-                      <span className="text-amber-300">ऋण बाकी: ₹12,500</span>
-                    </div>
+                  {/* Interactive Tab Switcher */}
+                  <div className="flex items-center gap-1 p-1 bg-slate-200/80 rounded-xl text-[10px] font-bold text-slate-600">
+                    <button
+                      type="button"
+                      onClick={() => setActivePreviewTab('meeting')}
+                      className={`flex-1 py-1 rounded-lg transition-all ${activePreviewTab === 'meeting' ? 'bg-white text-[#165A3E] shadow-2xs' : 'hover:text-slate-900'}`}
+                    >
+                      बैठक
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActivePreviewTab('loans')}
+                      className={`flex-1 py-1 rounded-lg transition-all ${activePreviewTab === 'loans' ? 'bg-white text-[#165A3E] shadow-2xs' : 'hover:text-slate-900'}`}
+                    >
+                      ऋण
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setActivePreviewTab('ckyc')}
+                      className={`flex-1 py-1 rounded-lg transition-all ${activePreviewTab === 'ckyc' ? 'bg-white text-[#165A3E] shadow-2xs' : 'hover:text-slate-900'}`}
+                    >
+                      CKYC
+                    </button>
                   </div>
 
-                  {/* Member Attendance Simulation */}
-                  <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs space-y-2">
-                    <div className="flex items-center justify-between text-xs font-bold text-slate-800">
-                      <span>साप्ताहिक बैठक (Weekly Roll Call)</span>
-                      <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-black">
-                        11/12 Present
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-4 gap-1.5 text-center">
-                      <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
-                        <div className="w-7 h-7 mx-auto rounded-full bg-[#165A3E] text-white font-black text-[10px] flex items-center justify-center">
-                          SH
+                  <AnimatePresence mode="wait">
+                    {activePreviewTab === 'meeting' && (
+                      <motion.div
+                        key="meeting"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={colorOsSnappy}
+                        className="space-y-2.5"
+                      >
+                        {/* Balance Card */}
+                        <div className="bg-gradient-to-br from-[#165A3E] to-[#0E3D2A] text-white rounded-2xl p-4 shadow-sm">
+                          <span className="text-[10px] font-bold text-emerald-200 uppercase">समूह कुल कोष (Fund Balance)</span>
+                          <div className="text-2xl font-black mt-0.5">₹48,500</div>
+                          <div className="mt-2 pt-2 border-t border-emerald-600/50 flex justify-between text-[10px] text-emerald-100">
+                            <span>बचत: ₹36,000</span>
+                            <span className="text-amber-300">ऋण बकाया: ₹12,500</span>
+                          </div>
                         </div>
-                        <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">सीता</span>
-                        <span className="text-[8px] font-black text-emerald-700">₹100</span>
-                      </div>
 
-                      <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
-                        <div className="w-7 h-7 mx-auto rounded-full bg-amber-600 text-white font-black text-[10px] flex items-center justify-center">
-                          PM
+                        {/* Member Roll Call Simulation */}
+                        <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs space-y-2">
+                          <div className="flex items-center justify-between text-xs font-bold text-slate-800">
+                            <span>साप्ताहिक बैठक हाजिरी</span>
+                            <span className="text-[10px] text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full font-black">
+                              11/12 Present
+                            </span>
+                          </div>
+                          <div className="grid grid-cols-4 gap-1.5 text-center">
+                            <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
+                              <div className="w-7 h-7 mx-auto rounded-full bg-[#165A3E] text-white font-black text-[10px] flex items-center justify-center">SH</div>
+                              <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">सीता</span>
+                              <span className="text-[8px] font-black text-emerald-700">₹100</span>
+                            </div>
+                            <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
+                              <div className="w-7 h-7 mx-auto rounded-full bg-amber-600 text-white font-black text-[10px] flex items-center justify-center">PM</div>
+                              <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">पार्वती</span>
+                              <span className="text-[8px] font-black text-emerald-700">₹100</span>
+                            </div>
+                            <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
+                              <div className="w-7 h-7 mx-auto rounded-full bg-purple-600 text-white font-black text-[10px] flex items-center justify-center">MS</div>
+                              <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">मालोती</span>
+                              <span className="text-[8px] font-black text-emerald-700">₹100</span>
+                            </div>
+                            <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
+                              <div className="w-7 h-7 mx-auto rounded-full bg-blue-600 text-white font-black text-[10px] flex items-center justify-center">ST</div>
+                              <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">सुमित्रा</span>
+                              <span className="text-[8px] font-black text-emerald-700">₹100</span>
+                            </div>
+                          </div>
                         </div>
-                        <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">पार्वती</span>
-                        <span className="text-[8px] font-black text-emerald-700">₹100</span>
-                      </div>
+                      </motion.div>
+                    )}
 
-                      <div className="p-1.5 bg-emerald-50 rounded-xl border border-emerald-300">
-                        <div className="w-7 h-7 mx-auto rounded-full bg-purple-600 text-white font-black text-[10px] flex items-center justify-center">
-                          MK
+                    {activePreviewTab === 'loans' && (
+                      <motion.div
+                        key="loans"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={colorOsSnappy}
+                        className="space-y-2.5"
+                      >
+                        <div className="bg-amber-50 rounded-2xl p-3.5 border border-amber-200">
+                          <span className="text-[10px] font-black text-amber-900 uppercase">चालू ऋण (Active Loans)</span>
+                          <div className="text-xl font-black text-amber-950 mt-0.5">₹12,500 (3 सदस्य)</div>
+                          <p className="text-[10px] text-amber-800 mt-1">ब्याज दर: 2% मासिक • ऑटो-रिपेमेंट किश्त गणना</p>
                         </div>
-                        <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">मालोती</span>
-                        <span className="text-[8px] font-black text-emerald-700">₹100</span>
-                      </div>
+                        <div className="bg-white rounded-2xl p-3 border border-slate-200 shadow-2xs space-y-1.5 text-xs">
+                          <div className="flex justify-between items-center font-bold">
+                            <span>सीता हांसदा (बकरी पालन)</span>
+                            <span className="text-emerald-700 font-black">₹5,000</span>
+                          </div>
+                          <div className="flex justify-between items-center text-[10px] text-slate-500">
+                            <span>किश्त: ₹1,250 + ₹100 ब्याज</span>
+                            <span className="bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-bold">नियमित</span>
+                          </div>
+                        </div>
+                      </motion.div>
+                    )}
 
-                      <div className="p-1.5 bg-rose-50 rounded-xl border border-rose-300">
-                        <div className="w-7 h-7 mx-auto rounded-full bg-slate-400 text-white font-black text-[10px] flex items-center justify-center">
-                          SS
+                    {activePreviewTab === 'ckyc' && (
+                      <motion.div
+                        key="ckyc"
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        exit={{ opacity: 0, y: -10 }}
+                        transition={colorOsSnappy}
+                        className="space-y-2.5"
+                      >
+                        <div className="bg-emerald-50 rounded-2xl p-3.5 border border-emerald-200">
+                          <span className="text-[10px] font-black text-emerald-900 uppercase">NABARD CKYC स्थिति</span>
+                          <div className="text-xl font-black text-[#165A3E] mt-0.5">10/12 सदस्य सत्यापित</div>
+                          <p className="text-[10px] text-emerald-700 mt-1">आधार, फ़ोटो व डिजिटल हस्ताक्षर संलग्न</p>
                         </div>
-                        <span className="text-[9px] font-bold text-slate-700 block truncate mt-1">सुमित्रा</span>
-                        <span className="text-[8px] font-black text-rose-600">बाकी</span>
-                      </div>
-                    </div>
-                  </div>
+                        <div className="bg-white rounded-2xl p-2.5 border border-slate-200 flex items-center justify-between text-xs">
+                          <div className="flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                            <div>
+                              <div className="font-bold">सत्यापित CKYC Dossier</div>
+                              <div className="text-[9px] text-slate-400">बैंक लिंकेज तैयार</div>
+                            </div>
+                          </div>
+                          <span className="text-[10px] font-black bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded-full">Valid</span>
+                        </div>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
 
                   {/* Credit Score Gauge Simulation */}
-                  <div className="bg-amber-50/80 rounded-2xl p-3 border border-amber-200 flex items-center justify-between">
+                  <div className="aquamorphic-glass rounded-2xl p-3 border border-slate-200 flex items-center justify-between">
                     <div>
-                      <span className="text-[10px] font-black text-amber-900 uppercase">समूह क्रेडिट स्कोर</span>
-                      <div className="text-lg font-black text-[#165A3E]">82 / 100</div>
+                      <span className="text-[10px] font-black text-slate-700 uppercase">समूह क्रेडिट स्कोर</span>
+                      <div className="text-lg font-black text-[#165A3E]">82 / 100 (A+)</div>
                       <span className="text-[9px] text-emerald-700 font-bold">बैंक लोन हेतु उत्तम स्थिति</span>
                     </div>
-                    <div className="w-10 h-10 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs">
+                    <div className="w-10 h-10 rounded-2xl bg-[#165A3E] text-white flex items-center justify-center font-black text-xs shadow-xs">
                       A+
                     </div>
                   </div>
                 </div>
 
                 {/* Bottom App Bar Simulation */}
-                <div className="mt-2 bg-white border-t border-slate-200 px-3 py-2 flex justify-around text-center text-[9px] font-bold text-slate-400">
+                <div className="mt-1 bg-white/90 border-t border-slate-200 px-3 py-2 flex justify-around text-center text-[9px] font-bold text-slate-400">
                   <div className="text-[#165A3E]">
                     <div className="w-1.5 h-1.5 rounded-full bg-[#165A3E] mx-auto mb-0.5" />
                     <span>होम</span>
@@ -280,182 +438,225 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* 3. IMPACT STATS SECTION */}
-      <section id="about-section" className="py-12 px-4 sm:px-6 bg-slate-50 border-y border-slate-200/80">
-        <div className="max-w-6xl mx-auto space-y-8">
-          <div className="text-center space-y-2 max-w-2xl mx-auto">
-            <h2 className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+      {/* 3. IMPACT STATS SECTION WITH AQUAMORPHIC GLASS CARDS */}
+      <section id="about-section" className="py-16 px-4 sm:px-6 relative">
+        <div className="max-w-6xl mx-auto space-y-10">
+          <div className="text-center space-y-3 max-w-2xl mx-auto">
+            <span className="text-xs font-bold text-[#165A3E] uppercase tracking-wider bg-emerald-50 px-3.5 py-1.5 rounded-full">
+              Mission & Impact
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
               Built for Jharkhand's Tribal Livelihoods
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium">
-              Transforming traditional informal paper registers into verifiable, dispute-free digital books.
+            <p className="text-sm text-slate-600 font-medium">
+              Bridging the digital divide for 35 Lakh+ tribal women who save weekly in remote village tolas.
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-              <div className="text-3xl font-black text-[#165A3E] mb-1">3.2 Lakh+</div>
-              <div className="text-sm font-bold text-slate-800">Tribal SHGs in Jharkhand</div>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Operating under JSLPS across 24 districts, with weekly savings in remote village tolas.
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
+            <motion.div
+              whileHover={{ y: -6, transition: colorOsSnappy }}
+              className="aquamorphic-glass p-6 rounded-3xl space-y-2"
+            >
+              <div className="text-3xl sm:text-4xl font-black text-[#165A3E]">3.2 Lakh+</div>
+              <div className="text-sm font-bold text-slate-900">Tribal SHGs in Jharkhand</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Operating under JSLPS across 24 districts, with weekly savings in remote tolas.
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-              <div className="text-3xl font-black text-[#E8892B] mb-1">35 Lakh+</div>
-              <div className="text-sm font-bold text-slate-800">Rural Women Members</div>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Empowering women through collective micro-savings, internal lending, and micro-enterprises.
+            <motion.div
+              whileHover={{ y: -6, transition: colorOsSnappy }}
+              className="aquamorphic-glass p-6 rounded-3xl space-y-2"
+            >
+              <div className="text-3xl sm:text-4xl font-black text-[#E8892B]">35 Lakh+</div>
+              <div className="text-sm font-bold text-slate-900">Rural Women Members</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Empowering women through micro-savings, internal lending, and micro-enterprises.
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-              <div className="text-3xl font-black text-blue-700 mb-1">0 Server Cost</div>
-              <div className="text-sm font-bold text-slate-800">Client-Side Architecture</div>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                Full offline Dexie IndexedDB storage with zero mandatory server dependencies or monthly API bills.
+            <motion.div
+              whileHover={{ y: -6, transition: colorOsSnappy }}
+              className="aquamorphic-glass p-6 rounded-3xl space-y-2"
+            >
+              <div className="text-3xl sm:text-4xl font-black text-sky-600">0 Server Cost</div>
+              <div className="text-sm font-bold text-slate-900">Offline-First Engine</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                Runs on local Dexie storage. Zero mandatory server bills or monthly API dependencies.
               </p>
-            </div>
+            </motion.div>
 
-            <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-2xs">
-              <div className="text-3xl font-black text-purple-700 mb-1">100 / 100</div>
-              <div className="text-sm font-bold text-slate-800">Audited Credit Score</div>
-              <p className="text-xs text-slate-500 mt-1 leading-relaxed">
-                6-parameter scoring enables commercial banks to evaluate SHGs without cumbersome paper audits.
+            <motion.div
+              whileHover={{ y: -6, transition: colorOsSnappy }}
+              className="aquamorphic-glass p-6 rounded-3xl space-y-2"
+            >
+              <div className="text-3xl sm:text-4xl font-black text-purple-600">100 / 100</div>
+              <div className="text-sm font-bold text-slate-900">Bank Credit Score</div>
+              <p className="text-xs text-slate-500 leading-relaxed">
+                6-parameter scoring enables commercial banks to sanction credit linkage instantly.
               </p>
-            </div>
+            </motion.div>
           </div>
         </div>
       </section>
 
-      {/* 4. INTERACTIVE 4 PILLARS OF LOW-LITERACY DESIGN */}
-      <section id="features-section" className="py-14 sm:py-20 px-4 sm:px-6 max-w-6xl mx-auto space-y-10">
-        <div className="text-center space-y-2 max-w-2xl mx-auto">
-          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-emerald-50 px-3 py-1 rounded-full uppercase">
+      {/* 4. 4 PILLARS OF HUMAN-CENTERED DESIGN (ColorOS Interactive Cards) */}
+      <section id="features-section" className="py-16 sm:py-24 px-4 sm:px-6 max-w-6xl mx-auto space-y-12">
+        <div className="text-center space-y-3 max-w-2xl mx-auto">
+          <div className="inline-flex items-center gap-1.5 text-xs font-bold text-[#165A3E] bg-emerald-50 px-3.5 py-1.5 rounded-full uppercase">
             Human-Centered Engineering
           </div>
-          <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
-            Designed for Low-Literacy & Tribal Languages
+          <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
+            Designed for Low-Literacy & Indigenous Dialects
           </h2>
-          <p className="text-xs sm:text-sm text-slate-600 font-medium">
-            Designed from field observations of weekly Self-Help Group meetings in tribal villages.
+          <p className="text-sm text-slate-600 font-medium">
+            Designed from direct field observations of weekly Self-Help Group meetings in tribal villages.
           </p>
         </div>
 
         {/* Feature Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
           {/* Card 1 */}
-          <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+          <motion.div
+            whileHover={{ y: -8, scale: 1.01 }}
+            transition={colorOsSnappy}
+            className="aquamorphic-glass p-6 rounded-[30px] flex flex-col justify-between"
+          >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#165A3E] flex items-center justify-center mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-50 text-[#165A3E] flex items-center justify-center mb-5 shadow-xs">
                 <Users className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <h3 className="font-extrabold text-base text-slate-900 mb-1.5">Avatar-First UI</h3>
+              <h3 className="font-extrabold text-base text-slate-900 mb-2">Avatar-First UI</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 No complex dropdowns or small form fields. Every member has a clear face avatar with color-coded initials. Attendance is marked with a single tap.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] font-bold text-emerald-800 flex items-center gap-1">
+            <div className="mt-5 pt-3 border-t border-slate-100 text-[11px] font-bold text-emerald-800 flex items-center gap-1">
               <span>Single-tap roll call</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 2 */}
-          <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+          <motion.div
+            whileHover={{ y: -8, scale: 1.01 }}
+            transition={colorOsSnappy}
+            className="aquamorphic-glass p-6 rounded-[30px] flex flex-col justify-between"
+          >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-[#E8892B] flex items-center justify-center mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 text-[#E8892B] flex items-center justify-center mb-5 shadow-xs">
                 <Volume2 className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <h3 className="font-extrabold text-base text-slate-900 mb-1.5">Voice & Instant Chime</h3>
+              <h3 className="font-extrabold text-base text-slate-900 mb-2">Voice & Instant Chime</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Every calculation and balance speaks aloud. Spoken Hindi number phrases like <em>"do sau"</em> or <em>"paanch sau"</em> automatically transcribe into ₹200 and ₹500.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] font-bold text-[#E8892B] flex items-center gap-1">
+            <div className="mt-5 pt-3 border-t border-slate-100 text-[11px] font-bold text-[#E8892B] flex items-center gap-1">
               <span>Zero-lag audio feedback</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 3 */}
-          <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+          <motion.div
+            whileHover={{ y: -8, scale: 1.01 }}
+            transition={colorOsSnappy}
+            className="aquamorphic-glass p-6 rounded-[30px] flex flex-col justify-between"
+          >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mb-5 shadow-xs">
                 <CheckCircle2 className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <h3 className="font-extrabold text-base text-slate-900 mb-1.5">Triple Confirmation</h3>
+              <h3 className="font-extrabold text-base text-slate-900 mb-2">Triple Confirmation</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
-                Financial trust is critical. Every savings entry and loan repayment triggers triple confirmation: an animated green tick mark, audio read-back, and device vibration.
+                Financial trust is critical. Every savings entry triggers triple confirmation: an animated green tick mark, audio read-back, and device vibration.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] font-bold text-blue-700 flex items-center gap-1">
+            <div className="mt-5 pt-3 border-t border-slate-100 text-[11px] font-bold text-blue-700 flex items-center gap-1">
               <span>Sight • Sound • Haptic</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </div>
-          </div>
+          </motion.div>
 
           {/* Card 4 */}
-          <div className="bg-white p-5 rounded-3xl border border-slate-200/90 shadow-2xs hover:shadow-md transition-all flex flex-col justify-between">
+          <motion.div
+            whileHover={{ y: -8, scale: 1.01 }}
+            transition={colorOsSnappy}
+            className="aquamorphic-glass p-6 rounded-[30px] flex flex-col justify-between"
+          >
             <div>
-              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center mb-4">
+              <div className="w-12 h-12 rounded-2xl bg-purple-50 text-purple-700 flex items-center justify-center mb-5 shadow-xs">
                 <Globe className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <h3 className="font-extrabold text-base text-slate-900 mb-1.5">Ol Chiki & Indigenous Languages</h3>
+              <h3 className="font-extrabold text-base text-slate-900 mb-2">Ol Chiki & Indigenous Scripts</h3>
               <p className="text-xs text-slate-600 leading-relaxed">
                 Full multilingual support for Santhali (Ol Chiki ᱥᱟᱱᱛᱟᱲᱤ), Ho (ᱦᱳ), Mundari (ᱢᱩᱱᱰᱟᱨᱤ), Hindi, and English with Google Noto Sans typography.
               </p>
             </div>
-            <div className="mt-4 pt-3 border-t border-slate-100 text-[11px] font-bold text-purple-800 flex items-center gap-1">
+            <div className="mt-5 pt-3 border-t border-slate-100 text-[11px] font-bold text-purple-800 flex items-center gap-1">
               <span>5 language engines</span>
               <ChevronRight className="w-3.5 h-3.5" />
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
       {/* 5. DOWNLOAD APK & INSTALLATION HUB */}
-      <section id="install-section" className="py-14 sm:py-20 px-4 sm:px-6 bg-slate-50 border-t border-slate-200/80">
+      <section id="install-section" className="py-16 sm:py-24 px-4 sm:px-6 relative">
         <div className="max-w-4xl mx-auto space-y-8">
-          <div className="text-center space-y-2">
-            <h2 className="text-2xl sm:text-4xl font-black text-slate-900 tracking-tight">
+          <div className="text-center space-y-3">
+            <span className="text-xs font-bold text-emerald-800 uppercase tracking-wider bg-emerald-50 px-3.5 py-1.5 rounded-full">
+              Verified Production APK
+            </span>
+            <h2 className="text-3xl sm:text-4xl font-black text-slate-900 tracking-tight">
               Get the SakhiNidhi Android App
             </h2>
-            <p className="text-xs sm:text-sm text-slate-600 font-medium">
+            <p className="text-sm text-slate-600 font-medium">
               Free, standalone Android APK designed to run on any smartphone without an internet connection.
             </p>
           </div>
 
           {/* Main Download Card */}
-          <div className="bg-white rounded-3xl p-6 sm:p-8 border border-slate-200 shadow-md space-y-6">
-            <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-slate-100">
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true }}
+            transition={colorOsSpring}
+            className="aquamorphic-glass-glow rounded-[36px] p-6 sm:p-10 space-y-8 shadow-[0_20px_50px_-15px_rgba(22,90,62,0.12)]"
+          >
+            <div className="flex flex-col md:flex-row items-center justify-between gap-6 pb-6 border-b border-slate-200/80">
               <div className="space-y-2 text-center md:text-left">
-                <div className="inline-flex items-center gap-2 bg-emerald-50 text-emerald-800 px-3 py-1 rounded-full text-xs font-bold">
-                  <Smartphone className="w-3.5 h-3.5" />
+                <div className="inline-flex items-center gap-2 bg-emerald-100/80 text-emerald-900 px-3 py-1 rounded-full text-xs font-bold">
+                  <Smartphone className="w-3.5 h-3.5 text-emerald-700" />
                   <span>Verified Release Build • v1.0.0</span>
                 </div>
-                <h3 className="text-xl sm:text-2xl font-black text-slate-900">
+                <h3 className="text-2xl sm:text-3xl font-black text-slate-900">
                   SakhiNidhi Native Android APK
                 </h3>
-                <p className="text-xs text-slate-500 font-medium">
+                <p className="text-xs sm:text-sm text-slate-500 font-medium">
                   Includes complete offline database, voice narration, PDF passbooks, and credit score calculator.
                 </p>
               </div>
 
               {/* Action Buttons */}
-              <div className="flex flex-col items-center gap-2 flex-shrink-0 w-full sm:w-auto">
-                <a
-                  href="/downloads/sakhinidhi.apk"
-                  download="SakhiNidhi.apk"
-                  className="w-full sm:w-auto min-h-[50px] px-8 py-3.5 rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm active:scale-95 transition-all cursor-pointer"
+              <div className="flex flex-col items-center gap-2.5 flex-shrink-0 w-full sm:w-auto">
+                <motion.button
+                  type="button"
+                  whileHover={{ scale: 1.04, y: -2 }}
+                  whileTap={{ scale: 0.95 }}
+                  transition={colorOsSnappy}
+                  onClick={handleDirectApkDownload}
+                  className="w-full sm:w-auto min-h-[52px] px-8 py-3.5 rounded-2xl bg-gradient-to-r from-[#165A3E] to-[#124933] text-white font-black text-sm sm:text-base flex items-center justify-center gap-2.5 shadow-[0_8px_25px_rgba(22,90,62,0.3)] cursor-pointer"
                 >
-                  <Download className="w-5 h-5 stroke-[2.4]" />
+                  <Download className="w-5 h-5 stroke-[2.5]" />
                   <span>Download APK</span>
-                </a>
+                </motion.button>
 
                 <a
                   href="https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk"
@@ -471,52 +672,52 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
 
             {/* Quick Install 4 Steps */}
             <div>
-              <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-3">
+              <div className="text-xs font-black text-slate-400 uppercase tracking-wider mb-4">
                 How to Install on Android in 4 Steps
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
-                  <div className="w-7 h-7 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+                <motion.div whileHover={{ y: -3 }} className="p-4 bg-white/70 rounded-2xl border border-slate-200/60 shadow-2xs">
+                  <div className="w-8 h-8 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2.5">
                     1
                   </div>
-                  <div className="font-bold text-xs text-slate-800">Download APK</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Click download button above.</div>
-                </div>
+                  <div className="font-bold text-xs text-slate-900">Download APK</div>
+                  <div className="text-[11px] text-slate-500 mt-1">Click the download button above.</div>
+                </motion.div>
 
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
-                  <div className="w-7 h-7 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2">
+                <motion.div whileHover={{ y: -3 }} className="p-4 bg-white/70 rounded-2xl border border-slate-200/60 shadow-2xs">
+                  <div className="w-8 h-8 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2.5">
                     2
                   </div>
-                  <div className="font-bold text-xs text-slate-800">Open File</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Tap on the notification or Downloads folder.</div>
-                </div>
+                  <div className="font-bold text-xs text-slate-900">Open File</div>
+                  <div className="text-[11px] text-slate-500 mt-1">Tap the notification or Downloads folder.</div>
+                </motion.div>
 
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
-                  <div className="w-7 h-7 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2">
+                <motion.div whileHover={{ y: -3 }} className="p-4 bg-white/70 rounded-2xl border border-slate-200/60 shadow-2xs">
+                  <div className="w-8 h-8 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2.5">
                     3
                   </div>
-                  <div className="font-bold text-xs text-slate-800">Allow Unknown Apps</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Toggle permission in Android Settings.</div>
-                </div>
+                  <div className="font-bold text-xs text-slate-900">Allow Unknown Apps</div>
+                  <div className="text-[11px] text-slate-500 mt-1">Toggle permission in Android Settings.</div>
+                </motion.div>
 
-                <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200/80">
-                  <div className="w-7 h-7 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2">
+                <motion.div whileHover={{ y: -3 }} className="p-4 bg-white/70 rounded-2xl border border-slate-200/60 shadow-2xs">
+                  <div className="w-8 h-8 rounded-full bg-[#165A3E] text-white flex items-center justify-center font-black text-xs mb-2.5">
                     4
                   </div>
-                  <div className="font-bold text-xs text-slate-800">Install & Run Offline</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Tap Install. Works 100% without internet!</div>
-                </div>
+                  <div className="font-bold text-xs text-slate-900">Install & Run Offline</div>
+                  <div className="text-[11px] text-slate-500 mt-1">Tap Install. Works 100% without internet!</div>
+                </motion.div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* 6. FOOTER */}
-      <footer className="py-8 px-4 sm:px-6 border-t border-slate-200 bg-white text-xs text-slate-500">
-        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-4">
-          <div className="flex items-center gap-2">
-            <div className="w-6 h-6 rounded-lg bg-[#165A3E] text-white flex items-center justify-center font-black text-xs">
+      {/* 6. COLOROS FROSTED FOOTER */}
+      <footer className="py-10 px-4 sm:px-6 border-t border-slate-200/60 aquamorphic-glass text-xs text-slate-500">
+        <div className="max-w-6xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-5">
+          <div className="flex items-center gap-3">
+            <div className="w-7 h-7 rounded-xl bg-[#165A3E] text-white flex items-center justify-center font-black text-xs shadow-xs">
               ₹
             </div>
             <div>
@@ -524,15 +725,15 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
             </div>
           </div>
 
-          <div className="flex items-center gap-5 text-[11px]">
+          <div className="flex items-center gap-6 text-[11px]">
             {/* Discreet portal link for Bank Officers */}
             <button
               type="button"
               onClick={onOpenBankSecret}
-              className="text-slate-500 hover:text-[#165A3E] transition-colors flex items-center gap-1 font-semibold"
+              className="text-slate-500 hover:text-[#165A3E] transition-colors flex items-center gap-1.5 font-semibold"
               title="Restricted Access for Commercial Bank Branches"
             >
-              <Landmark className="w-3.5 h-3.5 text-slate-400" />
+              <Landmark className="w-4 h-4 text-slate-400" />
               <span>Bank Officer Portal</span>
             </button>
 
@@ -540,10 +741,10 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
             <button
               type="button"
               onClick={onPreviewApp}
-              className="text-slate-500 hover:text-[#165A3E] transition-colors flex items-center gap-1 font-semibold"
+              className="text-slate-500 hover:text-[#165A3E] transition-colors flex items-center gap-1.5 font-semibold"
               title="Test the mobile APK UI in your desktop browser"
             >
-              <Smartphone className="w-3.5 h-3.5 text-slate-400" />
+              <Smartphone className="w-4 h-4 text-slate-400" />
               <span>Launch App</span>
             </button>
           </div>
