@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: sakhinidhi-backend
+    env: node
+    rootDir: backend
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: SUPABASE_URL
+        value: https://yeqjeslifyxvnjxxkjps.supabase.co
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: CORS_ALLOW_ALL
+        value: "true"
+
