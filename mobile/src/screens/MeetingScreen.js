@@ -131,7 +131,7 @@ export default function MeetingScreen({ navigation, route }) {
 
       {/* STEP 1: ATTENDANCE */}
       {currentStep === 1 && (
-        <Animated.View entering={FadeInDown.duration(300)}>
+        <View>
           <View style={styles.headerRow}>
             <Text style={styles.stepTitle}>1. सदस्य उपस्थिति (Attendance)</Text>
             <Text style={styles.presentBadge}>{presentCount} / {members.length} उपस्थित</Text>
@@ -163,12 +163,12 @@ export default function MeetingScreen({ navigation, route }) {
             <Text style={styles.primaryBtnText}>अगला: बचत दर्ज करें</Text>
             <ArrowRight size={18} color="#FFFFFF" />
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       )}
 
       {/* STEP 2: SAVINGS */}
       {currentStep === 2 && (
-        <Animated.View entering={FadeInDown.duration(300)}>
+        <View>
           <View style={styles.headerRow}>
             <Text style={styles.stepTitle}>2. साप्ताहिक बचत संचय</Text>
             <Text style={styles.presentBadge}>कुल बचत: ₹{totalSavings}</Text>
@@ -199,12 +199,12 @@ export default function MeetingScreen({ navigation, route }) {
               <ArrowRight size={18} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
-        </Animated.View>
+        </View>
       )}
 
       {/* STEP 3: REPAYMENTS */}
       {currentStep === 3 && (
-        <Animated.View entering={FadeInDown.duration(300)}>
+        <View>
           <View style={styles.headerRow}>
             <Text style={styles.stepTitle}>3. चालू ऋण किस्त वसूली</Text>
             <Text style={styles.presentBadge}>कुल वसूली: ₹{totalRepayments}</Text>
@@ -246,12 +246,12 @@ export default function MeetingScreen({ navigation, route }) {
               <ArrowRight size={18} color="#FFFFFF" />
             </TouchableOpacity>
           </View>
-        </Animated.View>
+        </View>
       )}
 
       {/* STEP 4: SUMMARY & LOCK */}
       {currentStep === 4 && (
-        <Animated.View entering={FadeInDown.duration(300)}>
+        <View>
           <View style={styles.headerRow}>
             <Text style={styles.stepTitle}>4. बैठक सारांश व लॉक</Text>
           </View>
@@ -280,7 +280,7 @@ export default function MeetingScreen({ navigation, route }) {
             <Lock size={20} color="#0F172A" />
             <Text style={styles.lockBtnText}>बैठक समाप्त करें व रजिस्टर लॉक करें</Text>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       )}
     </ScrollView>
   );

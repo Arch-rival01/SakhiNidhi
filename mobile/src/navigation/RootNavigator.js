@@ -26,7 +26,10 @@ export default function RootNavigator() {
   return (
     <NavigationContainer>
       <Tab.Navigator
+        detachInactiveScreens={false}
         screenOptions={{
+          lazy: false,
+          animation: 'fade',
           headerStyle: { backgroundColor: '#FFFFFF', elevation: 1, shadowOpacity: 0.05 },
           headerShadowVisible: false,
           headerTitleStyle: { fontWeight: '900', color: '#165A3E', fontSize: 17 },

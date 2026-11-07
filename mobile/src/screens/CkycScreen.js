@@ -93,12 +93,11 @@ export default function CkycScreen() {
 
       {/* Member Cards */}
       <Text style={styles.listTitle}>सदस्य CKYC स्थिति</Text>
-      {members.map((m, index) => {
+      {members.map((m) => {
         const isVerified = m.ckyc_status === 'verified';
         return (
-          <Animated.View
+          <View
             key={m.id}
-            entering={FadeInDown.delay(index * 50).duration(300)}
             style={styles.memberCard}
           >
             <View style={styles.cardTop}>
@@ -142,7 +141,7 @@ export default function CkycScreen() {
                 {m.photo_doc ? 'फ़ोटो पुनः लें (Retake Photo)' : 'लाइव फ़ोटो खींचें (Take Photo)'}
               </Text>
             </TouchableOpacity>
-          </Animated.View>
+          </View>
         );
       })}
     </ScrollView>

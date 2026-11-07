@@ -93,7 +93,7 @@ export default function HomeScreen({ navigation }) {
       showsVerticalScrollIndicator={false}
     >
       {/* 1. ColorOS Aquamorphic Fund Balance Card */}
-      <Animated.View entering={FadeInDown.duration(400).springify()}>
+      <View>
         <TouchableOpacity
           activeOpacity={0.92}
           onPress={speakBalance}
@@ -128,7 +128,7 @@ export default function HomeScreen({ navigation }) {
             </View>
           </View>
         </TouchableOpacity>
-      </Animated.View>
+      </View>
 
       {/* 2. Quick Action Section Header */}
       <View style={styles.sectionHeader}>
@@ -139,7 +139,7 @@ export default function HomeScreen({ navigation }) {
       {/* 3. ColorOS Aquamorphic Tactile Action Tiles */}
       <View style={styles.tilesGrid}>
         {/* Weekly Meeting Tile */}
-        <Animated.View entering={FadeInDown.delay(100).duration(400).springify()} style={styles.tileWrapper}>
+        <View style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => handlePressTile('MeetingTab')}
@@ -155,10 +155,10 @@ export default function HomeScreen({ navigation }) {
               <ArrowUpRight size={14} color="#165A3E" />
             </View>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Record Savings Tile */}
-        <Animated.View entering={FadeInDown.delay(150).duration(400).springify()} style={styles.tileWrapper}>
+        <View style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => handlePressTile('MeetingTab', { initialStep: 2 })}
@@ -174,10 +174,10 @@ export default function HomeScreen({ navigation }) {
               <ArrowUpRight size={14} color="#E8892B" />
             </View>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Loans Management Tile */}
-        <Animated.View entering={FadeInDown.delay(200).duration(400).springify()} style={styles.tileWrapper}>
+        <View style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => handlePressTile('LoansTab')}
@@ -193,10 +193,10 @@ export default function HomeScreen({ navigation }) {
               <ArrowUpRight size={14} color="#E11D48" />
             </View>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
 
         {/* Passbook & Score Reports Tile */}
-        <Animated.View entering={FadeInDown.delay(250).duration(400).springify()} style={styles.tileWrapper}>
+        <View style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
             onPress={() => handlePressTile('ReportsTab')}
@@ -212,11 +212,11 @@ export default function HomeScreen({ navigation }) {
               <ArrowUpRight size={14} color="#2563EB" />
             </View>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       </View>
 
       {/* 4. CKYC Verification Banner */}
-      <Animated.View entering={FadeInDown.delay(300).duration(400).springify()}>
+      <View>
         <TouchableOpacity
           activeOpacity={0.9}
           onPress={() => handlePressTile('CkycTab')}
@@ -231,7 +231,7 @@ export default function HomeScreen({ navigation }) {
           </View>
           <ArrowUpRight size={18} color="#165A3E" />
         </TouchableOpacity>
-      </Animated.View>
+      </View>
     </ScrollView>
   );
 }

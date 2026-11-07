@@ -41,11 +41,7 @@
         }
       ]
     ],
-    "extra": {
-      "eas": {
-        "projectId": ""
-      }
-    }
+    "extra": {}
   }
 }
 

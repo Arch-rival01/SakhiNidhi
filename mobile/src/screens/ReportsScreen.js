@@ -102,10 +102,9 @@ export default function ReportsScreen() {
       <Text style={styles.title}>रिपोर्ट व पासबुक केंद्र</Text>
       <Text style={styles.sub}>ऑफ़लाइन PDF जनरेशन व WhatsApp शेयरिंग</Text>
 
-      {reports.map((r, index) => (
-        <Animated.View
+      {reports.map((r) => (
+        <View
           key={r.id}
-          entering={FadeInDown.delay(index * 70).duration(300)}
           style={styles.card}
         >
           <View style={styles.cardHeader}>
@@ -124,7 +123,7 @@ export default function ReportsScreen() {
             <Download size={16} color="#FFFFFF" strokeWidth={2.5} />
             <Text style={styles.downloadBtnText}>PDF डाउनलोड व शेयर करें</Text>
           </TouchableOpacity>
-        </Animated.View>
+        </View>
       ))}
     </ScrollView>
   );

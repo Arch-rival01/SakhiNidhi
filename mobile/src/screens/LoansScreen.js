@@ -93,9 +93,8 @@ export default function LoansScreen({ navigation }) {
           const monthlyEmi = Math.round(loan.principal / (loan.tenure_months || 4)) + interest;
 
           return (
-            <Animated.View
+            <View
               key={loan.id}
-              entering={FadeInDown.delay(index * 60).duration(300)}
               style={styles.loanCard}
             >
               <View style={styles.cardTop}>
@@ -131,7 +130,7 @@ export default function LoansScreen({ navigation }) {
                   <Text style={[styles.detailValue, { color: '#165A3E' }]}>₹{monthlyEmi}</Text>
                 </View>
               </View>
-            </Animated.View>
+            </View>
           );
         })
       )}
