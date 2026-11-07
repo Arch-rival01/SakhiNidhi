@@ -81,7 +81,7 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
   };
 
   return (
-    <div className="min-h-screen aquamorphic-bg text-slate-800 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-hidden">
+    <div className="min-h-screen aquamorphic-bg text-slate-800 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-x-clip">
       {/* Dynamic Ambient Background Water-Glow Orbs (ColorOS Aquamorphic depth) */}
       <div className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full bg-emerald-300/20 blur-[130px] pointer-events-none animate-coloros-float" />
       <div className="absolute top-[25%] right-[-10%] w-[500px] h-[500px] rounded-full bg-amber-300/15 blur-[120px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-3s' }} />

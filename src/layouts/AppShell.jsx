@@ -106,9 +106,9 @@ export default function AppShell({
   const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
 
   return (
-    <div className="h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A] relative">
-      {/* Desktop Left Sidebar (>= 1024px) - 100% Static / Fixed */}
-      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-[100dvh] overflow-y-auto z-20">
+    <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A] z-10">
+      {/* Desktop Left Sidebar (>= 1024px) - 100% Permanently Static & Fixed */}
+      <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-full overflow-y-auto z-20 sticky top-0 left-0">
         {/* Brand */}
         <div className="flex items-center gap-3 mb-8">
           <div className="w-11 h-11 rounded-xl bg-[#E8892B] flex items-center justify-center font-black text-2xl text-white shadow-md">
@@ -219,9 +219,9 @@ export default function AppShell({
       </aside>
 
       {/* Main Content Area - Static Header + Independent Scrolling Content */}
-      <div className="flex-1 flex flex-col min-w-0 h-[100dvh] max-h-[100dvh] overflow-hidden relative">
-        {/* Mobile / Tablet / Desktop Top Bar - 100% Static & Pinned */}
-        <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
+      <div className="flex-1 flex flex-col min-w-0 h-full overflow-hidden relative">
+        {/* Mobile / Tablet / Desktop Top Bar - 100% Permanently Static & Pinned */}
+        <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset sticky top-0">
           <div className="px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 max-w-4xl mx-auto">
             {/* Left: Back Button (if canGoBack) + Group Brand */}
             <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
