@@ -222,26 +222,26 @@ export default function AppShell({
       <div className="flex-1 flex flex-col min-w-0 h-[100dvh] max-h-[100dvh] overflow-hidden relative">
         {/* Mobile / Tablet / Desktop Top Bar - 100% Static & Pinned */}
         <header className="shrink-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 shadow-xs safe-top-inset">
-          <div className="px-4 py-2.5 flex items-center justify-between gap-3 max-w-4xl mx-auto">
+          <div className="px-3 sm:px-4 py-2 sm:py-2.5 flex items-center justify-between gap-2 max-w-4xl mx-auto">
             {/* Left: Back Button (if canGoBack) + Group Brand */}
-            <div className="flex items-center gap-2 min-w-0">
+            <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
               {canGoBack && onBack && (
                 <motion.button
                   whileTap={{ scale: 0.88 }}
                   type="button"
                   onClick={onBack}
-                  className="w-9 h-9 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#165A3E] flex items-center justify-center border border-slate-200/90 shadow-2xs flex-shrink-0 transition-colors"
+                  className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-100 hover:bg-emerald-50 text-slate-700 hover:text-[#165A3E] flex items-center justify-center border border-slate-200/90 shadow-2xs flex-shrink-0 transition-colors"
                   title="पीछे जाएं (Go Back)"
                 >
-                  <ArrowLeft className="w-5 h-5 stroke-[2.5]" />
+                  <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 </motion.button>
               )}
-              <div className="w-9 h-9 rounded-xl bg-[#165A3E] flex items-center justify-center font-black text-lg text-white shadow-xs flex-shrink-0">
+              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#165A3E] flex items-center justify-center font-black text-base sm:text-lg text-white shadow-xs flex-shrink-0">
                 ₹
               </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <h2 className="font-black text-sm sm:text-base leading-tight truncate text-slate-900">
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1 sm:gap-1.5">
+                  <h2 className="font-black text-xs sm:text-base leading-tight truncate text-slate-900 max-w-[150px] xs:max-w-[220px] sm:max-w-none">
                     {group?.name || 'सखी मंडल, जमशेदपुर'}
                   </h2>
                   <span
@@ -254,30 +254,30 @@ export default function AppShell({
                     <button
                       type="button"
                       onClick={onResetGroup}
-                      className="text-[9px] font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-1.5 py-0.5 rounded transition-all flex-shrink-0"
+                      className="text-[8px] sm:text-[9px] font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-1 sm:px-1.5 py-0.5 rounded transition-all flex-shrink-0"
                     >
                       बदलें
                     </button>
                   )}
                 </div>
-                <div className="text-[11px] font-semibold text-slate-500 truncate">
+                <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate max-w-[150px] xs:max-w-[220px] sm:max-w-none">
                   {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
                 </div>
               </div>
             </div>
 
             {/* Right: Language Pill Dropdown + Speaker */}
-            <div className="flex items-center gap-1.5 flex-shrink-0">
+            <div className="flex items-center gap-1 sm:gap-1.5 flex-shrink-0">
               {/* Compact Language Pill */}
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => setShowLangMenu(!showLangMenu)}
-                  className="h-8 px-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1 border border-slate-200 transition-all"
+                  className="h-7 sm:h-8 px-2 sm:px-2.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-[11px] sm:text-xs flex items-center gap-1 border border-slate-200 transition-all"
                 >
-                  <Globe className="w-3.5 h-3.5 text-[#165A3E]" />
+                  <Globe className="w-3 h-3 sm:w-3.5 sm:h-3.5 text-[#165A3E]" />
                   <span>{currentLangLabel}</span>
-                  <span className="text-[9px] text-slate-400">▼</span>
+                  <span className="text-[8px] sm:text-[9px] text-slate-400">▼</span>
                 </button>
 
                 {showLangMenu && (
@@ -352,9 +352,9 @@ export default function AppShell({
       </div>
 
       {/* Mobile Bottom Navigation Bar (< 1024px) - Pinned Dock */}
-      <div className="lg:hidden fixed bottom-3 left-3 right-3 z-40 max-w-lg mx-auto safe-bottom-inset pointer-events-none">
-        <nav className="bg-white/95 backdrop-blur-md rounded-[26px] p-1.5 shadow-[0_12px_36px_-6px_rgba(22,90,62,0.18)] border border-slate-200/90 pointer-events-auto">
-          <div className="grid grid-cols-5 gap-1 w-full relative">
+      <div className="lg:hidden fixed bottom-2 left-2 right-2 sm:bottom-3 sm:left-3 sm:right-3 z-40 max-w-lg mx-auto safe-bottom-inset pointer-events-none">
+        <nav className="bg-white/95 backdrop-blur-md rounded-[22px] sm:rounded-[26px] p-1 sm:p-1.5 shadow-[0_12px_36px_-6px_rgba(22,90,62,0.18)] border border-slate-200/90 pointer-events-auto">
+          <div className="grid grid-cols-5 gap-0.5 sm:gap-1 w-full relative">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = currentTab === item.id;
@@ -365,7 +365,7 @@ export default function AppShell({
                   whileTap={{ scale: 0.9 }}
                   transition={{ type: 'spring', stiffness: 450, damping: 28 }}
                   onClick={() => handleNavClick(item.id)}
-                  className={`relative min-h-[50px] py-1 px-0.5 rounded-2xl flex flex-col items-center justify-center transition-colors select-none touch-manipulation focus:outline-none min-w-0 ${
+                  className={`relative min-h-[46px] sm:min-h-[50px] py-1 px-0.5 rounded-xl sm:rounded-2xl flex flex-col items-center justify-center transition-colors select-none touch-manipulation focus:outline-none min-w-0 ${
                     active
                       ? 'text-[#165A3E] font-black'
                       : 'text-slate-500 hover:text-slate-800 font-semibold'
@@ -376,11 +376,11 @@ export default function AppShell({
                     <motion.div
                       layoutId="activeDockPill"
                       transition={{ type: 'spring', stiffness: 380, damping: 28 }}
-                      className="absolute inset-0 bg-emerald-100/90 rounded-2xl border border-emerald-300/60 shadow-xs -z-10"
+                      className="absolute inset-0 bg-emerald-100/90 rounded-xl sm:rounded-2xl border border-emerald-300/60 shadow-xs -z-10"
                     />
                   )}
-                  <Icon className={`w-5 h-5 transition-transform ${active ? 'stroke-[2.5] scale-110 text-[#165A3E]' : 'stroke-[1.8]'}`} />
-                  <span className="text-[9.5px] sm:text-[10px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
+                  <Icon className={`w-4 h-4 sm:w-5 sm:h-5 transition-transform ${active ? 'stroke-[2.5] scale-110 text-[#165A3E]' : 'stroke-[1.8]'}`} />
+                  <span className="text-[8.5px] sm:text-[10px] leading-tight text-center truncate w-full px-0.5 mt-0.5 font-bold">
                     {t(item.labelKey)}
                   </span>
                 </motion.button>

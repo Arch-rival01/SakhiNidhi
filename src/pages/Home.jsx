@@ -130,42 +130,42 @@ export default function Home({ onNavigate, group }) {
         whileTap={{ scale: 0.98 }}
         transition={colorOsSnappy}
         onClick={handleSpeakBalance}
-        className="relative overflow-hidden bg-gradient-to-br from-[#165A3E] via-[#1a6b4a] to-[#0E3D2A] text-white rounded-[32px] p-5 sm:p-7 shadow-[0_18px_45px_-10px_rgba(22,90,62,0.3)] border border-emerald-500/40 cursor-pointer select-none"
+        className="relative overflow-hidden bg-gradient-to-br from-[#165A3E] via-[#1a6b4a] to-[#0E3D2A] text-white rounded-[24px] sm:rounded-[32px] p-4 sm:p-7 shadow-[0_18px_45px_-10px_rgba(22,90,62,0.3)] border border-emerald-500/40 cursor-pointer select-none"
       >
         {/* Soft Background Radial Light */}
         <div className="absolute top-0 right-0 w-56 h-56 bg-emerald-300/15 rounded-full blur-2xl pointer-events-none" />
         <div className="absolute -bottom-10 -left-10 w-44 h-44 bg-amber-400/10 rounded-full blur-xl pointer-events-none" />
 
         <div className="relative z-10">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-black uppercase tracking-wider text-emerald-200/90 flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
-              <span>{t('home.group_balance', 'समूह कुल कोष (Fund Balance)')}</span>
+          <div className="flex items-center justify-between mb-2 sm:mb-3">
+            <span className="text-[10px] sm:text-[11px] font-black uppercase tracking-wider text-emerald-200/90 flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" />
+              <span className="truncate">{t('home.group_balance', 'समूह कुल कोष (Fund Balance)')}</span>
             </span>
 
             {/* Listen Button Pill */}
             <motion.span
               whileHover={{ scale: 1.06 }}
               whileTap={{ scale: 0.92 }}
-              className="text-[11px] font-bold bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-3 py-1 rounded-full flex items-center gap-1.5 border border-white/20 shadow-2xs transition-all"
+              className="text-[10.5px] sm:text-[11px] font-bold bg-white/20 hover:bg-white/30 backdrop-blur-md text-white px-2.5 sm:px-3 py-1 rounded-full flex items-center gap-1.5 border border-white/20 shadow-2xs transition-all shrink-0"
             >
               <Volume2 className="w-3.5 h-3.5 text-amber-300" />
               <span>{t('home.listen', 'सुनें')}</span>
             </motion.span>
           </div>
 
-          <div className="text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white my-1.5 font-sans flex items-baseline gap-1">
+          <div className="text-2xl xs:text-3xl sm:text-4xl lg:text-5xl font-black tracking-tight text-white my-1 sm:my-1.5 font-sans flex items-baseline gap-1">
             <span>₹{balanceData.fundBalance.toLocaleString('en-IN')}</span>
           </div>
 
-          <div className="mt-4 pt-3.5 border-t border-emerald-500/40 flex items-center justify-between text-xs text-emerald-100 font-semibold">
-            <div className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-              <span>{t('home.total_savings', 'कुल बचत')}: <strong className="text-white font-black text-sm">₹{balanceData.totalSavings.toLocaleString('en-IN')}</strong></span>
+          <div className="mt-3 sm:mt-4 pt-3 sm:pt-3.5 border-t border-emerald-500/40 flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 text-[11px] sm:text-xs text-emerald-100 font-semibold">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-300 shrink-0" />
+              <span className="truncate">{t('home.total_savings', 'कुल बचत')}: <strong className="text-white font-black text-xs sm:text-sm">₹{balanceData.totalSavings.toLocaleString('en-IN')}</strong></span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <span className="w-1.5 h-1.5 rounded-full bg-amber-300" />
-              <span>{t('home.loans_outstanding', 'बकाया ऋण')}: <strong className="text-amber-300 font-black text-sm">₹{balanceData.loansOutstanding.toLocaleString('en-IN')}</strong></span>
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="w-1.5 h-1.5 rounded-full bg-amber-300 shrink-0" />
+              <span className="truncate">{t('home.loans_outstanding', 'बकाया ऋण')}: <strong className="text-amber-300 font-black text-xs sm:text-sm">₹{balanceData.loansOutstanding.toLocaleString('en-IN')}</strong></span>
             </div>
           </div>
         </div>

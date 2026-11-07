@@ -822,20 +822,20 @@ export default function CKYC({ group, onNavigate }) {
               </div>
 
               {/* 5 Compact Document Status Checklist Pills */}
-              <div className="grid grid-cols-5 gap-1.5 pt-1.5 border-t border-slate-100 text-center">
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+              <div className="grid grid-cols-5 gap-1 sm:gap-1.5 pt-1.5 border-t border-slate-100 text-center">
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl border text-[8px] sm:text-[9px] font-bold truncate ${hasAadhaar ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_aadhaar', 'आधार')} {hasAadhaar ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl border text-[8px] sm:text-[9px] font-bold truncate ${hasPan ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {member.hasNoPan ? 'F60 ✓' : `${t('ckyc.badge_pan', 'पैन')} ${hasPan ? '✓' : '✗'}`}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl border text-[8px] sm:text-[9px] font-bold truncate ${hasPhoto ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_photo', 'फ़ोटो')} {hasPhoto ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl border text-[8px] sm:text-[9px] font-bold truncate ${hasSignature ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_sign', 'हस्ताक्षर')} {hasSignature ? '✓' : '✗'}
                 </div>
-                <div className={`p-1.5 rounded-xl border text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
+                <div className={`p-1 sm:p-1.5 rounded-lg sm:rounded-xl border text-[8px] sm:text-[9px] font-bold truncate ${hasPassbook ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-slate-100 text-slate-600 border-slate-200'}`}>
                   {t('ckyc.badge_bank', 'बैंक')} {hasPassbook ? '✓' : '✗'}
                 </div>
               </div>
