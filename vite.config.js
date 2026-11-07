@@ -57,6 +57,9 @@ export default defineConfig({
     react(),
     localApiDevPlugin()
   ],
+  build: {
+    chunkSizeWarningLimit: 2500
+  },
   test: {
     globals: true,
     environment: 'node',
