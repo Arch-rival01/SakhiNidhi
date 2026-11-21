@@ -13,6 +13,22 @@
     <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800&family=Noto+Sans+Ol+Chiki:wght@400;600;700&family=Noto+Sans:wght@400;600;700;800&display=swap" rel="stylesheet">
 
     <title>SakhiNidhi - सखीनिधि | SHG Accounting</title>
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <script>
+      // Clear legacy PWA service workers and cache from mobile browsers
+      if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.getRegistrations().then(function(registrations) {
+          for (var reg of registrations) { reg.unregister(); }
+        }).catch(function() {});
+      }
+      if ('caches' in window) {
+        caches.keys().then(function(names) {
+          for (var name of names) { caches.delete(name); }
+        }).catch(function() {});
+      }
+    </script>
   </head>
   <body class="bg-[#FFF9F0] text-[#1E293B] antialiased select-none font-sans min-h-[100dvh]">
     <div id="root"></div>

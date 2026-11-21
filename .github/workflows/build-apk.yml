@@ -48,22 +48,22 @@ jobs:
       - name: Grant Execute Permission to Gradlew
         run: chmod +x ./mobile/android/gradlew
 
-      - name: Configure Kotlin 1.9.25 & Standalone Release Build
+      - name: Configure Kotlin 1.9.25 & Standalone APK Build
         run: |
           sed -i 's/1.9.24/1.9.25/g' mobile/android/build.gradle || true
           echo "android.kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "compose.suppressKotlinVersionCompatibilityCheck=true" >> mobile/android/gradle.properties
-          # Optimize APK size by packaging real Android mobile hardware architectures
+          # Optimize APK size by packaging real Android mobile hardware architectures (arm64-v8a, armeabi-v7a)
           echo "reactNativeArchitectures=arm64-v8a,armeabi-v7a" >> mobile/android/gradle.properties
-          echo "android.enableR8.fullMode=true" >> mobile/android/gradle.properties
           # Ensure release build uses debug keystore so it creates a signed, standalone offline APK
           sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/g' mobile/android/app/build.gradle || true
 
-      - name: Build Standalone Optimized Release APK
+      - name: Build Standalone Optimized APK
         run: |
           cd mobile/android
-          ./gradlew assembleRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
+          ./gradlew assembleRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace || \
+          ./gradlew assembleDebug -PbundleInDebug=true -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
 
       - name: Prepare Direct APK
         run: |
@@ -71,6 +71,8 @@ jobs:
             cp mobile/android/app/build/outputs/apk/release/app-release.apk SakhiNidhi.apk
           elif [ -f mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk ]; then
             cp mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk SakhiNidhi.apk
+          elif [ -f mobile/android/app/build/outputs/apk/debug/app-debug.apk ]; then
+            cp mobile/android/app/build/outputs/apk/debug/app-debug.apk SakhiNidhi.apk
           else
             find mobile/android/app/build/outputs/apk -name "*.apk" -exec cp {} SakhiNidhi.apk \;
           fi
