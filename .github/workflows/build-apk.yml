@@ -87,12 +87,12 @@ jobs:
           retention-days: 30
 
       - name: Publish Direct APK to GitHub Releases (No Zip)
-        uses: softprops/action-gh-release@v2
         if: github.ref == 'refs/heads/main'
-        with:
-          tag_name: latest
-          name: "SakhiNidhi Android App (Latest React Native APK)"
-          body: "Direct installable React Native APK for Android. Includes offline SQLite database, CKYC camera capture, and native Hindi Text-to-Speech."
-          files: SakhiNidhi.apk
+        run: |
+          gh release delete latest --yes || true
+          git push --delete origin latest || true
+          gh release create latest SakhiNidhi.apk \
+            --title "SakhiNidhi Android App (Latest React Native APK)" \
+            --notes "Direct installable React Native APK for Android. Standalone lightweight release build with offline SQLite and Hindi TTS."
         env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
