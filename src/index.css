@@ -75,7 +75,7 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   border-radius: 9999px;
 }
 
-/* ColorOS Aquamorphic & Fluid Surface Physics */
+/* ColorOS Aquamorphic & Fluid Surface Physics - GPU Accelerated */
 .aquamorphic-bg {
   background: radial-gradient(circle at 15% 15%, rgba(22, 90, 62, 0.08) 0%, transparent 45%),
               radial-gradient(circle at 85% 20%, rgba(232, 137, 43, 0.07) 0%, transparent 40%),
@@ -84,28 +84,47 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 }
 
 .aquamorphic-glass {
-  background: rgba(255, 255, 255, 0.72);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
-  border: 1px solid rgba(255, 255, 255, 0.7);
-  box-shadow: 0 10px 30px -5px rgba(22, 90, 62, 0.05), 0 1px 3px 0 rgba(0, 0, 0, 0.02);
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1px solid rgba(255, 255, 255, 0.8);
+  box-shadow: 0 4px 16px -2px rgba(22, 90, 62, 0.06);
+  transform: translateZ(0);
 }
 
 .aquamorphic-glass-glow {
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(24px) saturate(200%);
-  -webkit-backdrop-filter: blur(24px) saturate(200%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow: 0 20px 40px -15px rgba(22, 90, 62, 0.12), inset 0 1px 2px rgba(255, 255, 255, 0.9);
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 10px 30px -8px rgba(22, 90, 62, 0.1);
+  transform: translateZ(0);
 }
 
 .aquamorphic-pill {
   border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.65);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.8);
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.03);
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.85);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.02);
+  transform: translateZ(0);
+}
+
+@keyframes fadeInSnappy {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.animate-fade-in {
+  animation: fadeInSnappy 0.14s cubic-bezier(0.16, 1, 0.3, 1) both;
+  will-change: opacity, transform;
 }
 
 @keyframes colorosFloat {
@@ -115,4 +134,5 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 
 .animate-coloros-float {
   animation: colorosFloat 6s ease-in-out infinite;
+  will-change: transform;
 }

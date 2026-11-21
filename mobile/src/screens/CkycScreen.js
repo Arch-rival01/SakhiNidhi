@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Alert
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { requestCameraPermission } from '../services/permissions';

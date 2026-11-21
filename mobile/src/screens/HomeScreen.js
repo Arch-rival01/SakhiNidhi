@@ -7,12 +7,6 @@ import {
   TouchableOpacity,
   RefreshControl
 } from 'react-native';
-import Animated, {
-  FadeInDown,
-  useAnimatedStyle,
-  useSharedValue,
-  withSpring
-} from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import * as Speech from 'expo-speech';
 import { speakHindi } from '../services/permissions';
@@ -32,9 +26,6 @@ export default function HomeScreen({ navigation }) {
   const [group, setGroup] = useState(null);
   const [balance, setBalance] = useState({ fund: 15400, savings: 18200, loans: 5000 });
   const [refreshing, setRefreshing] = useState(false);
-
-  // Spring animation values
-  const cardScale = useSharedValue(1);
 
   useEffect(() => {
     loadData();

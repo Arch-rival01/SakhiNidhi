@@ -7,7 +7,6 @@ import {
   TouchableOpacity,
   Alert
 } from 'react-native';
-import Animated, { FadeInDown } from 'react-native-reanimated';
 import * as Haptics from 'expo-haptics';
 import { HandCoins, Plus, Check, Clock } from 'lucide-react-native';
 import { getDatabase } from '../services/db';

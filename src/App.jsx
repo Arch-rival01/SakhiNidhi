@@ -287,28 +287,19 @@ export default function App() {
         onBack={goBackTab}
         canGoBack={tabHistory.length > 1 || appTab !== 'home'}
       >
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={appTab}
-            initial={{ opacity: 0, y: 10 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
-            className="w-full transform-gpu"
-          >
-            {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-            {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
-            {appTab === 'loans' && <Loans group={group} />}
-            {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-            {appTab === 'reports' && (
-              <Reports
-                group={group}
-                onNavigate={(tab) => switchTab(tab, 1)}
-                onResetGroup={handleResetGroup}
-              />
-            )}
-          </motion.div>
-        </AnimatePresence>
+        <div key={appTab} className="w-full transform-gpu animate-fade-in">
+          {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+          {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
+          {appTab === 'loans' && <Loans group={group} />}
+          {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+          {appTab === 'reports' && (
+            <Reports
+              group={group}
+              onNavigate={(tab) => switchTab(tab, 1)}
+              onResetGroup={handleResetGroup}
+            />
+          )}
+        </div>
       </AppShell>
     );
   }
