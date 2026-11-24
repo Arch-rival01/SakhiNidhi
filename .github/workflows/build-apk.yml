@@ -67,6 +67,8 @@ jobs:
           echo "android.enableMinifyInReleaseBuilds=true" >> mobile/android/gradle.properties
           # Ensure release build uses debug keystore so it creates a signed, standalone offline APK
           sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/g' mobile/android/app/build.gradle || true
+          # Prevent duplicate bundle collision: configure React Native Gradle Plugin to use pre-bundled offline JS
+          sed -i '/apply plugin: "com.facebook.react"/a react { debuggableVariants = ["debug", "release"] }' mobile/android/app/build.gradle || true
 
       - name: Pre-bundle Standalone Offline JS Bundle & Assets
         run: |

@@ -434,7 +434,10 @@ export class MockSQLiteDatabase {
       const whereClause = match[3] ? match[3].toLowerCase() : null;
 
       if (whereClause) {
-        if (whereClause.includes('id = ?') || whereClause.includes('id=?')) {
+        if (whereClause.includes('group_id = ?')) {
+          const gId = Number(params[0]);
+          rows = rows.filter(r => r.group_id === gId);
+        } else if (whereClause.includes('id = ?') || whereClause.includes('id=?')) {
           const targetId = Number(params[0]);
           rows = rows.filter(r => r.id === targetId);
         } else if (whereClause.match(/id\s*=\s*(\d+)/)) {
@@ -450,9 +453,6 @@ export class MockSQLiteDatabase {
         } else if (whereClause.includes('member_id = ?')) {
           const mId = Number(params[0]);
           rows = rows.filter(r => r.member_id === mId);
-        } else if (whereClause.includes('group_id = ?')) {
-          const gId = Number(params[0]);
-          rows = rows.filter(r => r.group_id === gId);
         }
       }
 

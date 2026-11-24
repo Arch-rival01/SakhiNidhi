@@ -178,8 +178,8 @@ export function calculateLateFine(dueDate, currentDate = new Date(), fineAmountP
  * Generates an amortized equal principal repayment schedule
  */
 export function generateRepaymentSchedule(principal, monthlyRatePercent = 2, tenureMonths = 5, startDate = new Date()) {
-  const p = Number(principal) || 0;
-  const rate = Number(monthlyRatePercent) || 2;
+  const p = Math.max(0, Number(principal) || 0);
+  const rate = (monthlyRatePercent !== undefined && monthlyRatePercent !== null && !isNaN(Number(monthlyRatePercent))) ? Math.max(0, Number(monthlyRatePercent)) : 2;
   const months = Math.max(1, Number(tenureMonths) || 1);
 
   const monthlyPrincipal = Math.round(p / months);
@@ -193,8 +193,8 @@ export function generateRepaymentSchedule(principal, monthlyRatePercent = 2, ten
     dueDate.setMonth(dueDate.getMonth() + i);
 
     const interest = Math.round(remaining * (rate / 100));
-    // For last month adjust rounding
-    const principalComp = (i === months) ? remaining : monthlyPrincipal;
+    // For last month adjust rounding; never exceed remaining balance
+    const principalComp = (i === months) ? remaining : Math.min(remaining, monthlyPrincipal);
     const totalEmi = principalComp + interest;
     remaining = Math.max(0, remaining - principalComp);
 
