@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.25.2",
+    "@react-native-community/cli": "^15.0.1",
     "babel-plugin-transform-remove-console": "^6.9.4"
   },
   "private": true
