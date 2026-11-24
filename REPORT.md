@@ -26,10 +26,11 @@ All primary engineering milestones and user-reported blockers have been addresse
 | Metric | Before Overhaul | After Overhaul | Delta / Improvement |
 |---|---|---|---|
 | **Oxlint Static Warnings** | 120 warnings across 54 files | **0 warnings, 0 errors** across 56 files | 100% reduction |
-| **Automated Tests** | 0 baseline automated tests | **209 passed (43 test suites)** | 100% passing test coverage |
+| **Automated Tests** | 0 baseline automated tests | **227 passed (45 test suites)** | 100% passing test coverage |
 | **Initial JS Payload (Web)** | 1,539 kB monolithic entry bundle | **85.9 kB (20.3 kB gzip)** | **94.5% payload reduction** |
 | **Web Build Time (`vite build`)** | ~6.22s | **3.27s** (with code splitting) | Clean production chunks |
 | **Android APK Size** | **209 MB** (unstripped debug APK) | **~25–35 MB** (optimized release APK) | **~85% size reduction** |
+| **Google Play Store Format** | No AAB generated | **Dual packaging: APK + AAB** | Ready for Play Store |
 | **Mobile List Virtualization** | Unbounded ScrollView lists | **Optimized `FlatList` with `windowSize`** | 60fps smooth scrolling |
 | **Mobile Offline Launch** | Crashed with red screen error | **Instant 100% offline launch** | Zero Metro server dependency |
 | **Mobile Audio** | Silent / web audio failed on native | **Native `expo-av` + 6 WAV sounds** | Cross-platform parity |
@@ -86,13 +87,13 @@ Generated from the official master artwork (`media_1795491985125_6bc06cde.jpg`):
 
 ## 5. Verification Test Evidence
 
-All 43 test suites passed:
+All 45 test suites passed:
 ```
- Test Files  43 passed (43)
-      Tests  209 passed (209)
-   Duration  6.14s
+ Test Files  45 passed (45)
+      Tests  227 passed (227)
+   Duration  7.06s
 ```
-- **Tier 1 (Core Features & Performance)**: 121 tests passing (DB, Meeting lifecycle, Loans, CKYC, Reports, Audio, Voice, Secure Storage, Error Boundary, Navigation, Route Code Splitting).
+- **Tier 1 (Core Features & Performance)**: 139 tests passing (DB, Meeting lifecycle, Loans, CKYC, Reports, Audio, Voice, Secure Storage, Error Boundary, Navigation, Route Code Splitting, Mobile Packaging TC16.1–TC16.10, Theme Branding).
 - **Tier 2 (Boundaries & Edge Cases)**: 45 tests passing (Financial calculations, SQLite boundaries, Storage limits, Speech synthesis errors).
 - **Tier 3 (Cross-Feature Pipelines)**: 11 tests passing (Meeting-to-fund sync, Passbook reconciliation, Loan amortization).
 - **Tier 4 (End-to-End Workflows)**: 16 tests passing (Full meeting lifecycle, quarterly audit exports, offline reconciliation).

@@ -96,7 +96,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
-## [Unreleased] - Milestone 5 & 6: Master Branding & Standalone APK Packaging
+## [Unreleased] - Milestone 5: UI/UX Redesign & Master Branding
 
 ### Added
 - **Master Branding Assets**: Processed user circular master emblem (`media_1795491985125_6bc06cde.jpg`) to generate:
@@ -106,5 +106,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `mobile/assets/adaptive-icon.png`: 1024x1024 Android adaptive foreground icon with safe-zone margin.
   - `mobile/assets/splash-icon.png`: 512x512 splash screen logo.
 - **Branding Integration**: Updated `index.html`, `LandingPage.jsx`, `AppShell.jsx`, `App.jsx`, and `Download.jsx` to display the official emblem instead of generic placeholder text.
-- **Standalone APK Pre-Bundling**: Added `npx react-native bundle` step in `.github/workflows/build-apk.yml` to package `index.android.bundle` directly into `android/app/src/main/assets/`, eliminating the "Unable to load script" Metro server error.
-- **APK Size Reduction**: Configured Gradle CPU architecture filtering (`arm64-v8a,armeabi-v7a`), Gradle caching (`gradle/actions/setup-gradle@v3`), and release buildType signing with debug keystore.
+
+---
+
+## [Unreleased] - Milestone 6: Android APK Build Resolution & Release Packaging
+
+### Added
+- **Standalone Offline Pre-Bundling**: Added explicit pre-bundling step in `.github/workflows/build-apk.yml` running `npx react-native bundle --platform android --dev false --entry-file index.js --bundle-output android/app/src/main/assets/index.android.bundle --assets-dest android/app/src/main/res/`.
+- **Diagnostic Bundling Script**: Added `"bundle:android"` script in `mobile/package.json`.
+- **Dual APK & AAB Packaging**: Added Google Play Store Android App Bundle generation (`./gradlew bundleRelease`) alongside standalone installable APK (`./gradlew assembleRelease`).
+- **CI In-Pipeline Archive Verification**: Implemented strict validation step in CI using `unzip -l` to verify `assets/index.android.bundle` and `lib/arm64-v8a/` native libraries inside `SakhiNidhi.apk` and `index.android.bundle` inside `SakhiNidhi.aab`.
+- **CI Dependency & Gradle Caching**: Added `gradle/actions/setup-gradle@v3` and `setup-node@v4` with npm cache for fast, reliable CI builds.
+- **Automated Packaging Test Suite**: Created `tests/tier1-features/mobile-apk-packaging.test.js` validating workflow file triggers, pre-bundling parameters, release signing, AAB packaging, CI archive verification, `app.json` Hermes/R8 flags, and AdmZip archive verification algorithm (TC16.1 - TC16.10).
+
+### Changed
+- **Release Signing**: Replaced `signingConfig signingConfigs.release` with `signingConfig signingConfigs.debug` via `sed` in CI to produce fully signed, installable standalone APKs without manual upload keys.
+- **Eliminated Debug Fallback**: Completely removed silent `|| ./gradlew assembleDebug` fallback from `.github/workflows/build-apk.yml`, ensuring release build failures fail immediately and never ship unbundled 209MB debug builds.
+- **Architecture Filtering**: Configured `reactNativeArchitectures=arm64-v8a,armeabi-v7a` in Gradle properties and `"buildArchs": ["arm64-v8a", "armeabi-v7a"]` in `mobile/app.json` under `expo-build-properties` to eliminate x86/x86_64 bloat.
+- **R8 Minification & JVM Optimization**: Configured `android.enableMinifyInReleaseBuilds=true`, `org.gradle.parallel=true`, `org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m`, and Kotlin 1.9.25 flags.
+- **Release Publishing**: Updated release job in CI to publish both `SakhiNidhi.apk` and `SakhiNidhi.aab` directly to GitHub Releases and upload both as workflow artifacts.
+

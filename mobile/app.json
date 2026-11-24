@@ -40,7 +40,8 @@
           "android": {
             "kotlinVersion": "1.9.25",
             "enableProguardInReleaseBuilds": true,
-            "enableShrinkResourcesInReleaseBuilds": true
+            "enableShrinkResourcesInReleaseBuilds": true,
+            "buildArchs": ["arm64-v8a", "armeabi-v7a"]
           }
         }
       ],

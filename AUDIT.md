@@ -107,6 +107,13 @@ A comprehensive dual-client baseline inspection of SakhiNidhi was performed acro
   - `mobile/src/screens/LoansScreen.js` (`_navigation`, `members`, `index`)
   - `mobile/src/screens/HomeScreen.js` (`group`)
 
+### Priority 5: Android APK Build Resolution & Release Packaging (Fixed in M6)
+| ID | Component | Location | Severity | Description | Status |
+|---|---|---|---|---|---|
+| MOB-PKG-01 | CI & Build Scripts | `.github/workflows/build-apk.yml` | CRITICAL | User reported APK crash: "Unable to load script... make sure your bundle 'index.android.bundle' is packaged correctly for release" and APK bloat to 209MB due to silent `assembleDebug` fallback. | RESOLVED — Completely eliminated debug fallback; added explicit pre-bundling step; added debug keystore release signing; restricted architectures to `arm64-v8a,armeabi-v7a`; enabled R8 minification; added Play Store AAB generation; added CI in-pipeline archive verification for offline bundle and native libs; verified with automated Vitest test suite (`mobile-apk-packaging.test.js`). |
+| MOB-PKG-02 | Mobile App Config | `mobile/app.json` | MEDIUM | Target architectures unconstrained in Expo configuration, allowing builds to compile unnecessary x86/x86_64 native libraries. | RESOLVED — Configured `"buildArchs": ["arm64-v8a", "armeabi-v7a"]` under `expo-build-properties` plugin. |
+| MOB-PKG-03 | Mobile Scripts | `mobile/package.json` | LOW | Missing local/diagnostic offline JavaScript bundling command. | RESOLVED — Added `"bundle:android"` script executing `react-native bundle` targeting `android/app/src/main/assets/index.android.bundle`. |
+
 ---
 
 ## 3. Verification Commands & Results
@@ -115,7 +122,9 @@ A comprehensive dual-client baseline inspection of SakhiNidhi was performed acro
 |---|---|---|---|---|
 | Web & Backend Linting | `npx oxlint src api backend` | 95 warnings across 41 files | **0 warnings, 0 errors (42 files)** | PASS |
 | Mobile Linting | `npx oxlint mobile` | 25 warnings across 13 files | **0 warnings, 0 errors (14 files)** | PASS |
-| Automated Test Suite | `npm test` (`vitest run`) | 16 tests in 2 files passed | **121 tests in 28 files passed** | PASS |
+| Automated Test Suite | `npm test` (`vitest run`) | 16 tests in 2 files passed | **227 tests in 45 files passed** | PASS |
+| Mobile Packaging Tests | `npx vitest run tests/tier1-features/mobile-apk-packaging.test.js` | File absent | **10 tests passed (100% pass rate)** | PASS |
 | Web Production Build | `npm run build` (`vite build`) | Succeeded | **Succeeded (6.22s, 0 errors)** | PASS |
 | Dead Assets Removed | `Test-Path src\App.css, ...` | 4 files present | **All 4 return False** | PASS |
 | Hardcoded Secrets Scanned | `Select-String -Path api\sync.js,backend\server.js -Pattern "yeqjeslifyxvnjxxkjps"` | 2 occurrences | **Zero matches** | PASS |
+
