@@ -3,7 +3,8 @@ import {
   View,
   Text,
   StyleSheet,
-  ScrollView,
+  FlatList,
+  Platform,
   TouchableOpacity,
   Alert
 } from 'react-native';
@@ -11,6 +12,49 @@ import * as Haptics from 'expo-haptics';
 import { Plus, Clock } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 import { calculateMonthlyInterest } from '../services/finance';
+
+const LoanCardItem = React.memo(({ item }) => {
+  const interest = calculateMonthlyInterest(item.principal, item.interest_rate || 2);
+  const monthlyEmi = Math.round(item.principal / (item.tenure_months || 4)) + interest;
+
+  return (
+    <View style={styles.loanCard}>
+      <View style={styles.cardTop}>
+        <View style={styles.memberInfo}>
+          <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
+            <Text style={styles.avatarText}>{item.borrower_name?.substring(0, 2)}</Text>
+          </View>
+          <View>
+            <Text style={styles.borrowerName}>{item.borrower_name}</Text>
+            <Text style={styles.tenureText}>{item.tenure_months} महीने की अवधि</Text>
+          </View>
+        </View>
+
+        <View style={styles.badge}>
+          <Clock size={12} color="#165A3E" />
+          <Text style={styles.badgeText}>सक्रिय (Active)</Text>
+        </View>
+      </View>
+
+      <View style={styles.detailsRow}>
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>बकाया मूलधन</Text>
+          <Text style={styles.detailValue}>₹{item.principal?.toLocaleString('en-IN')}</Text>
+        </View>
+
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>मासिक ब्याज (2%)</Text>
+          <Text style={styles.detailValue}>₹{interest}</Text>
+        </View>
+
+        <View style={styles.detailItem}>
+          <Text style={styles.detailLabel}>सुझाई गई EMI</Text>
+          <Text style={[styles.detailValue, { color: '#165A3E' }]}>₹{monthlyEmi}</Text>
+        </View>
+      </View>
+    </View>
+  );
+});
 
 export default function LoansScreen() {
   const [loans, setLoans] = useState([]);
@@ -79,80 +123,47 @@ export default function LoansScreen() {
     );
   };
 
+  const keyExtractor = useCallback((item) => String(item.id), []);
+  const renderItem = useCallback(({ item }) => <LoanCardItem item={item} />, []);
+  const getItemLayout = useCallback((data, index) => ({
+    length: 142,
+    offset: 142 * index,
+    index
+  }), []);
+
   return (
-    <ScrollView
+    <FlatList
       style={styles.container}
       contentContainerStyle={styles.content}
+      data={loans}
+      keyExtractor={keyExtractor}
+      renderItem={renderItem}
+      windowSize={5}
+      removeClippedSubviews={Platform.OS === 'android'}
+      maxToRenderPerBatch={10}
+      initialNumToRender={8}
+      getItemLayout={getItemLayout}
       showsVerticalScrollIndicator={false}
       overScrollMode="never"
-      renderToHardwareTextureAndroid={true}
-    >
-      {/* Header with Disburse CTA */}
-      <View style={styles.header}>
-        <View>
-          <Text style={styles.title}>ऋण व किस्त प्रबंधन</Text>
-          <Text style={styles.sub}>चालू ऋण व 2% मासिक ब्याज दर</Text>
+      ListHeaderComponent={
+        <View style={styles.header}>
+          <View>
+            <Text style={styles.title}>ऋण व किस्त प्रबंधन</Text>
+            <Text style={styles.sub}>चालू ऋण व 2% मासिक ब्याज दर</Text>
+          </View>
+
+          <TouchableOpacity style={styles.addBtn} onPress={handleDisburseLoan}>
+            <Plus size={16} color="#FFFFFF" strokeWidth={3} />
+            <Text style={styles.addBtnText}>नया ऋण</Text>
+          </TouchableOpacity>
         </View>
-
-        <TouchableOpacity style={styles.addBtn} onPress={handleDisburseLoan}>
-          <Plus size={16} color="#FFFFFF" strokeWidth={3} />
-          <Text style={styles.addBtnText}>नया ऋण</Text>
-        </TouchableOpacity>
-      </View>
-
-      {/* Loans List */}
-      {loans.length === 0 ? (
+      }
+      ListEmptyComponent={
         <View style={styles.emptyCard}>
           <Text style={styles.emptyText}>कोई सक्रिय ऋण नहीं है।</Text>
         </View>
-      ) : (
-        loans.map((loan) => {
-          const interest = calculateMonthlyInterest(loan.principal, loan.interest_rate || 2);
-          const monthlyEmi = Math.round(loan.principal / (loan.tenure_months || 4)) + interest;
-
-          return (
-            <View
-              key={loan.id}
-              style={styles.loanCard}
-            >
-              <View style={styles.cardTop}>
-                <View style={styles.memberInfo}>
-                  <View style={[styles.avatar, { backgroundColor: loan.avatar_color || '#165A3E' }]}>
-                    <Text style={styles.avatarText}>{loan.borrower_name?.substring(0, 2)}</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.borrowerName}>{loan.borrower_name}</Text>
-                    <Text style={styles.tenureText}>{loan.tenure_months} महीने की अवधि</Text>
-                  </View>
-                </View>
-
-                <View style={styles.badge}>
-                  <Clock size={12} color="#165A3E" />
-                  <Text style={styles.badgeText}>सक्रिय (Active)</Text>
-                </View>
-              </View>
-
-              <View style={styles.detailsRow}>
-                <View style={styles.detailItem}>
-                  <Text style={styles.detailLabel}>बकाया मूलधन</Text>
-                  <Text style={styles.detailValue}>₹{loan.principal.toLocaleString('en-IN')}</Text>
-                </View>
-
-                <View style={styles.detailItem}>
-                  <Text style={styles.detailLabel}>मासिक ब्याज (2%)</Text>
-                  <Text style={styles.detailValue}>₹{interest}</Text>
-                </View>
-
-                <View style={styles.detailItem}>
-                  <Text style={styles.detailLabel}>सुझाई गई EMI</Text>
-                  <Text style={[styles.detailValue, { color: '#165A3E' }]}>₹{monthlyEmi}</Text>
-                </View>
-              </View>
-            </View>
-          );
-        })
-      )}
-    </ScrollView>
+      }
+    />
   );
 }
 
@@ -234,4 +245,3 @@ const styles = StyleSheet.create({
   },
   emptyText: { fontSize: 13, color: '#94A3B8', fontWeight: '600' }
 });
-

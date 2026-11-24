@@ -68,10 +68,27 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
 
   return (
     <div className="min-h-screen aquamorphic-bg text-slate-800 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-x-clip">
-      {/* Dynamic Ambient Background Water-Glow Orbs (ColorOS Aquamorphic depth) */}
-      <div className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full bg-emerald-300/20 blur-[130px] pointer-events-none animate-coloros-float" />
-      <div className="absolute top-[25%] right-[-10%] w-[500px] h-[500px] rounded-full bg-amber-300/15 blur-[120px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-3s' }} />
-      <div className="absolute bottom-[10%] left-[20%] w-[600px] h-[600px] rounded-full bg-sky-300/15 blur-[140px] pointer-events-none animate-coloros-float" style={{ animationDelay: '-5s' }} />
+      {/* GPU-Friendly Ambient Background Water-Glow Orbs (Zero blur-filter cost, native radial gradients) */}
+      <div
+        className="absolute top-[-10%] left-[-10%] w-[550px] h-[550px] rounded-full pointer-events-none transform-gpu animate-coloros-float"
+        style={{
+          background: 'radial-gradient(circle, rgba(16, 185, 129, 0.14) 0%, rgba(16, 185, 129, 0.04) 45%, transparent 70%)'
+        }}
+      />
+      <div
+        className="absolute top-[25%] right-[-10%] w-[500px] h-[500px] rounded-full pointer-events-none transform-gpu animate-coloros-float"
+        style={{
+          background: 'radial-gradient(circle, rgba(232, 137, 43, 0.12) 0%, rgba(232, 137, 43, 0.03) 45%, transparent 70%)',
+          animationDelay: '-3s'
+        }}
+      />
+      <div
+        className="absolute bottom-[10%] left-[20%] w-[600px] h-[600px] rounded-full pointer-events-none transform-gpu animate-coloros-float"
+        style={{
+          background: 'radial-gradient(circle, rgba(14, 165, 233, 0.10) 0%, rgba(14, 165, 233, 0.02) 45%, transparent 70%)',
+          animationDelay: '-5s'
+        }}
+      />
 
       {/* 1. FLOATING COLOROS AQUAMORPHIC NAVBAR */}
       <header className="sticky top-2 sm:top-4 z-50 px-2 sm:px-6 max-w-6xl mx-auto w-full">

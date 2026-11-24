@@ -158,7 +158,7 @@ export default function BankDashboard({ groupId = 1, onBack }) {
               <ArrowLeft className="w-5 h-5 text-slate-700" />
             </button>
           )}
-          <div className="w-12 h-12 rounded-2xl bg-[#1B6B4A] text-white flex items-center justify-center font-black text-2xl shadow-sm">
+          <div className="w-12 h-12 rounded-2xl bg-[#165A3E] text-white flex items-center justify-center font-black text-2xl shadow-sm">
             <Landmark className="w-7 h-7" />
           </div>
           <div>

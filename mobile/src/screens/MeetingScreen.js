@@ -1,9 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
   StyleSheet,
   ScrollView,
+  FlatList,
+  Platform,
   TouchableOpacity,
   Alert
 } from 'react-native';
@@ -15,6 +17,52 @@ import {
   ArrowLeft
 } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
+
+// Memoized Attendance Card (Step 1)
+const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle }) => (
+  <TouchableOpacity
+    activeOpacity={0.8}
+    onPress={() => onToggle(item.id)}
+    style={[styles.memberCard, isPresent ? styles.presentCard : styles.absentCard]}
+  >
+    <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
+      <Text style={styles.avatarText}>{item.name?.substring(0, 2)}</Text>
+    </View>
+    <Text style={styles.memberName} numberOfLines={1}>{item.name}</Text>
+    <Text style={[styles.statusText, { color: isPresent ? '#065F46' : '#991B1B' }]}>
+      {isPresent ? 'उपस्थित ✓' : 'अनुपस्थित ✗'}
+    </Text>
+  </TouchableOpacity>
+));
+
+// Memoized Savings Card (Step 2)
+const SavingsMemberCard = React.memo(({ item, isPresent, amount }) => (
+  <View style={[styles.memberCard, !isPresent && { opacity: 0.4 }]}>
+    <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
+      <Text style={styles.avatarText}>{item.name?.substring(0, 2)}</Text>
+    </View>
+    <Text style={styles.memberName} numberOfLines={1}>{item.name}</Text>
+    <Text style={styles.amountBadge}>₹{isPresent ? amount : 0}</Text>
+  </View>
+));
+
+// Memoized Loan Repayment Card (Step 3)
+const LoanRepaymentCard = React.memo(({ item, isPaid, onRepay }) => (
+  <View style={styles.loanCard}>
+    <View>
+      <Text style={styles.loanBorrower}>{item.borrower_name}</Text>
+      <Text style={styles.loanDetails}>मूलधन: ₹{item.principal} • ब्याज: 2%</Text>
+    </View>
+    <TouchableOpacity
+      style={styles.emiBtn}
+      onPress={() => onRepay(item.id)}
+    >
+      <Text style={styles.emiBtnText}>
+        {isPaid ? '₹1,350 जमा ✓' : 'किस्त लें (₹1,350)'}
+      </Text>
+    </TouchableOpacity>
+  </View>
+));
 
 export default function MeetingScreen({ navigation, route }) {
   const initialStep = route.params?.initialStep || 1;
@@ -55,18 +103,23 @@ export default function MeetingScreen({ navigation, route }) {
     };
   }, []);
 
-  const toggleAttendance = (memberId) => {
+  const handleToggleAttendance = useCallback((memberId) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setAttendance((prev) => ({
       ...prev,
       [memberId]: prev[memberId] === 'present' ? 'absent' : 'present'
     }));
-  };
+  }, []);
 
-  const handleNextStep = (step) => {
+  const handleRepay = useCallback((loanId) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    setRepayments((prev) => ({ ...prev, [loanId]: 1350 }));
+  }, []);
+
+  const handleNextStep = useCallback((step) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     setCurrentStep(step);
-  };
+  }, []);
 
   const handleLockMeeting = async () => {
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -99,157 +152,183 @@ export default function MeetingScreen({ navigation, route }) {
     .reduce((sum, [, amt]) => sum + Number(amt || 0), 0);
   const totalRepayments = Object.values(repayments).reduce((sum, amt) => sum + Number(amt || 0), 0);
 
+  const renderAttendanceItem = useCallback(({ item }) => (
+    <AttendanceMemberCard
+      item={item}
+      isPresent={attendance[item.id] === 'present'}
+      onToggle={handleToggleAttendance}
+    />
+  ), [attendance, handleToggleAttendance]);
+
+  const renderSavingsItem = useCallback(({ item }) => (
+    <SavingsMemberCard
+      item={item}
+      isPresent={attendance[item.id] === 'present'}
+      amount={savings[item.id] || 100}
+    />
+  ), [attendance, savings]);
+
+  const renderRepaymentItem = useCallback(({ item }) => (
+    <LoanRepaymentCard
+      item={item}
+      isPaid={Boolean(repayments[item.id])}
+      onRepay={handleRepay}
+    />
+  ), [repayments, handleRepay]);
+
+  const memberKeyExtractor = useCallback((item) => String(item.id), []);
+  const loanKeyExtractor = useCallback((item) => String(item.id), []);
+
+  const getGridItemLayout = useCallback((data, index) => ({
+    length: 118,
+    offset: 118 * Math.floor(index / 3),
+    index
+  }), []);
+
+  const getLoanItemLayout = useCallback((data, index) => ({
+    length: 88,
+    offset: 88 * index,
+    index
+  }), []);
+
   return (
-    <ScrollView
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      showsVerticalScrollIndicator={false}
-      overScrollMode="never"
-      renderToHardwareTextureAndroid={true}
-    >
-      {/* 4-Step ColorOS Step Indicator Bar */}
-      <View style={styles.stepBar}>
-        {[
-          { step: 1, label: 'उपस्थिति' },
-          { step: 2, label: 'बचत' },
-          { step: 3, label: 'किस्त' },
-          { step: 4, label: 'सारांश' }
-        ].map((item) => (
-          <TouchableOpacity
-            key={item.step}
-            onPress={() => setCurrentStep(item.step)}
-            style={[styles.stepItem, currentStep === item.step && styles.stepItemActive]}
-          >
-            <Text style={[styles.stepText, currentStep === item.step && styles.stepTextActive]}>
-              {item.step}. {item.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+    <View style={styles.container}>
+      {/* 4-Step Sticky Indicator Bar */}
+      <View style={styles.stepBarContainer}>
+        <View style={styles.stepBar}>
+          {[
+            { step: 1, label: 'उपस्थिति' },
+            { step: 2, label: 'बचत' },
+            { step: 3, label: 'किस्त' },
+            { step: 4, label: 'सारांश' }
+          ].map((item) => (
+            <TouchableOpacity
+              key={item.step}
+              onPress={() => setCurrentStep(item.step)}
+              style={[styles.stepItem, currentStep === item.step && styles.stepItemActive]}
+            >
+              <Text style={[styles.stepText, currentStep === item.step && styles.stepTextActive]}>
+                {item.step}. {item.label}
+              </Text>
+            </TouchableOpacity>
+          ))}
+        </View>
       </View>
 
       {/* STEP 1: ATTENDANCE */}
       {currentStep === 1 && (
-        <View>
-          <View style={styles.headerRow}>
-            <Text style={styles.stepTitle}>1. सदस्य उपस्थिति (Attendance)</Text>
-            <Text style={styles.presentBadge}>{presentCount} / {members.length} उपस्थित</Text>
-          </View>
-
-          <View style={styles.membersGrid}>
-            {members.map((m) => {
-              const isPresent = attendance[m.id] === 'present';
-              return (
-                <TouchableOpacity
-                  key={m.id}
-                  activeOpacity={0.8}
-                  onPress={() => toggleAttendance(m.id)}
-                  style={[styles.memberCard, isPresent ? styles.presentCard : styles.absentCard]}
-                >
-                  <View style={[styles.avatar, { backgroundColor: m.avatar_color || '#165A3E' }]}>
-                    <Text style={styles.avatarText}>{m.name.substring(0, 2)}</Text>
-                  </View>
-                  <Text style={styles.memberName} numberOfLines={1}>{m.name}</Text>
-                  <Text style={[styles.statusText, { color: isPresent ? '#065F46' : '#991B1B' }]}>
-                    {isPresent ? 'उपस्थित ✓' : 'अनुपस्थित ✗'}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-
-          <TouchableOpacity style={styles.primaryBtn} onPress={() => handleNextStep(2)}>
-            <Text style={styles.primaryBtnText}>अगला: बचत दर्ज करें</Text>
-            <ArrowRight size={18} color="#FFFFFF" />
-          </TouchableOpacity>
-        </View>
+        <FlatList
+          key="step1-grid"
+          data={members}
+          numColumns={3}
+          keyExtractor={memberKeyExtractor}
+          renderItem={renderAttendanceItem}
+          extraData={attendance}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          maxToRenderPerBatch={10}
+          initialNumToRender={12}
+          getItemLayout={getGridItemLayout}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          columnWrapperStyle={styles.gridColumnWrapper}
+          ListHeaderComponent={
+            <View style={styles.headerRow}>
+              <Text style={styles.stepTitle}>1. सदस्य उपस्थिति (Attendance)</Text>
+              <Text style={styles.presentBadge}>{presentCount} / {members.length} उपस्थित</Text>
+            </View>
+          }
+          ListFooterComponent={
+            <TouchableOpacity style={styles.primaryBtn} onPress={() => handleNextStep(2)}>
+              <Text style={styles.primaryBtnText}>अगला: बचत दर्ज करें</Text>
+              <ArrowRight size={18} color="#FFFFFF" />
+            </TouchableOpacity>
+          }
+        />
       )}
 
       {/* STEP 2: SAVINGS */}
       {currentStep === 2 && (
-        <View>
-          <View style={styles.headerRow}>
-            <Text style={styles.stepTitle}>2. साप्ताहिक बचत संचय</Text>
-            <Text style={styles.presentBadge}>कुल बचत: ₹{totalSavings}</Text>
-          </View>
-
-          <View style={styles.membersGrid}>
-            {members.map((m) => {
-              const isPresent = attendance[m.id] === 'present';
-              return (
-                <View key={m.id} style={[styles.memberCard, !isPresent && { opacity: 0.4 }]}>
-                  <View style={[styles.avatar, { backgroundColor: m.avatar_color || '#165A3E' }]}>
-                    <Text style={styles.avatarText}>{m.name.substring(0, 2)}</Text>
-                  </View>
-                  <Text style={styles.memberName} numberOfLines={1}>{m.name}</Text>
-                  <Text style={styles.amountBadge}>₹{isPresent ? savings[m.id] || 100 : 0}</Text>
-                </View>
-              );
-            })}
-          </View>
-
-          <View style={styles.btnRow}>
-            <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(1)}>
-              <ArrowLeft size={18} color="#165A3E" />
-              <Text style={styles.secondaryBtnText}>पीछे</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(3)}>
-              <Text style={styles.primaryBtnText}>अगला: ऋण वापसी</Text>
-              <ArrowRight size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        </View>
+        <FlatList
+          key="step2-grid"
+          data={members}
+          numColumns={3}
+          keyExtractor={memberKeyExtractor}
+          renderItem={renderSavingsItem}
+          extraData={savings}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          maxToRenderPerBatch={10}
+          initialNumToRender={12}
+          getItemLayout={getGridItemLayout}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          columnWrapperStyle={styles.gridColumnWrapper}
+          ListHeaderComponent={
+            <View style={styles.headerRow}>
+              <Text style={styles.stepTitle}>2. साप्ताहिक बचत संचय</Text>
+              <Text style={styles.presentBadge}>कुल बचत: ₹{totalSavings}</Text>
+            </View>
+          }
+          ListFooterComponent={
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(1)}>
+                <ArrowLeft size={18} color="#165A3E" />
+                <Text style={styles.secondaryBtnText}>पीछे</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(3)}>
+                <Text style={styles.primaryBtnText}>अगला: ऋण वापसी</Text>
+                <ArrowRight size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          }
+        />
       )}
 
       {/* STEP 3: REPAYMENTS */}
       {currentStep === 3 && (
-        <View>
-          <View style={styles.headerRow}>
-            <Text style={styles.stepTitle}>3. चालू ऋण किस्त वसूली</Text>
-            <Text style={styles.presentBadge}>कुल वसूली: ₹{totalRepayments}</Text>
-          </View>
-
-          {activeLoans.length === 0 ? (
+        <FlatList
+          key="step3-list"
+          data={activeLoans}
+          keyExtractor={loanKeyExtractor}
+          renderItem={renderRepaymentItem}
+          extraData={repayments}
+          windowSize={5}
+          removeClippedSubviews={Platform.OS === 'android'}
+          maxToRenderPerBatch={10}
+          initialNumToRender={8}
+          getItemLayout={getLoanItemLayout}
+          showsVerticalScrollIndicator={false}
+          contentContainerStyle={styles.content}
+          ListHeaderComponent={
+            <View style={styles.headerRow}>
+              <Text style={styles.stepTitle}>3. चालू ऋण किस्त वसूली</Text>
+              <Text style={styles.presentBadge}>कुल वसूली: ₹{totalRepayments}</Text>
+            </View>
+          }
+          ListEmptyComponent={
             <View style={styles.emptyCard}>
               <Text style={styles.emptyText}>कोई चालू ऋण बकाया नहीं है।</Text>
             </View>
-          ) : (
-            activeLoans.map((loan) => (
-              <View key={loan.id} style={styles.loanCard}>
-                <View>
-                  <Text style={styles.loanBorrower}>{loan.borrower_name}</Text>
-                  <Text style={styles.loanDetails}>मूलधन: ₹{loan.principal} • ब्याज: 2%</Text>
-                </View>
-                <TouchableOpacity
-                  style={styles.emiBtn}
-                  onPress={() => {
-                    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-                    setRepayments((prev) => ({ ...prev, [loan.id]: 1350 }));
-                  }}
-                >
-                  <Text style={styles.emiBtnText}>
-                    {repayments[loan.id] ? '₹1,350 जमा ✓' : 'किस्त लें (₹1,350)'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            ))
-          )}
-
-          <View style={styles.btnRow}>
-            <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(2)}>
-              <ArrowLeft size={18} color="#165A3E" />
-              <Text style={styles.secondaryBtnText}>पीछे</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(4)}>
-              <Text style={styles.primaryBtnText}>अगला: सारांश व लॉक</Text>
-              <ArrowRight size={18} color="#FFFFFF" />
-            </TouchableOpacity>
-          </View>
-        </View>
+          }
+          ListFooterComponent={
+            <View style={styles.btnRow}>
+              <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(2)}>
+                <ArrowLeft size={18} color="#165A3E" />
+                <Text style={styles.secondaryBtnText}>पीछे</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(4)}>
+                <Text style={styles.primaryBtnText}>अगला: सारांश व लॉक</Text>
+                <ArrowRight size={18} color="#FFFFFF" />
+              </TouchableOpacity>
+            </View>
+          }
+        />
       )}
 
       {/* STEP 4: SUMMARY & LOCK */}
       {currentStep === 4 && (
-        <View>
+        <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
             <Text style={styles.stepTitle}>4. बैठक सारांश व लॉक</Text>
           </View>
@@ -278,14 +357,20 @@ export default function MeetingScreen({ navigation, route }) {
             <Lock size={20} color="#0F172A" />
             <Text style={styles.lockBtnText}>बैठक समाप्त करें व रजिस्टर लॉक करें</Text>
           </TouchableOpacity>
-        </View>
+        </ScrollView>
       )}
-    </ScrollView>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8F9FA' },
+  stepBarContainer: {
+    paddingHorizontal: 16,
+    paddingTop: 16,
+    backgroundColor: '#F8F9FA',
+    zIndex: 10
+  },
   content: { padding: 16, paddingBottom: 100 },
   stepBar: {
     flexDirection: 'row',
@@ -294,7 +379,7 @@ const styles = StyleSheet.create({
     padding: 6,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    marginBottom: 16
+    marginBottom: 8
   },
   stepItem: {
     flex: 1,
@@ -333,6 +418,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12
+  },
+  gridColumnWrapper: {
+    justifyContent: 'flex-start',
+    gap: 10,
+    marginBottom: 10
   },
   membersGrid: {
     flexDirection: 'row',
@@ -524,4 +614,3 @@ const styles = StyleSheet.create({
     fontWeight: '600'
   }
 });
-

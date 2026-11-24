@@ -36,7 +36,8 @@
     "react-native-svg": "15.8.0"
   },
   "devDependencies": {
-    "@babel/core": "^7.25.2"
+    "@babel/core": "^7.25.2",
+    "babel-plugin-transform-remove-console": "^6.9.4"
   },
   "private": true
 }
