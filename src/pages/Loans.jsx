@@ -1,15 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { HandCoins, Plus, AlertTriangle, Send, CheckCircle2, Sprout, Store, Scissors, GraduationCap, HelpCircle, Beef, Clock, ShieldCheck, ChevronRight } from 'lucide-react';
+import { motion } from 'framer-motion';
+import { HandCoins, AlertTriangle, Send, CheckCircle2, Sprout, Store, Scissors, GraduationCap, HelpCircle, Beef } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import MemberAvatar from '../components/MemberAvatar';
 import AmountKeypad from '../components/AmountKeypad';
 import BigButton from '../components/BigButton';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
-import { calculateLoanEligibility, calculateMonthlyInterest, splitRepayment, calculateLateFine } from '../lib/finance';
+import { calculateLoanEligibility, calculateMonthlyInterest, splitRepayment } from '../lib/finance';
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
-import { showToast } from '../components/Toast';
+import { showToast } from '../lib/toast';
 import { triggerHaptic, playChime } from '../lib/voice';
 
 const PURPOSE_OPTIONS = [
@@ -26,7 +26,6 @@ export default function Loans({ group }) {
   const [loans, setLoans] = useState([]);
   const [members, setMembers] = useState([]);
   const [savings, setSavings] = useState([]);
-  const [repayments, setRepayments] = useState([]);
   const [membersMap, setMembersMap] = useState({});
 
   const [activeView, setActiveView] = useState('list');
@@ -41,16 +40,40 @@ export default function Loans({ group }) {
 
   useEffect(() => {
     loadAllLoanData();
-  }, []);
+  }, [group?.id]);
 
   async function loadAllLoanData() {
     try {
-      const [allLoans, allMembers, allSavings, allRepayments] = await Promise.all([
-        db.loans.toArray(),
-        db.members.toArray(),
-        db.savings.toArray(),
-        db.repayments.toArray()
-      ]);
+      const targetGroupId = group?.id;
+      let allLoans = [];
+      let allMembers = [];
+
+      if (targetGroupId != null) {
+        const getByGroupId = async (table) => {
+          const direct = await table.where('groupId').equals(targetGroupId).toArray();
+          if (direct.length > 0) return direct;
+          const alt = typeof targetGroupId === 'string' ? Number(targetGroupId) : String(targetGroupId);
+          if (!Number.isNaN(alt)) {
+            const fallback = await table.where('groupId').equals(alt).toArray();
+            if (fallback.length > 0) return fallback;
+          }
+          return [];
+        };
+
+        [allLoans, allMembers] = await Promise.all([
+          getByGroupId(db.loans),
+          getByGroupId(db.members)
+        ]);
+      } else {
+        [allLoans, allMembers] = await Promise.all([
+          db.loans.toArray(),
+          db.members.toArray()
+        ]);
+      }
+
+      const memberIds = new Set(allMembers.map(m => m.id));
+      const rawSavings = await db.savings.toArray();
+      const allSavings = rawSavings.filter(s => (targetGroupId && (s.groupId === targetGroupId || s.groupId === Number(targetGroupId))) || memberIds.has(s.memberId));
 
       const mMap = {};
       allMembers.forEach(m => { mMap[m.id] = m; });
@@ -58,7 +81,6 @@ export default function Loans({ group }) {
       setLoans(allLoans);
       setMembers(allMembers);
       setSavings(allSavings);
-      setRepayments(allRepayments);
       setMembersMap(mMap);
     } catch (err) {
       console.error(err);

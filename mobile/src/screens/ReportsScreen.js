@@ -10,58 +10,62 @@ import {
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
-import { FileText, Download, Share2, CheckCircle2 } from 'lucide-react-native';
+import { FileText, Download } from 'lucide-react-native';
+
+const buildReportHtml = (reportType) => {
+  const generatedDate = new Date().toLocaleDateString('hi-IN');
+  return `
+    <!DOCTYPE html>
+    <html>
+      <head>
+        <meta charset="utf-8" />
+        <style>
+          body { font-family: 'Helvetica Neue', Arial, sans-serif; padding: 24px; color: #1E293B; }
+          .header { text-align: center; border-bottom: 3px solid #165A3E; padding-bottom: 12px; margin-bottom: 20px; }
+          h1 { color: #165A3E; margin: 0; font-size: 24px; }
+          p { margin: 4px 0; font-size: 13px; color: #64748B; }
+          table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
+          th { background: #165A3E; color: #FFF; padding: 10px; text-align: left; }
+          td { padding: 8px 10px; border-bottom: 1px solid #E2E8F0; }
+          .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #94A3B8; }
+        </style>
+      </head>
+      <body>
+        <div class="header">
+          <h1>सखीनिधि (SakhiNidhi)</h1>
+          <p><strong>सखी मंडल, जमशेदपुर</strong> • सुंदरनगर, पूर्वी सिंहभूम</p>
+          <p>${reportType} — आधिकारिक प्रति</p>
+        </div>
+        <table>
+          <thead>
+            <tr>
+              <th>क्र.सं.</th>
+              <th>सदस्य का नाम</th>
+              <th>साप्ताहिक बचत</th>
+              <th>चालू ऋण</th>
+              <th>CKYC स्थिति</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>1</td><td>सीता सोरेन</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
+            <tr><td>2</td><td>पार्वती मुर्मू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
+            <tr><td>3</td><td>सुनीता हांसदा</td><td>₹2,200</td><td>₹5,000</td><td>सत्यापित ✓</td></tr>
+            <tr><td>4</td><td>बहामुनी बास्के</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
+            <tr><td>5</td><td>मालोती टुडू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
+          </tbody>
+        </table>
+        <div class="footer">
+          <p>SakhiNidhi SHG Microfinance • Generated on ${generatedDate}</p>
+        </div>
+      </body>
+    </html>
+  `;
+};
 
 export default function ReportsScreen() {
   const generatePdf = async (reportType) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-
-    const html = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8" />
-          <style>
-            body { font-family: 'Helvetica Neue', Arial, sans-serif; padding: 24px; color: #1E293B; }
-            .header { text-align: center; border-bottom: 3px solid #165A3E; padding-bottom: 12px; margin-bottom: 20px; }
-            h1 { color: #165A3E; margin: 0; font-size: 24px; }
-            p { margin: 4px 0; font-size: 13px; color: #64748B; }
-            table { width: 100%; border-collapse: collapse; margin-top: 16px; font-size: 12px; }
-            th { background: #165A3E; color: #FFF; padding: 10px; text-align: left; }
-            td { padding: 8px 10px; border-bottom: 1px solid #E2E8F0; }
-            .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #94A3B8; }
-          </style>
-        </head>
-        <body>
-          <div class="header">
-            <h1>सखीनिधि (SakhiNidhi)</h1>
-            <p><strong>सखी मंडल, जमशेदपुर</strong> • सुंदरनगर, पूर्वी सिंहभूम</p>
-            <p>${reportType} — आधिकारिक प्रति</p>
-          </div>
-          <table>
-            <thead>
-              <tr>
-                <th>क्र.सं.</th>
-                <th>सदस्य का नाम</th>
-                <th>साप्ताहिक बचत</th>
-                <th>चालू ऋण</th>
-                <th>CKYC स्थिति</th>
-              </tr>
-            </thead>
-            <tbody>
-              <tr><td>1</td><td>सीता सोरेन</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-              <tr><td>2</td><td>पार्वती मुर्मू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-              <tr><td>3</td><td>सुनीता हांसदा</td><td>₹2,200</td><td>₹5,000</td><td>सत्यापित ✓</td></tr>
-              <tr><td>4</td><td>बहामुनी बास्के</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-              <tr><td>5</td><td>मालोती टुडू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-            </tbody>
-          </table>
-          <div class="footer">
-            <p>SakhiNidhi SHG Microfinance • Generated on ${new Date().toLocaleDateString('hi-IN')}</p>
-          </div>
-        </body>
-      </html>
-    `;
+    const html = buildReportHtml(reportType);
 
     try {
       const { uri } = await Print.printToFileAsync({ html });
@@ -70,7 +74,8 @@ export default function ReportsScreen() {
       } else {
         Alert.alert('PDF तैयार है', `फ़ाइल सेव हुई: ${uri}`);
       }
-    } catch (e) {
+    } catch (error) {
+      console.warn('PDF error:', error);
       Alert.alert('त्रुटि', 'PDF बनाने में समस्या आई।');
     }
   };

@@ -1,60 +1,94 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import React, { useState, useEffect, useCallback, Suspense, lazy } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
-import LandingPage from './pages/LandingPage';
-import DownloadPage from './pages/Download';
-import BankDashboard from './pages/BankDashboard';
-import AppShell from './layouts/AppShell';
-import Home from './pages/Home';
-import Meeting from './pages/Meeting';
-import Loans from './pages/Loans';
-import CKYC from './pages/CKYC';
-import Reports from './pages/Reports';
-import Onboarding from './pages/Onboarding';
+import { LoadingFallback, TabLoadingFallback } from './components/LoadingFallback';
+
+// Lazy-loaded route and page components for optimal code splitting
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+const DownloadPage = lazy(() => import('./pages/Download'));
+const BankDashboard = lazy(() => import('./pages/BankDashboard'));
+const AppShell = lazy(() => import('./layouts/AppShell'));
+const Home = lazy(() => import('./pages/Home'));
+const Meeting = lazy(() => import('./pages/Meeting'));
+const Loans = lazy(() => import('./pages/Loans'));
+const CKYC = lazy(() => import('./pages/CKYC'));
+const Reports = lazy(() => import('./pages/Reports'));
+const Onboarding = lazy(() => import('./pages/Onboarding'));
+
 import { db } from './lib/db';
 import { syncNow } from './lib/sync';
-import { showToast } from './components/Toast';
+import { showToast } from './lib/toast';
+
+export function getInitialRoute() {
+  if (typeof window === 'undefined') return 'landing';
+  const isStandalone = (
+    Capacitor.isNativePlatform() ||
+    window.matchMedia('(display-mode: standalone)').matches ||
+    window.navigator.standalone === true ||
+    (document.referrer && document.referrer.includes('android-app://'))
+  );
+
+  const path = window.location.pathname;
+  const search = window.location.search;
+
+  if (path.startsWith('/bank')) return 'bank';
+  if (path === '/download') return 'download';
+  if (path === '/app' || search.includes('mode=apk') || isStandalone) return 'app';
+  return 'landing';
+}
 
 export default function App() {
-  const { t, i18n } = useTranslation();
-  const [currentRoute, setCurrentRoute] = useState('landing'); // 'landing' | 'download' | 'bank' | 'app'
+  const { t } = useTranslation();
+  const [currentRoute, setCurrentRoute] = useState(getInitialRoute);
   const [appTab, setAppTab] = useState('home');
   const [tabHistory, setTabHistory] = useState(['home']);
-  const [direction, setDirection] = useState(1); // 1 = forward, -1 = backward
   const [group, setGroup] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
-  // Detect standalone APK / WebView mode or specific route
-  useEffect(() => {
-    const isStandalone = typeof window !== 'undefined' && (
-      Capacitor.isNativePlatform() ||
-      window.matchMedia('(display-mode: standalone)').matches ||
-      window.navigator.standalone === true ||
-      document.referrer.includes('android-app://')
-    );
-
-    const path = window.location.pathname;
-    const search = window.location.search;
-
-    if (path.startsWith('/bank')) {
-      setCurrentRoute('bank');
-    } else if (path === '/download') {
-      setCurrentRoute('download');
-    } else if (path === '/app' || search.includes('mode=apk') || isStandalone) {
-      setCurrentRoute('app');
+  const navigateTo = useCallback((route) => {
+    setCurrentRoute(route);
+    if (route === 'bank') {
+      window.history.pushState({}, '', `/bank/${group?.id || 1}`);
+    } else if (route === 'download') {
+      window.history.pushState({}, '', '/download');
+    } else if (route === 'app') {
+      window.history.pushState({}, '', '/app');
     } else {
-      setCurrentRoute('landing');
+      window.history.pushState({}, '', '/');
     }
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [group?.id]);
 
+  const switchTab = useCallback((newTab, explicitDir = null) => {
+    if (newTab === appTab) return;
+    const dir = explicitDir !== null ? explicitDir : (newTab === 'home' ? -1 : 1);
+    setTabHistory(prev => dir > 0 ? [...prev, newTab] : (prev.length > 1 ? prev.slice(0, -1) : ['home']));
+    setAppTab(newTab);
+    window.scrollTo({ top: 0, behavior: 'instant' });
+  }, [appTab]);
+
+  const goBackTab = useCallback(() => {
+    if (tabHistory.length > 1) {
+      const nextHistory = [...tabHistory];
+      nextHistory.pop();
+      const target = nextHistory[nextHistory.length - 1] || 'home';
+      setTabHistory(nextHistory);
+      setAppTab(target);
+      return true;
+    }
+    if (appTab !== 'home') {
+      setTabHistory(['home']);
+      setAppTab('home');
+      return true;
+    }
+    return false;
+  }, [tabHistory, appTab]);
+
+  // Detect route changes on browser popstate (back/forward)
+  useEffect(() => {
     const handlePopState = () => {
-      const p = window.location.pathname;
-      const s = window.location.search;
-      if (p.startsWith('/bank')) setCurrentRoute('bank');
-      else if (p === '/download') setCurrentRoute('download');
-      else if (p === '/app' || s.includes('mode=apk') || isStandalone) setCurrentRoute('app');
-      else setCurrentRoute('landing');
+      setCurrentRoute(getInitialRoute());
     };
 
     window.addEventListener('popstate', handlePopState);
@@ -76,35 +110,6 @@ export default function App() {
       document.body.style.height = '';
     }
   }, [currentRoute]);
-
-  // Tab Switching with Directional Spring Animation History
-  const switchTab = (newTab, explicitDir = null) => {
-    if (newTab === appTab) return;
-    const dir = explicitDir !== null ? explicitDir : (newTab === 'home' ? -1 : 1);
-    setDirection(dir);
-    setTabHistory(prev => dir > 0 ? [...prev, newTab] : (prev.length > 1 ? prev.slice(0, -1) : ['home']));
-    setAppTab(newTab);
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-
-  const goBackTab = () => {
-    if (tabHistory.length > 1) {
-      const nextHistory = [...tabHistory];
-      nextHistory.pop();
-      const target = nextHistory[nextHistory.length - 1] || 'home';
-      setDirection(-1);
-      setTabHistory(nextHistory);
-      setAppTab(target);
-      return true;
-    }
-    if (appTab !== 'home') {
-      setDirection(-1);
-      setTabHistory(['home']);
-      setAppTab('home');
-      return true;
-    }
-    return false;
-  };
 
   // Hardware Back Button Handler (Capacitor Android back button & gesture)
   useEffect(() => {
@@ -152,7 +157,7 @@ export default function App() {
     return () => {
       backButtonHandler.then(listener => listener.remove()).catch(() => {});
     };
-  }, [currentRoute, appTab, tabHistory]);
+  }, [currentRoute, appTab, tabHistory, navigateTo, goBackTab]);
 
   // Initialize DB - Clean offline-first with immediate cloud sync & selected group recovery
   useEffect(() => {
@@ -178,26 +183,14 @@ export default function App() {
     initDb();
   }, []);
 
-  const navigateTo = (route) => {
-    setCurrentRoute(route);
-    if (route === 'bank') {
-      window.history.pushState({}, '', `/bank/${group?.id || 1}`);
-    } else if (route === 'download') {
-      window.history.pushState({}, '', '/download');
-    } else if (route === 'app') {
-      window.history.pushState({}, '', '/app');
-    } else {
-      window.history.pushState({}, '', '/');
-    }
-    window.scrollTo({ top: 0, behavior: 'instant' });
-  };
-
   if (isLoading) {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F8F9FA] p-6 text-center">
-        <div className="w-12 h-12 rounded-2xl bg-[#165A3E] text-white flex items-center justify-center font-black text-2xl shadow-md animate-pulse mb-3">
-          ₹
-        </div>
+        <img
+          src="/logo.png"
+          alt="सखीनिधि लोगो"
+          className="w-16 h-16 rounded-full object-contain shadow-lg animate-pulse mb-3 bg-white p-1"
+        />
         <h2 className="font-bold text-lg text-[#165A3E]">सखीनिधि (SakhiNidhi)</h2>
       </div>
     );
@@ -206,10 +199,12 @@ export default function App() {
   // 1. HIDDEN BANK OFFICER DASHBOARD (Direct link /bank/:groupId only)
   if (currentRoute === 'bank') {
     return (
-      <BankDashboard
-        groupId={group?.id || 1}
-        onBack={() => navigateTo('landing')}
-      />
+      <Suspense fallback={<LoadingFallback message="बैंक पोर्टल लोड हो रहा है..." />}>
+        <BankDashboard
+          groupId={group?.id || 1}
+          onBack={() => navigateTo('landing')}
+        />
+      </Suspense>
     );
   }
 
@@ -231,7 +226,9 @@ export default function App() {
         </header>
 
         <main className="flex-1 px-4 py-8">
-          <DownloadPage />
+          <Suspense fallback={<LoadingFallback />}>
+            <DownloadPage />
+          </Suspense>
         </main>
 
         <footer className="py-4 text-center text-xs text-slate-400 border-t border-slate-200">
@@ -245,18 +242,20 @@ export default function App() {
   if (currentRoute === 'app') {
     if (!group) {
       return (
-        <Onboarding
-          onComplete={async (selectedGrp) => {
-            if (selectedGrp) {
-              setGroup(selectedGrp);
-              return;
-            }
-            const groups = await db.groups.toArray();
-            if (groups.length > 0) {
-              setGroup(groups[0]);
-            }
-          }}
-        />
+        <Suspense fallback={<LoadingFallback />}>
+          <Onboarding
+            onComplete={async (selectedGrp) => {
+              if (selectedGrp) {
+                setGroup(selectedGrp);
+                return;
+              }
+              const groups = await db.groups.toArray();
+              if (groups.length > 0) {
+                setGroup(groups[0]);
+              }
+            }}
+          />
+        </Suspense>
       );
     }
 
@@ -278,38 +277,44 @@ export default function App() {
     };
 
     return (
-      <AppShell
-        currentTab={appTab}
-        onTabChange={(tab) => switchTab(tab)}
-        group={group}
-        onResetGroup={handleResetGroup}
-        screenNarration={getTabNarration()}
-        onBack={goBackTab}
-        canGoBack={tabHistory.length > 1 || appTab !== 'home'}
-      >
-        <div key={appTab} className="w-full transform-gpu animate-fade-in">
-          {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-          {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
-          {appTab === 'loans' && <Loans group={group} />}
-          {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-          {appTab === 'reports' && (
-            <Reports
-              group={group}
-              onNavigate={(tab) => switchTab(tab, 1)}
-              onResetGroup={handleResetGroup}
-            />
-          )}
-        </div>
-      </AppShell>
+      <Suspense fallback={<LoadingFallback />}>
+        <AppShell
+          currentTab={appTab}
+          onTabChange={(tab) => switchTab(tab)}
+          group={group}
+          onResetGroup={handleResetGroup}
+          screenNarration={getTabNarration()}
+          onBack={goBackTab}
+          canGoBack={tabHistory.length > 1 || appTab !== 'home'}
+        >
+          <div key={appTab} className="w-full transform-gpu animate-fade-in">
+            <Suspense fallback={<TabLoadingFallback />}>
+              {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+              {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
+              {appTab === 'loans' && <Loans group={group} />}
+              {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
+              {appTab === 'reports' && (
+                <Reports
+                  group={group}
+                  onNavigate={(tab) => switchTab(tab, 1)}
+                  onResetGroup={handleResetGroup}
+                />
+              )}
+            </Suspense>
+          </div>
+        </AppShell>
+      </Suspense>
     );
   }
 
   // 4. PUBLIC WEBSITE (LANDING PAGE WITH ABOUT & DOWNLOAD SECTION - DEFAULT)
   return (
-    <LandingPage
-      onDownload={() => navigateTo('download')}
-      onOpenBankSecret={() => navigateTo('bank')}
-      onPreviewApp={() => navigateTo('app')}
-    />
+    <Suspense fallback={<LoadingFallback />}>
+      <LandingPage
+        onDownload={() => navigateTo('download')}
+        onOpenBankSecret={() => navigateTo('bank')}
+        onPreviewApp={() => navigateTo('app')}
+      />
+    </Suspense>
   );
 }

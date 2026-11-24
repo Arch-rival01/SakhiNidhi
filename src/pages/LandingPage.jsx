@@ -2,32 +2,18 @@ import React, { useState } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   Download,
-  ShieldCheck,
   WifiOff,
   Volume2,
   Users,
   CheckCircle2,
-  Award,
   Smartphone,
   Globe,
   Landmark,
-  FileText,
-  ArrowRight,
-  Sparkles,
-  QrCode,
   Play,
-  Check,
   ExternalLink,
-  ChevronRight,
-  Heart,
-  Calendar,
-  HandCoins,
-  ShieldAlert,
-  Zap,
-  Layers,
-  Cpu
+  ChevronRight
 } from 'lucide-react';
-import { showToast } from '../components/Toast';
+import { showToast } from '../lib/toast';
 import { playChime, triggerHaptic } from '../lib/voice';
 
 // ColorOS Aquamorphic Spring Physics Constants
@@ -50,7 +36,7 @@ const colorOsSnappy = {
   damping: 30
 };
 
-export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp }) {
+export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret, onPreviewApp }) {
   const [activePreviewTab, setActivePreviewTab] = useState('meeting');
 
   const handleDirectApkDownload = () => {
@@ -100,9 +86,11 @@ export default function LandingPage({ onDownload, onOpenBankSecret, onPreviewApp
             className="flex items-center gap-1.5 sm:gap-3 cursor-pointer min-w-0"
             onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
           >
-            <div className="w-8 h-8 sm:w-10 sm:h-10 rounded-xl sm:rounded-2xl bg-gradient-to-br from-[#165A3E] via-[#1b6b4a] to-[#0E3D2A] text-white flex items-center justify-center font-black text-sm sm:text-xl shadow-[0_4px_16px_rgba(22,90,62,0.3)] shrink-0">
-              ₹
-            </div>
+            <img
+              src="/logo.png"
+              alt="सखीनिधि लोगो"
+              className="w-8 h-8 sm:w-11 sm:h-11 rounded-full object-contain shadow-[0_4px_16px_rgba(22,90,62,0.25)] shrink-0 bg-white p-0.5"
+            />
             <div className="min-w-0">
               <span className="font-black text-sm sm:text-lg tracking-tight text-slate-900 block leading-tight truncate">
                 सखीनिधि <span className="hidden sm:inline text-[#165A3E] font-extrabold text-xs sm:text-base">(SakhiNidhi)</span>

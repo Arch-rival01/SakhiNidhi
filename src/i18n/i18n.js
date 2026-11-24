@@ -32,14 +32,14 @@ export function changeAppLanguage(lang) {
     localStorage.setItem('sakhinidhi_lang', lang);
   }
   // Apply font class to body
-  if (typeof document !== 'undefined') {
+  if (typeof document !== 'undefined' && document.body?.classList) {
     document.body.classList.remove('lang-sat', 'lang-hi', 'lang-ho', 'lang-mun', 'lang-en');
     document.body.classList.add(`lang-${lang}`);
   }
 }
 
 // Initial setup of body font class
-if (typeof document !== 'undefined') {
+if (typeof document !== 'undefined' && document.body?.classList) {
   document.body.classList.add(`lang-${savedLang || 'hi'}`);
 }
 

@@ -10,20 +10,30 @@ export function calculateMonthlyInterest(principal, annualRatePercent = 2) {
 }
 
 export function splitRepayment(repaymentAmount, currentPrincipal, monthlyRatePercent = 2) {
-  const interestDue = calculateMonthlyInterest(currentPrincipal, monthlyRatePercent);
-  if (repaymentAmount <= interestDue) {
+  const principal = Math.max(0, Number(currentPrincipal) || 0);
+  const rem = Math.max(0, Number(repaymentAmount) || 0);
+  const interestDue = calculateMonthlyInterest(principal, monthlyRatePercent);
+
+  if (rem <= 0) {
     return {
-      interestPaid: repaymentAmount,
+      interestPaid: 0,
       principalPaid: 0,
-      remainingPrincipal: currentPrincipal
+      remainingPrincipal: principal,
+      excess: 0
     };
   }
-  const principalPaid = repaymentAmount - interestDue;
-  const remainingPrincipal = Math.max(0, currentPrincipal - principalPaid);
+
+  const interestPaid = Math.min(rem, interestDue);
+  const availableForPrincipal = rem - interestPaid;
+  const principalPaid = Math.min(principal, availableForPrincipal);
+  const remainingPrincipal = Math.max(0, principal - principalPaid);
+  const excess = Math.max(0, availableForPrincipal - principalPaid);
+
   return {
-    interestPaid: interestDue,
+    interestPaid,
     principalPaid,
-    remainingPrincipal
+    remainingPrincipal,
+    excess
   };
 }
 

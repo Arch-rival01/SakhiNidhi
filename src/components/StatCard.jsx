@@ -1,6 +1,6 @@
 import React from 'react';
 import { motion } from 'framer-motion';
-import { Volume2, Sparkles, TrendingUp } from 'lucide-react';
+import { Volume2, Sparkles } from 'lucide-react';
 import { speak, triggerHaptic } from '../lib/voice';
 
 /**
@@ -11,7 +11,7 @@ export default function StatCard({
   value,
   subvalue,
   icon: Icon,
-  variant = 'forest', // 'forest' | 'turmeric' | 'money-out'
+  variant: _variant = 'forest', // 'forest' | 'turmeric' | 'money-out'
   speakText,
   onClick
 }) {

@@ -8,17 +8,11 @@ import {
   Alert
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
 import { speakHindi } from '../services/permissions';
 import {
-  Users,
-  PiggyBank,
-  HandCoins,
   Lock,
   ArrowRight,
-  ArrowLeft,
-  Check,
-  Volume2
+  ArrowLeft
 } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 
@@ -32,35 +26,34 @@ export default function MeetingScreen({ navigation, route }) {
   const [repayments, setRepayments] = useState({});
 
   useEffect(() => {
-    loadMeetingData();
-  }, []);
-
-  async function loadMeetingData() {
-    try {
+    let ignore = false;
+    async function init() {
       const db = await getDatabase();
       const allMembers = await db.getAllAsync('SELECT * FROM members ORDER BY id ASC;');
-      setMembers(allMembers);
-
       const loans = await db.getAllAsync(`
         SELECT l.*, m.name as borrower_name
         FROM loans l
         JOIN members m ON l.member_id = m.id
         WHERE l.status = 'active';
       `);
-      setActiveLoans(loans);
-
       const initialAtt = {};
       const initialSav = {};
       allMembers.forEach((m) => {
         initialAtt[m.id] = 'present';
         initialSav[m.id] = 100;
       });
-      setAttendance(initialAtt);
-      setSavings(initialSav);
-    } catch (e) {
-      console.warn('Meeting load error:', e);
+      if (!ignore) {
+        setMembers(allMembers);
+        setActiveLoans(loans);
+        setAttendance(initialAtt);
+        setSavings(initialSav);
+      }
     }
-  }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const toggleAttendance = (memberId) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -93,7 +86,7 @@ export default function MeetingScreen({ navigation, route }) {
       `, [todayStr, presentCount, totalSav, totalRep]);
 
       Alert.alert('सफलता (Success)', 'बैठक सुरक्षित दर्ज हो गई!', [
-        { text: 'ठीक है (OK)', onPress: () => navigation.navigate('Home') }
+        { text: 'ठीक है (OK)', onPress: () => navigation.navigate('HomeTab') }
       ]);
     } catch (e) {
       console.warn('Save meeting error:', e);

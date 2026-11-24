@@ -65,7 +65,7 @@ function fallbackAnchorDownload(blob, filename, doc) {
       try {
         document.body.removeChild(link);
         URL.revokeObjectURL(blobUrl);
-      } catch (e) {}
+      } catch {}
     }, 3000);
   } catch (anchorErr) {
     console.warn('Anchor download error, using doc.save():', anchorErr);

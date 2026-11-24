@@ -8,14 +8,14 @@
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
-  'https://yeqjeslifyxvnjxxkjps.supabase.co'
+  ''
 ).replace(/\/+$/, '');
 
 const SUPABASE_KEY = (
   process.env.SUPABASE_SERVICE_ROLE_KEY ||
   process.env.SUPABASE_ANON_KEY ||
   process.env.VITE_SUPABASE_ANON_KEY ||
-  'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InllcWplc2xpZnl4dm5qeHhranBzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTMxMDM0NDcsImV4cCI6MjEwODY3OTQ0N30.Z5Ue5-vqYe5cqPgl8JsV_bz8Jb9ywkfNvUnCSi-y_LU'
+  ''
 ).trim();
 
 const ALLOWED_TABLES = new Set([
@@ -99,6 +99,12 @@ export default async function handler(req, res) {
     const action = req.query?.action || 'status';
 
     if (action === 'groups') {
+      if (!SUPABASE_URL || !SUPABASE_KEY) {
+        return res.status(503).json({
+          error: 'Service Unavailable',
+          message: 'Supabase credentials are not configured on the server.'
+        });
+      }
       try {
         const resp = await fetch(`${SUPABASE_URL}/rest/v1/groups?select=*`, {
           headers: {
@@ -122,6 +128,12 @@ export default async function handler(req, res) {
 
   // Handle POST requests
   if (req.method === 'POST') {
+    if (!SUPABASE_URL || !SUPABASE_KEY) {
+      return res.status(503).json({
+        error: 'Service Unavailable',
+        message: 'Supabase credentials are not configured on the server.'
+      });
+    }
     try {
       const body = typeof req.body === 'string' ? JSON.parse(req.body) : req.body || {};
       const { action, table, payload } = body;

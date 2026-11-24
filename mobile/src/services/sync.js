@@ -1,12 +1,5 @@
-/**
- * SakhiNidhi Secure Mobile Sync Client
- * 
- * SECURITY:
- * Absolutely ZERO Supabase keys, JWTs, or database credentials exist inside this app.
- * All requests communicate strictly with our secure backend (/api/sync).
- */
-
 import { getDatabase } from './db';
+import { getSecret } from './secureStorage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhinidhi-backend.onrender.com';
 
@@ -34,7 +27,20 @@ export async function syncMobileWithCloud() {
       return { success: true, message: 'सब कुछ पहले से सिंक है (Already synced)' };
     }
 
-    // 2. Transmit safely to backend endpoint
+    // Gate: Check for auth token in hardware keystore
+    const authToken = await getSecret('auth_token');
+    if (!authToken) {
+      return { success: false, error: 'Unauthorized: Missing authentication token' };
+    }
+
+    // Capture exact transmitted record IDs to prevent in-flight race condition
+    const meetingIds = unsyncedMeetings.map(r => r.id);
+    const savingIds = unsyncedSavings.map(r => r.id);
+    const loanIds = unsyncedLoans.map(r => r.id);
+    const repaymentIds = unsyncedRepayments.map(r => r.id);
+    const memberIds = unsyncedMembers.map(r => r.id);
+
+    // 2. Transmit safely to backend endpoint with Bearer authorization
     const payload = {
       action: 'push',
       records: {
@@ -50,7 +56,8 @@ export async function syncMobileWithCloud() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Client-Platform': 'react-native'
+        'X-Client-Platform': 'react-native',
+        'Authorization': `Bearer ${authToken}`
       },
       body: JSON.stringify(payload)
     });
@@ -59,14 +66,24 @@ export async function syncMobileWithCloud() {
       throw new Error(`Sync failed with HTTP ${response.status}`);
     }
 
-    // 3. Mark all successfully transmitted records as synced in SQLite
-    await db.execAsync(`
-      UPDATE meetings SET synced = 1 WHERE synced = 0;
-      UPDATE savings SET synced = 1 WHERE synced = 0;
-      UPDATE loans SET synced = 1 WHERE synced = 0;
-      UPDATE repayments SET synced = 1 WHERE synced = 0;
-      UPDATE members SET synced = 1 WHERE synced = 0;
-    `);
+    // 3. Mark ONLY transmitted IDs as synced
+    const updatePromises = [];
+    if (meetingIds.length > 0) {
+      updatePromises.push(db.runAsync(`UPDATE meetings SET synced = 1 WHERE id IN (${meetingIds.join(',')});`));
+    }
+    if (savingIds.length > 0) {
+      updatePromises.push(db.runAsync(`UPDATE savings SET synced = 1 WHERE id IN (${savingIds.join(',')});`));
+    }
+    if (loanIds.length > 0) {
+      updatePromises.push(db.runAsync(`UPDATE loans SET synced = 1 WHERE id IN (${loanIds.join(',')});`));
+    }
+    if (repaymentIds.length > 0) {
+      updatePromises.push(db.runAsync(`UPDATE repayments SET synced = 1 WHERE id IN (${repaymentIds.join(',')});`));
+    }
+    if (memberIds.length > 0) {
+      updatePromises.push(db.runAsync(`UPDATE members SET synced = 1 WHERE id IN (${memberIds.join(',')});`));
+    }
+    await Promise.all(updatePromises);
 
     return { success: true, count: totalUnsynced };
   } catch (error) {
@@ -74,4 +91,3 @@ export async function syncMobileWithCloud() {
     return { success: false, error: error.message };
   }
 }
-

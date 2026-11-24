@@ -37,6 +37,7 @@
     "@vitejs/plugin-react": "^6.1.2",
     "adm-zip": "^0.6.1",
     "autoprefixer": "^10.6.1",
+    "fake-indexeddb": "^6.2.8",
     "oxlint": "^1.88.0",
     "postcss": "^8.5.31",
     "puppeteer-core": "^25.16.0",

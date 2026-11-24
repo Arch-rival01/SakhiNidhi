@@ -1,10 +1,10 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Download, Smartphone, QrCode, WifiOff, FileDown, FolderOpen, ShieldAlert, CheckCircle2, Volume2, PackageCheck, ExternalLink, Sparkles } from 'lucide-react';
+import { Download, Smartphone, QrCode, WifiOff, FileDown, FolderOpen, ShieldAlert, CheckCircle2, Volume2, PackageCheck, ExternalLink } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
 import { triggerHaptic, speak, playChime } from '../lib/voice';
-import { showToast } from '../components/Toast';
+import { showToast } from '../lib/toast';
 
 const colorOsSpring = {
   type: 'spring',
@@ -22,49 +22,18 @@ const colorOsSnappy = {
 export default function DownloadPage() {
   const { t } = useTranslation();
   const [qrCodeUrl, setQrCodeUrl] = useState('');
-  const [deferredPrompt, setDeferredPrompt] = useState(null);
 
   useEffect(() => {
     const currentUrl = typeof window !== 'undefined' ? window.location.href : 'https://sakhi-nidhi.vercel.app/download';
     QRCode.toDataURL(currentUrl, { width: 180, margin: 1 })
       .then(url => setQrCodeUrl(url))
       .catch(err => console.error(err));
-
-    const handleBeforeInstall = (e) => {
-      e.preventDefault();
-      setDeferredPrompt(e);
-    };
-
-    window.addEventListener('beforeinstallprompt', handleBeforeInstall);
-    return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
   }, []);
 
   const handleDownloadApk = () => {
     playChime('cash');
     triggerHaptic('success');
     showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
-
-    const link = document.createElement('a');
-    link.href = 'https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk';
-    link.download = 'SakhiNidhi.apk';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
-  };
-
-  const handleInstallPwa = async () => {
-    playChime('tap');
-    triggerHaptic('tap');
-    if (deferredPrompt) {
-      deferredPrompt.prompt();
-      const choice = await deferredPrompt.userChoice;
-      if (choice.outcome === 'accepted') {
-        showToast('ऐप सफलतापूर्वक इंस्टॉल हो गया!', 'success');
-      }
-      setDeferredPrompt(null);
-    } else {
-      showToast('ब्राउज़र मेनू से "Add to Home Screen" चुनें या APK डाउनलोड करें।', 'info');
-    }
   };
 
   const installStepsText = `सखीनिधि ऐप इंस्टॉल करने के 4 आसान चरण: पहला, डाउनलोड एपीके बटन दबाएं। दूसरा, डाउनलोड की गई फाइल खोलें। तीसरा, फोन सेटिंग में अननोन ऐप्स को अनुमति दें। चौथा, इंस्टॉल पर टैप करें। यह ऐप बिना इंटरनेट के भी सुरक्षित चलेगा।`;
@@ -111,13 +80,19 @@ export default function DownloadPage() {
         <div className="flex flex-wrap items-center justify-center gap-2 mb-4">
           <span className="flex items-center gap-1.5 bg-black/25 backdrop-blur-md text-emerald-200 text-[10px] font-bold px-3 py-1 rounded-full uppercase border border-white/10">
             <WifiOff className="w-3 h-3 text-amber-300" />
-            <span>100% Offline PWA</span>
+            <span>100% Offline Native</span>
           </span>
           <span className="flex items-center gap-1.5 bg-[#E8892B] text-white text-[10px] font-black px-3 py-1 rounded-full uppercase shadow-xs">
             <PackageCheck className="w-3.5 h-3.5" />
             <span>Android APK Build</span>
           </span>
         </div>
+
+        <img
+          src="/logo.png"
+          alt="SakhiNidhi Logo"
+          className="w-16 h-16 rounded-full object-contain mb-3 bg-white p-1 shadow-md"
+        />
 
         <h2 className="font-black text-2xl sm:text-3xl tracking-tight mb-2 text-white">
           {t('download.heading')}
@@ -131,6 +106,7 @@ export default function DownloadPage() {
           <motion.a
             href="https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk"
             download="SakhiNidhi.apk"
+            onClick={handleDownloadApk}
             whileHover={{ scale: 1.03, y: -2 }}
             whileTap={{ scale: 0.96 }}
             transition={colorOsSnappy}

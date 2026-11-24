@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Delete, Mic, MicOff, RotateCcw, Volume2 } from 'lucide-react';
 import { triggerHaptic, startVoiceRecognition, stopVoiceRecognition, speak, playChime } from '../lib/voice';
 import { useTranslation } from 'react-i18next';

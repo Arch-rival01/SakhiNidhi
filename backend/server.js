@@ -16,7 +16,7 @@ const NODE_ENV = process.env.NODE_ENV || 'production';
 const SUPABASE_URL = (
   process.env.SUPABASE_URL ||
   process.env.VITE_SUPABASE_URL ||
-  'https://yeqjeslifyxvnjxxkjps.supabase.co'
+  ''
 ).replace(/\/+$/, '');
 
 const SUPABASE_KEY = (
@@ -26,14 +26,16 @@ const SUPABASE_KEY = (
   ''
 ).trim();
 
-if (!SUPABASE_KEY) {
-  console.warn('⚠️ WARNING: SUPABASE_KEY / SUPABASE_SERVICE_ROLE_KEY is not set in environment variables! Sync operations will fail.');
+const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_KEY);
+
+if (!isSupabaseConfigured) {
+  console.warn('⚠️ WARNING: SUPABASE_URL or SUPABASE_KEY is not set in environment variables! Sync operations will fail gracefully.');
 }
 
-// Initialize Supabase Client
-const supabase = createClient(SUPABASE_URL, SUPABASE_KEY || 'dummy_key_until_env_set', {
-  auth: { persistSession: false }
-});
+// Initialize Supabase Client only when configured
+const supabase = isSupabaseConfigured
+  ? createClient(SUPABASE_URL, SUPABASE_KEY, { auth: { persistSession: false } })
+  : null;
 
 const ALLOWED_TABLES = new Set([
   'groups',
@@ -103,12 +105,16 @@ app.get('/health', async (req, res) => {
   let latencyMs = 0;
   const start = Date.now();
 
-  try {
-    const { error } = await supabase.from('groups').select('id').limit(1);
-    latencyMs = Date.now() - start;
-    if (error) dbStatus = `degraded (${error.message})`;
-  } catch (err) {
-    dbStatus = `unreachable (${err.message})`;
+  if (!supabase) {
+    dbStatus = 'unconfigured';
+  } else {
+    try {
+      const { error } = await supabase.from('groups').select('id').limit(1);
+      latencyMs = Date.now() - start;
+      if (error) dbStatus = `degraded (${error.message})`;
+    } catch (err) {
+      dbStatus = `unreachable (${err.message})`;
+    }
   }
 
   res.status(200).json({
@@ -140,6 +146,9 @@ app.get('/', (req, res) => {
 
 // 2. Groups API (Public / App Listing)
 app.get('/api/groups', async (req, res) => {
+  if (!supabase) {
+    return res.status(503).json({ error: 'Service Unavailable', message: 'Supabase credentials are not configured on the server.' });
+  }
   try {
     const { data, error } = await supabase
       .from('groups')
@@ -158,6 +167,9 @@ app.get('/api/groups', async (req, res) => {
 
 // 3. Platform Stats API
 app.get('/api/stats', async (req, res) => {
+  if (!supabase) {
+    return res.status(503).json({ error: 'Service Unavailable', message: 'Supabase credentials are not configured on the server.' });
+  }
   try {
     const [groupsRes, membersRes, loansRes, savingsRes] = await Promise.all([
       supabase.from('groups').select('id', { count: 'exact', head: true }),
@@ -182,6 +194,9 @@ app.get('/api/stats', async (req, res) => {
 
 // 4. Core Offline-to-Cloud Bi-Directional Sync Endpoint
 app.post('/api/sync', async (req, res) => {
+  if (!supabase) {
+    return res.status(503).json({ error: 'Service Unavailable', message: 'Supabase credentials are not configured on the server.' });
+  }
   try {
     const { action, table, payload } = req.body;
 
@@ -195,7 +210,7 @@ app.post('/api/sync', async (req, res) => {
         return res.status(200).json({ success: true, count: 0 });
       }
 
-      const { data, error } = await supabase
+      const { error } = await supabase
         .from(table)
         .upsert(payload, { onConflict: 'id' });
 

@@ -17,7 +17,7 @@ export function calculateGroupCreditScore({
   attendance = [],
   savings = [],
   loans = [],
-  repayments = []
+  repayments: _repayments = []
 } = {}) {
   const totalMembers = Math.max(1, members.length);
   const totalMeetings = meetings.length;

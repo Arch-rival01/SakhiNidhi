@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { WifiOff, CloudCheck, Info } from 'lucide-react';
+import { WifiOff, Info } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { subscribeSyncStatus } from '../lib/sync';
 

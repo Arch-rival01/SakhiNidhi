@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -10,17 +10,13 @@ import {
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { requestCameraPermission } from '../services/permissions';
-import { UserCheck, Camera, CheckCircle2, AlertCircle, FileText } from 'lucide-react-native';
+import { UserCheck, Camera, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 
 export default function CkycScreen() {
   const [members, setMembers] = useState([]);
 
-  useEffect(() => {
-    loadMembers();
-  }, []);
-
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
     try {
       const db = await getDatabase();
       const all = await db.getAllAsync('SELECT * FROM members ORDER BY id ASC;');
@@ -28,7 +24,22 @@ export default function CkycScreen() {
     } catch (e) {
       console.warn('CKYC load err:', e);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      const db = await getDatabase();
+      const all = await db.getAllAsync('SELECT * FROM members ORDER BY id ASC;');
+      if (!ignore) {
+        setMembers(all);
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleCapturePhoto = async (member) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import {
   Calendar,
   PiggyBank,
@@ -9,20 +9,16 @@ import {
   Send,
   ChevronRight,
   Award,
-  Sparkles,
-  CheckCircle2,
   Volume2,
   UserCheck,
-  ArrowUpRight,
-  ShieldCheck,
-  TrendingUp
+  ArrowUpRight
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { db } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
-import { showToast } from '../components/Toast';
+import { showToast } from '../lib/toast';
 import { triggerHaptic, speak, playChime } from '../lib/voice';
 
 // ColorOS Aquamorphic Spring Physics Constants
@@ -50,15 +46,51 @@ export default function Home({ onNavigate, group }) {
   useEffect(() => {
     async function loadHomeData() {
       try {
-        const [members, meetings, attendance, savings, loans, repayments, fines] = await Promise.all([
-          db.members.toArray(),
-          db.meetings.toArray(),
+        const targetGroupId = group?.id;
+        let members = [];
+        let meetings = [];
+        let loans = [];
+
+        if (targetGroupId != null) {
+          const getByGroupId = async (table) => {
+            const direct = await table.where('groupId').equals(targetGroupId).toArray();
+            if (direct.length > 0) return direct;
+            const alt = typeof targetGroupId === 'string' ? Number(targetGroupId) : String(targetGroupId);
+            if (!Number.isNaN(alt)) {
+              const fallback = await table.where('groupId').equals(alt).toArray();
+              if (fallback.length > 0) return fallback;
+            }
+            return [];
+          };
+
+          [members, meetings, loans] = await Promise.all([
+            getByGroupId(db.members),
+            getByGroupId(db.meetings),
+            getByGroupId(db.loans)
+          ]);
+        } else {
+          [members, meetings, loans] = await Promise.all([
+            db.members.toArray(),
+            db.meetings.toArray(),
+            db.loans.toArray()
+          ]);
+        }
+
+        const memberIds = new Set(members.map(m => m.id));
+        const meetingIds = new Set(meetings.map(m => m.id));
+        const loanIds = new Set(loans.map(l => l.id));
+
+        const [allAttendance, allSavings, allRepayments, allFines] = await Promise.all([
           db.attendance.toArray(),
           db.savings.toArray(),
-          db.loans.toArray(),
           db.repayments.toArray(),
           db.fines.toArray()
         ]);
+
+        const attendance = allAttendance.filter(a => memberIds.has(a.memberId) || meetingIds.has(a.meetingId));
+        const savings = allSavings.filter(s => (targetGroupId && (s.groupId === targetGroupId || s.groupId === Number(targetGroupId))) || memberIds.has(s.memberId) || meetingIds.has(s.meetingId));
+        const repayments = allRepayments.filter(r => loanIds.has(r.loanId) || memberIds.has(r.memberId) || meetingIds.has(r.meetingId));
+        const fines = allFines.filter(f => memberIds.has(f.memberId) || meetingIds.has(f.meetingId));
 
         const mMap = {};
         members.forEach(m => { mMap[m.id] = m; });
@@ -70,6 +102,8 @@ export default function Home({ onNavigate, group }) {
         if (meetings.length > 0) {
           const sorted = [...meetings].sort((a, b) => new Date(b.meetingDate) - new Date(a.meetingDate));
           setLastMeeting(sorted[0]);
+        } else {
+          setLastMeeting(null);
         }
 
         const overdue = loans.filter(l => l.status === 'overdue');
@@ -83,7 +117,7 @@ export default function Home({ onNavigate, group }) {
     }
 
     loadHomeData();
-  }, []);
+  }, [group?.id]);
 
   const handleSendReminderSms = (loan) => {
     triggerHaptic('tap');

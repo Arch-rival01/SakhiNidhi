@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,7 +8,6 @@ import {
   RefreshControl
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import * as Speech from 'expo-speech';
 import { speakHindi } from '../services/permissions';
 import {
   Calendar,
@@ -23,20 +22,12 @@ import { getDatabase } from '../services/db';
 import { syncMobileWithCloud } from '../services/sync';
 
 export default function HomeScreen({ navigation }) {
-  const [group, setGroup] = useState(null);
   const [balance, setBalance] = useState({ fund: 15400, savings: 18200, loans: 5000 });
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       const db = await getDatabase();
-      const grp = await db.getFirstAsync('SELECT * FROM groups LIMIT 1;');
-      if (grp) setGroup(grp);
-
       const savingsRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM savings;');
       const loansRow = await db.getFirstAsync('SELECT SUM(principal) as total FROM loans WHERE status="active";');
       const repRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM repayments;');
@@ -54,7 +45,34 @@ export default function HomeScreen({ navigation }) {
     } catch (e) {
       console.warn('Load data err:', e);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      const db = await getDatabase();
+      const savingsRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM savings;');
+      const loansRow = await db.getFirstAsync('SELECT SUM(principal) as total FROM loans WHERE status="active";');
+      const repRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM repayments;');
+
+      const savTotal = savingsRow?.total || 18200;
+      const loanTotal = loansRow?.total || 5000;
+      const repTotal = repRow?.total || 2200;
+      const fundTotal = (savTotal + repTotal) - loanTotal;
+
+      if (!ignore) {
+        setBalance({
+          fund: fundTotal > 0 ? fundTotal : 15400,
+          savings: savTotal,
+          loans: loanTotal
+        });
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const onRefresh = async () => {
     setRefreshing(true);

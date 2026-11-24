@@ -8,12 +8,12 @@ import { triggerHaptic } from '../lib/voice';
  */
 export default function MemberAvatar({
   name = '',
-  phone = '',
+  phone: _phone = '',
   role = 'member',
   avatarColor = '#165A3E',
   selected = false,
   status = null, // 'present' | 'absent' | 'overdue' | null
-  savingsDone = false,
+  savingsDone: _savingsDone = false,
   amountDisplay = null,
   onClick
 }) {

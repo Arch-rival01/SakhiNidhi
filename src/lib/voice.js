@@ -7,6 +7,8 @@
  * - Intelligent Voice Command Parser for Tribal SHG Accounting
  */
 
+import audioService from './audioService';
+
 let cachedVoices = [];
 let audioCtx = null;
 let activeUtterance = null;
@@ -38,6 +40,9 @@ export function getAudioContext() {
  * Mobile Audio Hardware Unlock (Standard silent buffer technique)
  */
 export function unlockAudio() {
+  try {
+    audioService.unlock();
+  } catch {}
   if (isAudioUnlocked) return;
   try {
     const ctx = getAudioContext();
@@ -192,56 +197,20 @@ function generateChimes() {
       success: encodeWav(rate, succSamples),
       error: encodeWav(rate, errSamples)
     };
-  } catch (e) {
+  } catch {
     return {};
   }
 }
 
-const wavChimes = generateChimes();
+export const wavChimes = generateChimes();
 
 /**
  * Instant Web Audio / HTML5 Soundbox Chime Player (< 5ms zero latency, 100% offline, loud & clear)
  * Plays reliably on every Android WebView and mobile browser
  */
 export function playChime(type = 'tap') {
-  // 1. Instant HTML5 Audio playback (Guaranteed on Android WebView & iOS)
   try {
-    const dataUri = wavChimes[type] || wavChimes.tap;
-    if (dataUri && typeof Audio !== 'undefined') {
-      const audio = new Audio(dataUri);
-      audio.volume = 0.95;
-      const p = audio.play();
-      if (p) p.catch(() => {});
-      return;
-    }
-  } catch {}
-
-  // 2. Fallback to Web Audio oscillator if HTML5 Audio is unavailable
-  try {
-    const ctx = getAudioContext();
-    if (!ctx) return;
-
-    const render = () => {
-      try {
-        const now = ctx.currentTime;
-        const osc = ctx.createOscillator();
-        const gain = ctx.createGain();
-        osc.type = type === 'error' ? 'sawtooth' : 'sine';
-        osc.frequency.setValueAtTime(type === 'cash' ? 1046 : 880, now);
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-        osc.connect(gain);
-        gain.connect(ctx.destination);
-        osc.start(now);
-        osc.stop(now + 0.15);
-      } catch {}
-    };
-
-    if (ctx.state === 'suspended') {
-      ctx.resume().then(render).catch(() => {});
-    } else {
-      render();
-    }
+    audioService.play(type).catch(() => {});
   } catch {}
 }
 
@@ -653,7 +622,7 @@ export function olChikiToDevanagari(text) {
 /**
  * Sanitizes and adapts text for Text-to-Speech across multiple languages.
  */
-export function sanitizeSpokenText(text, lang = 'hi') {
+export function sanitizeSpokenText(text, _lang = 'hi') {
   if (!text) return '';
   let str = String(text);
 
@@ -805,7 +774,9 @@ export function speakAmount(amount, prefix = '') {
 export function stopSpeaking() {
   if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
     try {
-      activeUtterance = null;
+      if (activeUtterance) {
+        activeUtterance = null;
+      }
       window.speechSynthesis.cancel();
     } catch {}
   }

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Users, Volume2, ShieldCheck, Landmark, ChevronRight, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -12,7 +12,7 @@ export default function TutorialModal({ isOpen, onClose }) {
   const { t, i18n } = useTranslation();
   const [currentSlide, setCurrentSlide] = useState(0);
 
-  const slides = [
+  const slides = useMemo(() => [
     {
       id: 0,
       titleKey: 'tutorial.card1_title',
@@ -45,16 +45,16 @@ export default function TutorialModal({ isOpen, onClose }) {
       color: 'bg-blue-600',
       spoken: `${t('tutorial.card4_title')}। ${t('tutorial.card4_desc')}`
     }
-  ];
+  ], [t]);
 
   useEffect(() => {
-    if (isOpen) {
+    if (isOpen && slides[currentSlide]) {
       speak(slides[currentSlide].spoken, {
         lang: i18n.language || 'hi'
       });
     }
     return () => stopSpeaking();
-  }, [isOpen, currentSlide]);
+  }, [isOpen, currentSlide, slides, i18n.language]);
 
   if (!isOpen) return null;
 

@@ -8,7 +8,7 @@ import { useTranslation } from 'react-i18next';
  */
 export default function StepBar({
   currentStep = 1,
-  totalSteps = 4,
+  totalSteps: _totalSteps = 4,
   steps = [
     { id: 1, key: 'step_attendance', icon: Users },
     { id: 2, key: 'step_savings', icon: PiggyBank },

@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { Landmark, ShieldCheck, ArrowLeft, TrendingUp, Calendar, Users, Award, ExternalLink, Printer } from 'lucide-react';
+import { Landmark, ShieldCheck, ArrowLeft, TrendingUp } from 'lucide-react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -17,7 +16,6 @@ import { Bar, Doughnut } from 'react-chartjs-2';
 import { db } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
-import CreditGauge from '../components/CreditGauge';
 
 // Register Chart.js modules
 ChartJS.register(
@@ -32,6 +30,9 @@ ChartJS.register(
   ArcElement
 );
 
+// Module-level formatted date for audit display
+const AUDIT_DATE = new Date().toLocaleDateString('en-IN');
+
 export default function BankDashboard({ groupId = 1, onBack }) {
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
@@ -41,7 +42,6 @@ export default function BankDashboard({ groupId = 1, onBack }) {
   const [repayments, setRepayments] = useState([]);
   const [scoreData, setScoreData] = useState(null);
   const [fundData, setFundData] = useState(null);
-  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     async function loadBankData() {
@@ -87,8 +87,6 @@ export default function BankDashboard({ groupId = 1, onBack }) {
         setScoreData(score);
       } catch (err) {
         console.error('Bank dashboard error:', err);
-      } finally {
-        setLoading(false);
       }
     }
     loadBankData();
@@ -186,7 +184,7 @@ export default function BankDashboard({ groupId = 1, onBack }) {
               सत्यापित रिकॉर्ड (Verified Records)
             </div>
             <div className="text-[11px] text-emerald-700 font-semibold">
-              डिजिटल ऑडिटेड • {new Date().toLocaleDateString('en-IN')}
+              डिजिटल ऑडिटेड • {AUDIT_DATE}
             </div>
           </div>
         </div>

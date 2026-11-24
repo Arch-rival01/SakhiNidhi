@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
   View,
   Text,
@@ -8,19 +8,14 @@ import {
   Alert
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { HandCoins, Plus, Check, Clock } from 'lucide-react-native';
+import { Plus, Clock } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 import { calculateMonthlyInterest } from '../services/finance';
 
-export default function LoansScreen({ navigation }) {
+export default function LoansScreen() {
   const [loans, setLoans] = useState([]);
-  const [members, setMembers] = useState([]);
 
-  useEffect(() => {
-    loadLoans();
-  }, []);
-
-  async function loadLoans() {
+  const loadLoans = useCallback(async () => {
     try {
       const db = await getDatabase();
       const allLoans = await db.getAllAsync(`
@@ -29,13 +24,31 @@ export default function LoansScreen({ navigation }) {
         JOIN members m ON l.member_id = m.id
         ORDER BY l.id DESC;
       `);
-      const allMembers = await db.getAllAsync('SELECT * FROM members ORDER BY name ASC;');
       setLoans(allLoans);
-      setMembers(allMembers);
     } catch (e) {
       console.warn('Loans load error:', e);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    let ignore = false;
+    async function init() {
+      const db = await getDatabase();
+      const allLoans = await db.getAllAsync(`
+        SELECT l.*, m.name as borrower_name, m.avatar_color
+        FROM loans l
+        JOIN members m ON l.member_id = m.id
+        ORDER BY l.id DESC;
+      `);
+      if (!ignore) {
+        setLoans(allLoans);
+      }
+    }
+    init();
+    return () => {
+      ignore = true;
+    };
+  }, []);
 
   const handleDisburseLoan = async () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
@@ -93,7 +106,7 @@ export default function LoansScreen({ navigation }) {
           <Text style={styles.emptyText}>कोई सक्रिय ऋण नहीं है।</Text>
         </View>
       ) : (
-        loans.map((loan, index) => {
+        loans.map((loan) => {
           const interest = calculateMonthlyInterest(loan.principal, loan.interest_rate || 2);
           const monthlyEmi = Math.round(loan.principal / (loan.tenure_months || 4)) + interest;
 

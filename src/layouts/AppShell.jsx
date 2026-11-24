@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X, ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
@@ -11,7 +11,7 @@ import { calculateFundBalance } from '../lib/finance';
 import { triggerHaptic, playChime, speak } from '../lib/voice';
 import { requestDevicePermissions, isDevicePermissionsGranted } from '../lib/permissions';
 
-const LANGUAGES = [
+export const LANGUAGES = [
   { code: 'hi', label: 'हिन्दी' },
   { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ' },
   { code: 'ho', label: 'ᱦᱳ (Ho)' },
@@ -54,14 +54,51 @@ export default function AppShell({
   useEffect(() => {
     async function loadBalance() {
       try {
-        const [savings, repayments, loans, fines] = await Promise.all([
-          db.savings.toArray(),
-          db.repayments.toArray(),
-          db.loans.toArray(),
-          db.fines.toArray()
-        ]);
-        const calc = calculateFundBalance({ savings, repayments, loans, fines });
-        setFundBalance(calc.fundBalance);
+        const targetGroupId = group?.id;
+        if (targetGroupId != null) {
+          const getByGroupId = async (table) => {
+            const direct = await table.where('groupId').equals(targetGroupId).toArray();
+            if (direct.length > 0) return direct;
+            const alt = typeof targetGroupId === 'string' ? Number(targetGroupId) : String(targetGroupId);
+            if (!Number.isNaN(alt)) {
+              const fallback = await table.where('groupId').equals(alt).toArray();
+              if (fallback.length > 0) return fallback;
+            }
+            return [];
+          };
+
+          const [groupMembers, groupMeetings, groupLoans] = await Promise.all([
+            getByGroupId(db.members),
+            getByGroupId(db.meetings),
+            getByGroupId(db.loans)
+          ]);
+
+          const memberIds = new Set(groupMembers.map(m => m.id));
+          const meetingIds = new Set(groupMeetings.map(m => m.id));
+          const loanIds = new Set(groupLoans.map(l => l.id));
+
+          const [allSavings, allRepayments, allFines] = await Promise.all([
+            db.savings.toArray(),
+            db.repayments.toArray(),
+            db.fines.toArray()
+          ]);
+
+          const savings = allSavings.filter(s => (s.groupId === targetGroupId || s.groupId === Number(targetGroupId)) || memberIds.has(s.memberId) || meetingIds.has(s.meetingId));
+          const repayments = allRepayments.filter(r => loanIds.has(r.loanId) || memberIds.has(r.memberId) || meetingIds.has(r.meetingId));
+          const fines = allFines.filter(f => memberIds.has(f.memberId) || meetingIds.has(f.meetingId));
+
+          const calc = calculateFundBalance({ savings, repayments, loans: groupLoans, fines });
+          setFundBalance(calc.fundBalance);
+        } else {
+          const [savings, repayments, loans, fines] = await Promise.all([
+            db.savings.toArray(),
+            db.repayments.toArray(),
+            db.loans.toArray(),
+            db.fines.toArray()
+          ]);
+          const calc = calculateFundBalance({ savings, repayments, loans, fines });
+          setFundBalance(calc.fundBalance);
+        }
       } catch (err) {
         console.error('Balance error:', err);
       }
@@ -69,7 +106,7 @@ export default function AppShell({
     loadBalance();
     const interval = setInterval(loadBalance, 3000);
     return () => clearInterval(interval);
-  }, [currentTab]);
+  }, [currentTab, group?.id]);
 
   const navItems = [
     { id: 'home', labelKey: 'nav.home', icon: Home },
@@ -111,9 +148,11 @@ export default function AppShell({
       <aside className="hidden lg:flex lg:flex-col lg:w-72 bg-[#165A3E] text-white p-6 shadow-xl shrink-0 h-full overflow-hidden z-20 sticky top-0 left-0 select-none">
         {/* Brand */}
         <div className="flex items-center gap-3 mb-6 shrink-0">
-          <div className="w-11 h-11 rounded-xl bg-[#E8892B] flex items-center justify-center font-black text-2xl text-white shadow-md">
-            ₹
-          </div>
+          <img
+            src="/logo.png"
+            alt="सखीनिधि लोगो"
+            className="w-11 h-11 rounded-full object-contain shadow-md shrink-0 bg-white p-0.5"
+          />
           <div>
             <h1 className="font-black text-2xl leading-none tracking-tight">सखीनिधि</h1>
             <p className="text-[11px] text-emerald-200 mt-0.5 font-medium">SakhiNidhi • Tribe 2026</p>
@@ -236,9 +275,11 @@ export default function AppShell({
                   <ArrowLeft className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
                 </motion.button>
               )}
-              <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-[#165A3E] flex items-center justify-center font-black text-base sm:text-lg text-white shadow-xs flex-shrink-0">
-                ₹
-              </div>
+              <img
+                src="/logo.png"
+                alt="सखीनिधि लोगो"
+                className="w-8 h-8 sm:w-9 sm:h-9 rounded-full object-contain shadow-xs shrink-0 bg-white p-0.5"
+              />
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-1 sm:gap-1.5">
                   <h2 className="font-black text-xs sm:text-base leading-tight truncate text-slate-900 max-w-[150px] xs:max-w-[220px] sm:max-w-none">

@@ -1,25 +1,19 @@
 import React, { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { CheckCircle2, AlertCircle, Info, X } from 'lucide-react';
-
-let toastFn = null;
-
-export function showToast(message, type = 'success') {
-  if (toastFn) toastFn({ message, type, id: Date.now() });
-}
+import { registerToastHandler } from '../lib/toast';
 
 export default function Toast() {
   const [toasts, setToasts] = useState([]);
 
   useEffect(() => {
-    toastFn = (t) => {
+    return registerToastHandler((t) => {
       // Keep only the latest single toast so notifications never stack or flood the screen
       setToasts([t]);
       setTimeout(() => {
         setToasts((prev) => prev.filter((item) => item.id !== t.id));
       }, 2400);
-    };
-    return () => { toastFn = null; };
+    });
   }, []);
 
   return (
@@ -62,4 +56,3 @@ export default function Toast() {
     </div>
   );
 }
-

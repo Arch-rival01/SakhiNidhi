@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FileText, Download, Share2, QrCode, Award, Landmark, User, BookOpen, Calendar, Database, RefreshCw, RotateCcw, Sparkles, Key, Check, X, ShieldCheck } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { FileText, Download, QrCode, Landmark, User, BookOpen, Calendar, Database, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
 import CreditGauge from '../components/CreditGauge';
@@ -8,19 +8,27 @@ import { db } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
 import { generateMemberPassbookPdf, generateCashBookPdf, generateLoanRegisterPdf, generateAttendanceRegisterPdf } from '../lib/pdf';
-import { showToast } from '../components/Toast';
-import { triggerHaptic, playChime } from '../lib/voice';
+import { showToast } from '../lib/toast';
+import { triggerHaptic, playChime, stopSpeaking } from '../lib/voice';
 import { loadDemoData } from '../lib/demoData';
-import { syncNow, isSyncConfigured } from '../lib/sync';
+import { syncNow } from '../lib/sync';
 
 export default function Reports({ group, onNavigate, onResetGroup }) {
   const { t } = useTranslation();
+  const reloadTimerRef = useRef(null);
   const [scoreData, setScoreData] = useState(null);
   const [members, setMembers] = useState([]);
   const [selectedMemberId, setSelectedMemberId] = useState(null);
   const [qrDataUrl, setQrDataUrl] = useState('');
   const [allData, setAllData] = useState({ meetings: [], savings: [], loans: [], repayments: [], fines: [], attendance: [] });
   const [isSyncing, setIsSyncing] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (reloadTimerRef.current) clearTimeout(reloadTimerRef.current);
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     async function loadReportsData() {
@@ -140,7 +148,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       URL.revokeObjectURL(url);
       showToast('डेटा बैकअप डाउनलोड हो गया (Backup Downloaded)', 'success');
       playChime('success');
-    } catch (err) {
+    } catch {
       showToast('बैकअप निर्यात में त्रुटि', 'error');
     }
   };
@@ -164,7 +172,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       playChime('success');
       showToast('डेटा साफ कर दिया गया। नया खाता शुरू करें।', 'info');
       if (onResetGroup) onResetGroup();
-    } catch (err) {
+    } catch {
       showToast('डेटा हटाने में त्रुटि', 'error');
     }
   };
@@ -175,7 +183,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       playChime('success');
       showToast('डेमो डेटा लोड हो गया!', 'success');
       window.location.reload();
-    } catch (err) {
+    } catch {
       showToast('डेमो लोड करने में त्रुटि', 'error');
     }
   };
@@ -197,7 +205,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       }
       showToast('नया संस्करण लोड हो गया! रीलोड हो रहा है...', 'success');
       playChime('success');
-      setTimeout(() => {
+      reloadTimerRef.current = setTimeout(() => {
         window.location.reload();
       }, 500);
     } catch {
@@ -216,7 +224,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       } else {
         showToast('ऑफ़लाइन सुरक्षित (डेटा डिवाइस पर सुरक्षित है)', 'info');
       }
-    } catch (e) {
+    } catch {
       showToast('सिंक नोटिस: ऑफ़लाइन सुरक्षित', 'info');
     } finally {
       setIsSyncing(false);

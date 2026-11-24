@@ -11,16 +11,11 @@ import {
   CheckCircle2,
   AlertCircle,
   Eye,
-  Trash2,
   X,
   CreditCard,
-  Building2,
   Search,
-  Filter,
   Users,
   Check,
-  Smartphone,
-  Calendar,
   Image as ImageIcon,
   PenTool,
   RotateCcw
@@ -29,7 +24,7 @@ import { useTranslation } from 'react-i18next';
 import { db, logAudit } from '../lib/db';
 import { syncNow } from '../lib/sync';
 import { generateMemberCkycDossierPdf, generateGroupCkycSummaryPdf } from '../lib/pdf';
-import { showToast } from '../components/Toast';
+import { showToast } from '../lib/toast';
 import { triggerHaptic, playChime, speak } from '../lib/voice';
 
 /**
@@ -305,7 +300,7 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
   );
 }
 
-export default function CKYC({ group, onNavigate }) {
+export default function CKYC({ group }) {
   const { t, i18n } = useTranslation();
   const [members, setMembers] = useState([]);
   const [searchQuery, setSearchQuery] = useState('');
@@ -349,11 +344,24 @@ export default function CKYC({ group, onNavigate }) {
 
   useEffect(() => {
     loadMembers();
-  }, [group]);
+  }, [group?.id]);
 
   async function loadMembers() {
     try {
-      const allMembers = await db.members.toArray();
+      const targetGroupId = group?.id;
+      let allMembers = [];
+      if (targetGroupId != null) {
+        allMembers = await db.members.where('groupId').equals(targetGroupId).toArray();
+        if (allMembers.length === 0) {
+          const alt = typeof targetGroupId === 'string' ? Number(targetGroupId) : String(targetGroupId);
+          if (!Number.isNaN(alt)) {
+            const fallback = await db.members.where('groupId').equals(alt).toArray();
+            if (fallback.length > 0) allMembers = fallback;
+          }
+        }
+      } else {
+        allMembers = await db.members.toArray();
+      }
       setMembers(allMembers);
     } catch (err) {
       console.error('Error loading members for CKYC:', err);

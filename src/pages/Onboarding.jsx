@@ -1,27 +1,33 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Sparkles, Users, Check, ArrowRight, ShieldCheck, Plus, Trash2, Landmark, ChevronRight, ArrowLeft } from 'lucide-react';
+import { Sparkles, Check, ArrowRight, ShieldCheck, Plus, Trash2, ChevronRight, ArrowLeft } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import BigButton from '../components/BigButton';
 import { db, logAudit } from '../lib/db';
 import { loadDemoData } from '../lib/demoData';
 import { syncNow } from '../lib/sync';
-import { showToast } from '../components/Toast';
-import { triggerHaptic, speak, playChime } from '../lib/voice';
+import { showToast } from '../lib/toast';
+import { triggerHaptic, speak, stopSpeaking, playChime } from '../lib/voice';
 
 export default function Onboarding({ onComplete }) {
   const { t, i18n } = useTranslation();
+  const timerRef = useRef(null);
   const [step, setStep] = useState(1);
   const [isLoadingDemo, setIsLoadingDemo] = useState(false);
   const [existingGroups, setExistingGroups] = useState([]);
-  const [isLoadingGroups, setIsLoadingGroups] = useState(true);
   const [showCreateForm, setShowCreateForm] = useState(false);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      stopSpeaking();
+    };
+  }, []);
 
   useEffect(() => {
     async function fetchGroups() {
       try {
-        setIsLoadingGroups(true);
         // Pull groups from Supabase so groups formed on other devices show up
         await syncNow().catch(() => {});
         const local = await db.groups.toArray();
@@ -31,8 +37,6 @@ export default function Onboarding({ onComplete }) {
         }
       } catch (err) {
         console.warn('Error loading groups:', err);
-      } finally {
-        setIsLoadingGroups(false);
       }
     }
     fetchGroups();
@@ -68,7 +72,7 @@ export default function Onboarding({ onComplete }) {
       await loadDemoData();
       showToast('डेमो डेटा सफलतापूर्वक लोड हो गया! (Demo Loaded)', 'success');
       speak('सखी मंडल का 3 महीने का रिकॉर्ड लोड हो गया है।');
-      setTimeout(() => {
+      timerRef.current = setTimeout(() => {
         onComplete();
       }, 800);
     } catch (err) {

@@ -18,7 +18,7 @@ export async function requestDevicePermissions() {
         stream.getTracks().forEach(t => t.stop());
         audioOk = true;
         videoOk = true;
-      } catch (err) {
+      } catch {
         // Fallback: try audio and video individually
         try {
           const aStream = await navigator.mediaDevices.getUserMedia({ audio: true });

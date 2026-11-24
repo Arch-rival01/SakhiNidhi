@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { Users, PiggyBank, HandCoins, FileCheck, Check, ArrowRight, ArrowLeft, Lock, Volume2, Plus, Sparkles, Mic, MicOff } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { motion } from 'framer-motion';
+import { Check, ArrowRight, ArrowLeft, Lock, Volume2, Mic, MicOff } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import StepBar from '../components/StepBar';
 import MemberAvatar from '../components/MemberAvatar';
@@ -9,14 +9,24 @@ import BigButton from '../components/BigButton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
-import { calculateLoanEligibility, splitRepayment, calculateMonthlyInterest } from '../lib/finance';
-import { showToast } from '../components/Toast';
-import { triggerHaptic, speak, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
+import { splitRepayment, calculateMonthlyInterest } from '../lib/finance';
+import { showToast } from '../lib/toast';
+import { triggerHaptic, speak, stopSpeaking, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
 import confetti from 'canvas-confetti';
 
 export default function Meeting({ group, onFinish }) {
   const { t, i18n } = useTranslation();
   const [currentStep, setCurrentStep] = useState(1);
+
+  const timersRef = useRef([]);
+  const setTrackedTimeout = (fn, delay) => {
+    const id = setTimeout(() => {
+      timersRef.current = timersRef.current.filter((t) => t !== id);
+      fn();
+    }, delay);
+    timersRef.current.push(id);
+    return id;
+  };
 
   const [members, setMembers] = useState([]);
   const [activeLoans, setActiveLoans] = useState([]);
@@ -141,7 +151,7 @@ export default function Meeting({ group, onFinish }) {
             mun: 'सोबेन सदस्य हाजिर दर्ज जाना।',
             en: 'All members marked present.'
           };
-          setTimeout(() => {
+          setTrackedTimeout(() => {
             speak(allSpoken[lang] || allSpoken.hi, { lang });
           }, 200);
         } else if (command.type === 'MEMBER_ATTENDANCE') {
@@ -158,7 +168,7 @@ export default function Meeting({ group, onFinish }) {
             mun: `${m.name} ${isPres ? 'मेनाइया' : 'बानूइया'} दर्ज जाना।`,
             en: `${m.name} marked ${isPres ? 'present' : 'absent'}.`
           };
-          setTimeout(() => {
+          setTrackedTimeout(() => {
             speak(attSpoken[lang] || attSpoken.hi, { lang });
           }, 200);
         } else if (command.type === 'RECORD_SAVING') {
@@ -176,7 +186,7 @@ export default function Meeting({ group, onFinish }) {
             mun: `${m.name} आः बचत ${amt} टका दर्ज जाना।`,
             en: `${m.name}'s savings ${amt} rupees recorded.`
           };
-          setTimeout(() => {
+          setTrackedTimeout(() => {
             speak(savingSpoken[lang] || savingSpoken.hi, { lang });
           }, 200);
         } else if (command.type === 'NEXT_STEP') {
@@ -205,7 +215,7 @@ export default function Meeting({ group, onFinish }) {
             setVoiceFeedback(msg);
             triggerHaptic('error');
             playChime('error');
-            setTimeout(() => {
+            setTrackedTimeout(() => {
               speak(msg, { lang });
             }, 250);
           } else {
@@ -389,7 +399,7 @@ export default function Meeting({ group, onFinish }) {
       confetti({ particleCount: 80, spread: 70, origin: { y: 0.6 } });
       showToast(t('meeting.meeting_completed'), 'success');
 
-      setTimeout(() => {
+      setTrackedTimeout(() => {
         if (onFinish) onFinish();
       }, 1200);
     } catch (err) {
@@ -408,7 +418,10 @@ export default function Meeting({ group, onFinish }) {
 
   useEffect(() => {
     return () => {
+      timersRef.current.forEach((id) => clearTimeout(id));
+      timersRef.current = [];
       stopVoiceRecognition();
+      stopSpeaking();
     };
   }, []);
 
