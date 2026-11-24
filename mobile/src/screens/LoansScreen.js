@@ -12,6 +12,7 @@ import * as Haptics from 'expo-haptics';
 import { Plus, Clock } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 import { calculateMonthlyInterest } from '../services/finance';
+import { colors } from '../theme/colors';
 
 const LoanCardItem = React.memo(({ item }) => {
   const interest = calculateMonthlyInterest(item.principal, item.interest_rate || 2);
@@ -168,7 +169,7 @@ export default function LoansScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8F9FA' },
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, paddingBottom: 100 },
   header: {
     flexDirection: 'row',
@@ -176,24 +177,24 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginBottom: 16
   },
-  title: { fontSize: 18, fontWeight: '900', color: '#0F172A' },
-  sub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 2 },
+  title: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
+  sub: { fontSize: 12, color: colors.textMuted, fontWeight: '600', marginTop: 2 },
   addBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#E8892B',
+    backgroundColor: colors.accent,
     paddingHorizontal: 14,
     paddingVertical: 9,
     borderRadius: 16,
     gap: 4
   },
-  addBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  addBtnText: { color: colors.white, fontSize: 12, fontWeight: '800' },
   loanCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 24,
     padding: 16,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     marginBottom: 12,
     shadowColor: '#000000',
     shadowOpacity: 0.03,
@@ -220,13 +221,13 @@ const styles = StyleSheet.create({
   badge: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.primarySurface,
     paddingHorizontal: 8,
     paddingVertical: 4,
     borderRadius: 12,
     gap: 4
   },
-  badgeText: { fontSize: 10, fontWeight: '800', color: '#165A3E' },
+  badgeText: { fontSize: 10, fontWeight: '800', color: colors.primary },
   detailsRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',

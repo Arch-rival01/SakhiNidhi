@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
 import { syncMobileWithCloud } from '../services/sync';
+import { colors } from '../theme/colors';
 
 export default function HomeScreen({ navigation }) {
   const [balance, setBalance] = useState({ fund: 15400, savings: 18200, loans: 5000 });
@@ -250,17 +251,17 @@ export default function HomeScreen({ navigation }) {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#F8F9FA'
+    backgroundColor: colors.background
   },
   content: {
     padding: 16,
     paddingBottom: 100
   },
   balanceCard: {
-    backgroundColor: '#165A3E',
+    backgroundColor: colors.primary,
     borderRadius: 28,
     padding: 22,
-    shadowColor: '#165A3E',
+    shadowColor: colors.primary,
     shadowOffset: { width: 0, height: 10 },
     shadowOpacity: 0.25,
     shadowRadius: 18,
@@ -409,24 +410,24 @@ const styles = StyleSheet.create({
     fontWeight: '800'
   },
   ckycBanner: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.primarySurface,
     borderRadius: 24,
     padding: 16,
     flexDirection: 'row',
     alignItems: 'center',
     borderWidth: 1.5,
-    borderColor: 'rgba(22,90,62,0.25)',
+    borderColor: colors.borderSubtle,
     gap: 12
   },
   ckycIconCircle: {
     width: 42,
     height: 42,
     borderRadius: 14,
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: 'rgba(22,90,62,0.2)'
+    borderColor: colors.borderSubtle
   },
   ckycTextCol: {
     flex: 1
@@ -434,7 +435,7 @@ const styles = StyleSheet.create({
   ckycTitle: {
     fontSize: 14,
     fontWeight: '900',
-    color: '#165A3E'
+    color: colors.primary
   },
   ckycSub: {
     fontSize: 11,

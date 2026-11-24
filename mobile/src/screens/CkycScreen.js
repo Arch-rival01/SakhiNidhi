@@ -13,6 +13,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { requestCameraPermission } from '../services/permissions';
 import { UserCheck, Camera, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
+import { colors } from '../theme/colors';
 
 const CkycHeader = React.memo(({ totalCount, verifiedCount }) => {
   const percent = totalCount > 0 ? Math.round((verifiedCount / totalCount) * 100) : 0;
@@ -184,10 +185,10 @@ export default function CkycScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8F9FA' },
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, paddingBottom: 100 },
   banner: {
-    backgroundColor: '#165A3E',
+    backgroundColor: colors.primary,
     borderRadius: 24,
     padding: 18,
     marginBottom: 20
@@ -197,7 +198,7 @@ const styles = StyleSheet.create({
     width: 38,
     height: 38,
     borderRadius: 14,
-    backgroundColor: '#FBBF24',
+    backgroundColor: colors.accent,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -242,8 +243,8 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     gap: 4
   },
-  verifiedBadge: { backgroundColor: '#ECFDF5' },
-  pendingBadge: { backgroundColor: '#FEF3C7' },
+  verifiedBadge: { backgroundColor: colors.primarySurface },
+  pendingBadge: { backgroundColor: colors.accentSurface },
   statusBadgeText: { fontSize: 10, fontWeight: '800' },
   chipsRow: {
     flexDirection: 'row',
@@ -259,8 +260,8 @@ const styles = StyleSheet.create({
     borderRadius: 8,
     borderWidth: 1
   },
-  chipSuccess: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
-  chipPending: { backgroundColor: '#F8FAFC', borderColor: '#E2E8F0' },
+  chipSuccess: { backgroundColor: colors.primarySurface, borderColor: '#A7F3D0' },
+  chipPending: { backgroundColor: colors.background, borderColor: colors.border },
   chipText: { fontSize: 9, fontWeight: '800' },
   photoBtn: {
     flexDirection: 'row',
@@ -271,5 +272,5 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     gap: 6
   },
-  photoBtnText: { color: '#165A3E', fontSize: 12, fontWeight: '800' }
+  photoBtnText: { color: colors.primary, fontSize: 12, fontWeight: '800' }
 });

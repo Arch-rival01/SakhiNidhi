@@ -1,5 +1,5 @@
 import React from 'react';
-import { Platform } from 'react-native';
+import { Platform, Image } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -11,6 +11,7 @@ import {
   FileText
 } from 'lucide-react-native';
 
+import { colors } from '../theme/colors';
 import HomeScreen from '../screens/HomeScreen';
 import MeetingScreen from '../screens/MeetingScreen';
 import LoansScreen from '../screens/LoansScreen';
@@ -30,13 +31,13 @@ export default function RootNavigator() {
         screenOptions={{
           lazy: true,
           animation: 'none',
-          headerStyle: { backgroundColor: '#FFFFFF', elevation: 1, shadowOpacity: 0.05 },
+          headerStyle: { backgroundColor: colors.surface, elevation: 1, shadowOpacity: 0.05 },
           headerShadowVisible: false,
-          headerTitleStyle: { fontWeight: '900', color: '#165A3E', fontSize: 17 },
+          headerTitleStyle: { fontWeight: '900', color: colors.primary, fontSize: 17 },
           tabBarStyle: {
-            backgroundColor: '#FFFFFF',
+            backgroundColor: colors.surface,
             borderTopWidth: 1,
-            borderTopColor: '#E2E8F0',
+            borderTopColor: colors.border,
             height: 60 + bottomInset,
             paddingBottom: bottomInset,
             paddingTop: 8,
@@ -46,8 +47,8 @@ export default function RootNavigator() {
             shadowOpacity: 0.05,
             shadowRadius: 8
           },
-          tabBarActiveTintColor: '#165A3E',
-          tabBarInactiveTintColor: '#64748B',
+          tabBarActiveTintColor: colors.primary,
+          tabBarInactiveTintColor: colors.textMuted,
           tabBarLabelStyle: { fontWeight: '800', fontSize: 10 },
           tabBarHideOnKeyboard: true
         }}
@@ -57,6 +58,12 @@ export default function RootNavigator() {
           component={HomeScreen}
           options={{
             title: 'सखीनिधि (SakhiNidhi)',
+            headerLeft: () => (
+              <Image
+                source={require('../../assets/icon.png')}
+                style={{ width: 30, height: 30, marginLeft: 16, borderRadius: 15 }}
+              />
+            ),
             tabBarLabel: 'होम',
             tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={2.4} />
           }}
@@ -101,4 +108,3 @@ export default function RootNavigator() {
     </NavigationContainer>
   );
 }
-

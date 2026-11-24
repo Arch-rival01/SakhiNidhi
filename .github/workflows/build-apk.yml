@@ -27,9 +27,6 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Setup Gradle Cache
-        uses: gradle/actions/setup-gradle@v3
-
       - name: Set up Node.js 20
         uses: actions/setup-node@v4
         with:
@@ -55,45 +52,30 @@ jobs:
         run: |
           sed -i 's/1.9.24/1.9.25/g' mobile/android/build.gradle || true
           echo "org.gradle.jvmargs=-Xmx4096m -XX:MaxMetaspaceSize=1024m" >> mobile/android/gradle.properties
-          echo "org.gradle.parallel=true" >> mobile/android/gradle.properties
           echo "android.kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "kotlinVersion=1.9.25" >> mobile/android/gradle.properties
           echo "compose.suppressKotlinVersionCompatibilityCheck=true" >> mobile/android/gradle.properties
           # Optimize APK size by packaging real Android mobile hardware architectures (arm64-v8a, armeabi-v7a)
           echo "reactNativeArchitectures=arm64-v8a,armeabi-v7a" >> mobile/android/gradle.properties
+          # Enable R8/ProGuard shrinking to reduce APK size to ~25MB
+          echo "android.enableMinifyInReleaseBuilds=true" >> mobile/android/gradle.properties
           # Ensure release build uses debug keystore so it creates a signed, standalone offline APK
           sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/g' mobile/android/app/build.gradle || true
 
-      - name: Pre-bundle Standalone Offline JS Bundle & Assets
-        run: |
-          cd mobile
-          mkdir -p android/app/src/main/assets
-          npx react-native bundle \
-            --platform android \
-            --dev false \
-            --entry-file index.js \
-            --bundle-output android/app/src/main/assets/index.android.bundle \
-            --assets-dest android/app/src/main/res/
-
-      - name: Build Standalone Optimized APK
+      - name: Build Standalone Release APK
         run: |
           cd mobile/android
-          ./gradlew assembleRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace || \
-          ./gradlew assembleDebug -PbundleInDebug=true -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
+          ./gradlew assembleRelease -Pandroid.kotlinVersion=1.9.25 -PkotlinVersion=1.9.25 -Pcompose.suppressKotlinVersionCompatibilityCheck=true --no-daemon --stacktrace
 
       - name: Prepare Direct APK
         run: |
-          RELEASE_APK=$(find mobile/android/app/build/outputs/apk/release -name "*.apk" 2>/dev/null | head -n 1)
-          DEBUG_APK=$(find mobile/android/app/build/outputs/apk/debug -name "*.apk" 2>/dev/null | head -n 1)
-          if [ -n "$RELEASE_APK" ] && [ -f "$RELEASE_APK" ]; then
-            echo "Packaging release APK: $RELEASE_APK"
-            cp "$RELEASE_APK" SakhiNidhi.apk
-          elif [ -n "$DEBUG_APK" ] && [ -f "$DEBUG_APK" ]; then
-            echo "Packaging debug APK (with embedded offline bundle): $DEBUG_APK"
-            cp "$DEBUG_APK" SakhiNidhi.apk
-          else
-            find mobile/android/app/build/outputs/apk -name "*.apk" -exec cp {} SakhiNidhi.apk \; -quit
+          find mobile/android/app/build/outputs/apk -type f -name "*.apk"
+          APK_PATH=$(find mobile/android/app/build/outputs/apk/release -type f -name "*.apk" 2>/dev/null | head -n 1)
+          if [ -z "$APK_PATH" ]; then
+            APK_PATH=$(find mobile/android/app/build/outputs/apk -type f -name "*.apk" 2>/dev/null | head -n 1)
           fi
+          echo "Packaging standalone release APK: $APK_PATH"
+          cp "$APK_PATH" SakhiNidhi.apk
           mkdir -p public/downloads
           cp SakhiNidhi.apk public/downloads/sakhinidhi.apk
           ls -lh SakhiNidhi.apk

@@ -17,6 +17,7 @@ import {
   ArrowLeft
 } from 'lucide-react-native';
 import { getDatabase } from '../services/db';
+import { colors } from '../theme/colors';
 
 // Memoized Attendance Card (Step 1)
 const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle }) => (
@@ -509,11 +510,11 @@ const styles = StyleSheet.create({
     fontWeight: '800'
   },
   summaryCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 24,
     padding: 20,
     borderWidth: 1.5,
-    borderColor: 'rgba(22,90,62,0.2)',
+    borderColor: colors.borderSubtle,
     marginBottom: 20
   },
   summaryRow: {
@@ -584,14 +585,14 @@ const styles = StyleSheet.create({
     gap: 10
   },
   lockBtn: {
-    backgroundColor: '#F59E0B',
+    backgroundColor: colors.accent,
     paddingVertical: 16,
     borderRadius: 22,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#F59E0B',
+    shadowColor: colors.accent,
     shadowOpacity: 0.3,
     shadowRadius: 12,
     elevation: 4

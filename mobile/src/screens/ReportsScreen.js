@@ -11,6 +11,7 @@ import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { FileText, Download } from 'lucide-react-native';
+import { colors } from '../theme/colors';
 
 const buildReportHtml = (reportType) => {
   const generatedDate = new Date().toLocaleDateString('hi-IN');
@@ -140,16 +141,16 @@ export default function ReportsScreen() {
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#F8F9FA' },
+  container: { flex: 1, backgroundColor: colors.background },
   content: { padding: 16, paddingBottom: 100 },
-  title: { fontSize: 18, fontWeight: '900', color: '#0F172A' },
-  sub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 2, marginBottom: 16 },
+  title: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
+  sub: { fontSize: 12, color: colors.textMuted, fontWeight: '600', marginTop: 2, marginBottom: 16 },
   card: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: colors.surface,
     borderRadius: 24,
     padding: 18,
     borderWidth: 1.5,
-    borderColor: '#E2E8F0',
+    borderColor: colors.border,
     marginBottom: 14,
     shadowColor: '#000000',
     shadowOpacity: 0.04,
@@ -166,21 +167,21 @@ const styles = StyleSheet.create({
     width: 44,
     height: 44,
     borderRadius: 16,
-    backgroundColor: '#ECFDF5',
+    backgroundColor: colors.primarySurface,
     alignItems: 'center',
     justifyContent: 'center'
   },
   badge: {
-    backgroundColor: '#FEF3C7',
+    backgroundColor: colors.accentSurface,
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 12
   },
-  badgeText: { fontSize: 10, fontWeight: '800', color: '#92400E' },
-  cardTitle: { fontSize: 15, fontWeight: '900', color: '#0F172A', marginBottom: 4 },
-  cardDesc: { fontSize: 12, color: '#64748B', marginBottom: 16 },
+  badgeText: { fontSize: 10, fontWeight: '800', color: colors.accentDark },
+  cardTitle: { fontSize: 15, fontWeight: '900', color: colors.textPrimary, marginBottom: 4 },
+  cardDesc: { fontSize: 12, color: colors.textMuted, marginBottom: 16 },
   downloadBtn: {
-    backgroundColor: '#165A3E',
+    backgroundColor: colors.primary,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -188,6 +189,6 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     gap: 8
   },
-  downloadBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' }
+  downloadBtnText: { color: colors.white, fontSize: 13, fontWeight: '800' }
 });
 

@@ -1,17 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
 
-const COLORS = {
-  primary: '#165A3E',       // Emerald Green
-  primaryDark: '#0E3F2B',
-  accent: '#E8892B',        // Warm Gold / Turmeric
-  accentLight: '#FCE8D3',
-  surface: '#FFFFFF',
-  background: '#F8FAFC',
-  text: '#1E293B',
-  muted: '#64748B',
-  danger: '#DC2626'
-};
+import { colors as COLORS } from '../theme/colors';
 
 /**
  * Configure global unhandled JS exception handler to prevent native crash exits.
