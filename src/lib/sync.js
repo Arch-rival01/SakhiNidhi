@@ -49,7 +49,6 @@ const tableMappers = {
       interest_rate: Number(row.interestRate) || 2,
       late_fine: Number(row.lateFine) || 10,
       max_loan_multiple: Number(row.maxLoanMultiple) || 3,
-      pin: row.pin || '1234',
       created_at: row.createdAt || new Date().toISOString(),
       synced_at: new Date().toISOString()
     }),
@@ -62,7 +61,6 @@ const tableMappers = {
       interestRate: Number(row.interest_rate) || 2,
       lateFine: Number(row.late_fine) || 10,
       maxLoanMultiple: Number(row.max_loan_multiple) || 3,
-      pin: row.pin || '1234',
       createdAt: row.created_at || new Date().toISOString(),
       synced: true,
       syncedAt: row.synced_at || new Date().toISOString()

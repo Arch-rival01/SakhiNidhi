@@ -1,4 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
@@ -11,6 +12,7 @@ describe('Tier 1: Mobile Secure Storage Service & Keystore Contract', () => {
   const isImplemented = fs.existsSync(servicePath);
 
   let saveSecret, getSecret, deleteSecret;
+  let sha256Hex, setGroupPin, verifyGroupPin, hasGroupPin, clearGroupPin;
 
   beforeEach(async () => {
     SecureStoreMock.clearMockStore();
@@ -19,6 +21,11 @@ describe('Tier 1: Mobile Secure Storage Service & Keystore Contract', () => {
       saveSecret = impl.saveSecret;
       getSecret = impl.getSecret;
       deleteSecret = impl.deleteSecret;
+      sha256Hex = impl.sha256Hex;
+      setGroupPin = impl.setGroupPin;
+      verifyGroupPin = impl.verifyGroupPin;
+      hasGroupPin = impl.hasGroupPin;
+      clearGroupPin = impl.clearGroupPin;
     } else {
       // Contract specification proxy against expo-secure-store
       saveSecret = async (k, v) => SecureStoreMock.setItemAsync(k, v);
@@ -70,5 +77,38 @@ describe('Tier 1: Mobile Secure Storage Service & Keystore Contract', () => {
     const parsed = JSON.parse(retrievedRaw);
     expect(parsed).toEqual(sessionPayload);
     expect(parsed.role).toBe('sachiv');
+  });
+
+  it('T1.SS.06 - Pure-JS SHA-256 matches FIPS 180-4 Node crypto across ASCII and Devanagari inputs', () => {
+    for (const sample of ['', '1234', 'sakhinidhi', 'सखीनिधि']) {
+      const expected = crypto.createHash('sha256').update(sample, 'utf8').digest('hex');
+      expect(sha256Hex(sample)).toBe(expected);
+    }
+  });
+
+  it('T1.SS.07 - setGroupPin stores salted iterated SHA-256 hash without plaintext PIN', async () => {
+    await setGroupPin(1, '8492');
+    expect(await hasGroupPin(1)).toBe(true);
+
+    const rawRecord = await getSecret('group_pin_hash_1');
+    expect(rawRecord).toBeDefined();
+    expect(rawRecord).not.toContain('8492');
+
+    const parsed = JSON.parse(rawRecord);
+    expect(parsed.v).toBe(1);
+    expect(parsed.alg).toBe('sha256-1000');
+    expect(parsed.salt).toMatch(/^[0-9a-f]{32}$/);
+    expect(parsed.hash).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it('T1.SS.08 - verifyGroupPin validates matching PIN, rejects wrong PIN, and clearGroupPin removes secret', async () => {
+    await setGroupPin(7, '5921');
+    expect(await verifyGroupPin(7, '5921')).toBe(true);
+    expect(await verifyGroupPin(7, '1234')).toBe(false);
+    expect(await verifyGroupPin(7, 'abc')).toBe(false);
+
+    await clearGroupPin(7);
+    expect(await hasGroupPin(7)).toBe(false);
+    expect(await verifyGroupPin(7, '5921')).toBe(false);
   });
 });

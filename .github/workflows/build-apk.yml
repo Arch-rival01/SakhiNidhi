@@ -63,23 +63,12 @@ jobs:
           echo "compose.suppressKotlinVersionCompatibilityCheck=true" >> mobile/android/gradle.properties
           # Optimize APK size by packaging real Android mobile hardware architectures (arm64-v8a, armeabi-v7a)
           echo "reactNativeArchitectures=arm64-v8a,armeabi-v7a" >> mobile/android/gradle.properties
+          # Explicitly enforce Hermes bytecode compilation in release builds
+          echo "hermesEnabled=true" >> mobile/android/gradle.properties
           # Enable R8/ProGuard shrinking to reduce APK size to ~25MB
           echo "android.enableMinifyInReleaseBuilds=true" >> mobile/android/gradle.properties
           # Ensure release build uses debug keystore so it creates a signed, standalone offline APK
           sed -i 's/signingConfig signingConfigs.release/signingConfig signingConfigs.debug/g' mobile/android/app/build.gradle || true
-          # Prevent duplicate bundle collision: configure React Native Gradle Plugin to use pre-bundled offline JS
-          sed -i '/apply plugin: "com.facebook.react"/a react { debuggableVariants = ["debug", "release"] }' mobile/android/app/build.gradle || true
-
-      - name: Pre-bundle Standalone Offline JS Bundle & Assets
-        run: |
-          cd mobile
-          mkdir -p android/app/src/main/assets
-          npx react-native bundle \
-            --platform android \
-            --dev false \
-            --entry-file index.js \
-            --bundle-output android/app/src/main/assets/index.android.bundle \
-            --assets-dest android/app/src/main/res/
 
       - name: Build Standalone Release APK
         run: |
@@ -122,6 +111,13 @@ jobs:
             exit 1
           fi
           echo "SUCCESS: assets/index.android.bundle verified in SakhiNidhi.apk"
+
+          MAGIC=$(unzip -p SakhiNidhi.apk assets/index.android.bundle | head -c 4 | od -An -tx1 | tr -d ' \n')
+          if [ "$MAGIC" != "c61fbc03" ]; then
+            echo "CRITICAL ERROR: assets/index.android.bundle is NOT compiled Hermes bytecode (header=$MAGIC)!"
+            exit 1
+          fi
+          echo "SUCCESS: assets/index.android.bundle verified as Hermes bytecode ($MAGIC)"
 
           if ! unzip -l SakhiNidhi.apk | grep -q "lib/arm64-v8a/"; then
             echo "CRITICAL ERROR: lib/arm64-v8a/ native libraries missing from SakhiNidhi.apk!"

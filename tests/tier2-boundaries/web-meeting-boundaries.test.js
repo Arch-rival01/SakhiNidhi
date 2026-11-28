@@ -13,11 +13,6 @@ describe('Tier 2: Web Meeting Boundary & Edge Cases', () => {
   });
 
   it('TC2.B17 - Meeting with 100% absent members locks with zero savings and correct attendance', async () => {
-    const members = [
-      { id: 1, name: 'Sita' },
-      { id: 2, name: 'Parvati' }
-    ];
-
     // All members marked absent
     const attendanceMap = { 1: 'absent', 2: 'absent' };
     const savingsMap = { 1: 100, 2: 100 }; // Residual numbers entered before marking absent

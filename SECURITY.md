@@ -51,10 +51,10 @@ SakhiNidhi implements a defense-in-depth security model across both client appli
 |                            CLOUD PROXY & SYNC TIER                                |
 |                                                                                   |
 |  +------------------------------------------------------------------------------+ |
-|  |                 Serverless Cloud Proxy (`api/sync.js`)                       | |
+|  |        Serverless Proxy (`api/sync.js`) & Express (`backend/server.js`)      | |
 |  |  * Zero Hardcoded Secrets (Env-only credentials: SUPABASE_SERVICE_ROLE_KEY)  | |
 |  |  * Fail-Safe Availability Guard (Returns HTTP 503 if credentials unset)     | |
-|  |  * Bearer Token Authorization Validation                                     | |
+|  |  * Strict CORS Origin Allowlist (Set Matching, Production Rejection)         | |
 |  |  * Request Payload Schema & Group-ID Isolation Sanitization                  | |
 |  +------------------------------------------------------------------------------+ |
 +-----------------------------------------------------------------------------------+
@@ -62,8 +62,9 @@ SakhiNidhi implements a defense-in-depth security model across both client appli
 
 ### 3.1 Zero Client Secrets & Fail-Safe Proxying
 - **Client Bundle Cleanliness**: Zero private keys, API secrets, service role JWTs, or database credentials are compiled into web chunks (`dist/`) or mobile bytecode (`assets/index.android.bundle`).
-- **Strict Environment Separation**: All `.env`, `.env.*`, and `.env.local` files are excluded from version control via `.gitignore`.
+- **Strict Environment Separation**: All `.env`, `.env.*`, and `.env.local` files are excluded from version control via `.gitignore`. Deployment templates (`render.yaml` with `sync: false` and `backend/.env.example` with placeholder values) avoid embedding live environment credentials or permissive CORS flags.
 - **Fail-Safe Service Proxy**: Serverless endpoints in `api/sync.js` and backend services in `backend/server.js` strictly read `process.env.SUPABASE_URL` and `process.env.SUPABASE_SERVICE_ROLE_KEY`. If unconfigured, the server returns HTTP 503 (`Service Unavailable`) with structured JSON rather than falling back to default or insecure development tokens.
+- **Strict CORS Origin Allowlist**: Both `backend/server.js` and `api/sync.js` validate incoming `Origin` headers via `URL(origin).origin` normalization against an exact `Set` allowlist (`https://sakhinidhi.app`, `https://sakhi-nidhi.vercel.app`, `capacitor://localhost`, `http://localhost`, `https://localhost`, local dev ports, plus optional `CORS_ALLOWED_ORIGINS`). Unauthorized origins are rejected in production (`CORS_ALLOW_ALL` defaults to `"false"` in `render.yaml` and `backend/.env.example`), while non-browser native mobile requests without an `Origin` header remain supported.
 
 ---
 
@@ -96,29 +97,28 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; 
   Permissions-Policy: camera=(self), microphone=(self), geolocation=(), interest-cohort=()
   ```
 
-### 4.3 Cross-Site Scripting (XSS) Prevention & DOM Sanitization
-- **Zero Raw HTML Injection**: Audited across all 124 workspace files. Zero instances of `dangerouslySetInnerHTML` or `innerHTML` exist in the codebase.
+### 4.3 Cross-Site Scripting (XSS) Prevention & PDF Generation Security
+- **Zero Raw HTML Injection**: Audited across all 123 workspace files. Zero instances of `dangerouslySetInnerHTML`, `innerHTML`, `eval()`, `new Function()`, or `document.write()` exist in application source code (`src/` and `mobile/`).
 - **JSX Auto-Escaping**: All member names, SHG names, transaction descriptions, and loan purposes are rendered exclusively through React JSX text interpolations, automatically escaping HTML entities.
-- **DOMPurify Integration**: `dompurify` is bundled into the PDF generation worker (`vendor-pdf`) to sanitize any dynamic HTML templates prior to PDF document rendering.
+- **Structured PDF Generation (No DOM Injection)**: Web PDF reports in `src/lib/pdf.js` are constructed programmatically via `jsPDF` (`doc.text`, `doc.rect`) and `jspdf-autotable` structured cell arrays without dynamic HTML string injection (`purify.es` in `vendor-pdf` is present solely as a transitive dependency of `jspdf`; `dompurify` is neither declared in `package.json` nor directly invoked). On mobile, `mobile/src/screens/ReportsScreen.js` generates fixed report HTML for `expo-print` and escapes interpolated values via `escapeHtml()`.
 
 ---
 
 ## 5. Mobile Platform Security Hardening
 
 ### 5.1 Hardware-Backed KeyStore & Keychain Cryptography
-Plaintext credentials (such as SHG group authentication PINs) were completely eliminated from the local SQLite schema (`mobile/src/services/db.js`).
+Plaintext credentials (such as SHG group authentication PINs) have been eliminated from both the mobile SQLite schema (`mobile/src/services/db.js`, including a defensive `PRAGMA table_info(groups)` migration that nulls and drops any legacy `pin` column on existing devices) and the SQLite test fixture (`tests/mocks/expo-sqlite.mock.js`). On Web (`src/lib/db.js`, `src/lib/sync.js`, `src/lib/demoData.js`, `src/pages/Onboarding.jsx`), plaintext `'1234'` PIN defaults and cloud sync PIN fields were also removed; optional onboarding PINs are hashed client-side using Web Crypto SHA-256 with a random 16-byte salt (`pinHash`).
 
-All sensitive credentials are now routed through `mobile/src/services/secureStorage.js` using `expo-secure-store`:
+Sensitive mobile credentials and group PIN verifiers are routed through `mobile/src/services/secureStorage.js` using `expo-secure-store`:
+- **Salted Iterated SHA-256 PIN Storage**: `setGroupPin`, `verifyGroupPin`, `hasGroupPin`, and `clearGroupPin` generate a 16-byte random salt, compute a 1,000-round iterated FIPS 180-4 SHA-256 digest, store `{ v, alg, iterations, salt, hash }` in `expo-secure-store`, and validate candidate PINs via constant-time comparison without ever storing plaintext PINs.
 - **Android**: Secrets are encrypted using AES-256 GCM. Encryption keys are generated and held within the hardware-backed **Android KeyStore** (or Secure Element / StrongBox on supported devices).
 - **iOS**: Secrets are stored in the hardware **iOS Keychain** configured with `WHEN_UNLOCKED_THIS_DEVICE_ONLY`, ensuring secrets are never synchronized to unencrypted iCloud backups and remain inaccessible when the device is locked.
-- **Hardware Fault Resilience**: If the device's hardware KeyStore encounters an unhandled exception or becomes temporarily locked during biometric authentication, `secureStorage` catches the exception and falls back to a temporary encrypted in-memory session store rather than crashing the application or exposing plaintext.
+- **Hardware Fault Resilience**: If the device's hardware KeyStore encounters an unhandled exception or becomes temporarily locked during biometric authentication, `secureStorage` catches the exception and falls back to a temporary in-memory `Map` (`fallbackMemoryStorage`, used for web previews, unit test mocks, or transient KeyStore unavailability) rather than crashing the application.
 
-### 5.2 Android Application Sandbox Protections (`mobile/app.json`)
+### 5.2 Android Application Sandbox Protections (`mobile/app.json` & `AndroidManifest.xml`)
 - **ADB Backup Extraction Disabled**:
-  ```json
-  "allowBackup": false
-  ```
-  Prevents an attacker with physical USB access from executing `adb backup` to extract the unencrypted SQLite database containing member financial histories and CKYC phone numbers.
+  Configured `"allowBackup": false` in `mobile/app.json` and `android:allowBackup="false"` in `android/app/src/main/AndroidManifest.xml`.
+  Prevents an attacker with physical USB access from executing `adb backup` to extract the local SQLite database containing member financial histories and CKYC phone numbers.
 - **Cleartext Traffic Disabled**:
   ```json
   "usesCleartextTraffic": false
@@ -155,11 +155,11 @@ To prevent unauthorized access or data contamination across multiple SHGs sharin
 
 | Vuln ID | Component | Severity | Description | Remediation Implemented | Verification Proof |
 |---|---|:---:|---|---|---|
-| **SEC-01** | `api/sync.js:11,18` | HIGH | Hardcoded Supabase URL and service role Anon JWT fallback in serverless proxy function. | Removed hardcoded fallback strings. Enforced runtime environment variables (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) with HTTP 503 fallback. | `Select-String -Path api\sync.js -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
-| **SEC-02** | `backend/server.js:19,34` | HIGH | Hardcoded Supabase project URL and fallback dummy key (`dummy_key_until_env_set`) committed in standalone server. | Enforced environment variables; initialized Supabase client conditionally; returns HTTP 503 if unconfigured. | `Select-String -Path backend\server.js -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
+| **SEC-01** | `api/sync.js:11,18` | HIGH | Hardcoded Supabase URL and service role Anon JWT fallback in serverless proxy function; permissive wildcard CORS. | Removed hardcoded fallback strings; enforced runtime env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) with HTTP 503 fallback; enforced strict CORS origin `Set` allowlist. | `Select-String -Path api\sync.js -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
+| **SEC-02** | `backend/server.js`, `render.yaml`, `backend/.env.example` | HIGH | Hardcoded Supabase project URL, dummy key fallback, and unconditional CORS `callback(null, true)`. | Enforced env vars with HTTP 503 fallback; strict `Set` CORS origin validation rejecting unauthorized origins in production; set `sync: false` and `CORS_ALLOW_ALL=false` in `render.yaml` and `backend/.env.example`. | `Select-String -Path backend\server.js,render.yaml,backend\.env.example -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
 | **SEC-03** | `vercel.json` & `index.html` | MEDIUM | Missing restrictive Content-Security-Policy and Permissions-Policy headers. | Implemented strict CSP restricting scripts/styles/connect endpoints to `'self'`, Supabase, Render, and Google Fonts. Configured camera/mic permissions policy. | `npx vitest run tests/tier1-features/security-hardening.test.js` -> PASS |
-| **MOB-SEC-01** | `mobile/src/services/db.js:26` | HIGH | Group authentication PIN stored in plaintext SQLite column (`pin TEXT DEFAULT '1234'`). | Implemented `mobile/src/services/secureStorage.js` utilizing `expo-secure-store` with hardware-backed KeyStore/Keychain AES-256 GCM encryption. | `npx vitest run tests/tier1-features/mobile-secure-storage.test.js` -> 5 of 5 PASS |
-| **MOB-SEC-02** | `mobile/app.json` | MEDIUM | Android backup permitted by default (`allowBackup` unset). An attacker with physical USB access could extract SQLite database via `adb backup`. | Configured `"allowBackup": false` under `"android"` in `mobile/app.json`. | Inspect `mobile/app.json` -> `"allowBackup": false` |
+| **MOB-SEC-01** | `mobile/src/services/db.js:26`, `src/lib/db.js` | HIGH | Group authentication PIN stored in plaintext SQLite column (`pin TEXT DEFAULT '1234'`) and Web Dexie/sync defaults. | Removed `pin` column from `mobile/src/services/db.js` (with `PRAGMA table_info` migration) and `expo-sqlite.mock.js`; added salted SHA-256 `setGroupPin`/`verifyGroupPin` in `mobile/src/services/secureStorage.js`; removed plaintext `'1234'` from Web Dexie/sync/demoData/Onboarding. | `npx vitest run tests/tier1-features/mobile-secure-storage.test.js` -> 8 of 8 PASS; `mobile-sqlite-db.test.js` -> 7 of 7 PASS |
+| **MOB-SEC-02** | `mobile/app.json`, `AndroidManifest.xml` | MEDIUM | Android backup permitted (`allowBackup` unset in `app.json`; `android:allowBackup="true"` in Capacitor `AndroidManifest.xml`). | Configured `"allowBackup": false` in `mobile/app.json` and `android:allowBackup="false"` in `android/app/src/main/AndroidManifest.xml`. | Inspect `mobile/app.json` & `android/app/src/main/AndroidManifest.xml` -> `false` |
 | **MOB-SEC-03** | `mobile/app.json` | HIGH | Cleartext HTTP network traffic unconstrained (`usesCleartextTraffic` unset), exposing network requests to MITM eavesdropping. | Configured `"usesCleartextTraffic": false` under `"android"` in `mobile/app.json`. | Inspect `mobile/app.json` -> `"usesCleartextTraffic": false` |
 | **MOB-SEC-04** | `mobile/package.json` | MEDIUM | Hardware-backed secure storage library (`expo-secure-store`) undeclared in dependencies. | Added `"expo-secure-store": "~14.0.0"` to `mobile/package.json` dependencies. | Inspect `mobile/package.json` -> `"expo-secure-store": "~14.0.0"` |
 | **FIN-01** | `src/lib/finance.js:180` | HIGH | 0% interest loans erroneously charged 2% monthly interest due to `Number(monthlyRatePercent) \|\| 2` falsy evaluation. | Updated rate check to explicit undefined/NaN verification. | `adversarial-finance-amortization.test.js` (T5.FN.01) -> PASS |

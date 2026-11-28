@@ -61,10 +61,41 @@ function isRateLimited(ip) {
   return false;
 }
 
+const ALLOWED_ORIGINS = new Set([
+  'https://sakhinidhi.app',
+  'https://sakhi-nidhi.vercel.app',
+  'http://localhost:5173',
+  'http://localhost:4173',
+  'http://localhost:3000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
+  'capacitor://localhost',
+  'http://localhost',
+  'https://localhost',
+  ...(process.env.CORS_ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean)
+]);
+
+function isOriginAllowed(origin) {
+  if (!origin) return true;
+  if (ALLOWED_ORIGINS.has(origin)) return true;
+  try {
+    return ALLOWED_ORIGINS.has(new URL(origin).origin);
+  } catch {
+    return false;
+  }
+}
+
 export default async function handler(req, res) {
-  // CORS Configuration
-  res.setHeader('Access-Control-Allow-Credentials', 'true');
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  // Strict CORS Configuration
+  const requestOrigin = req.headers?.origin;
+  res.setHeader('Vary', 'Origin');
+  if (requestOrigin) {
+    if (!isOriginAllowed(requestOrigin)) {
+      return res.status(403).json({ error: 'Forbidden', message: 'Origin not allowed by CORS policy.' });
+    }
+    res.setHeader('Access-Control-Allow-Origin', requestOrigin);
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
   res.setHeader(
     'Access-Control-Allow-Headers',

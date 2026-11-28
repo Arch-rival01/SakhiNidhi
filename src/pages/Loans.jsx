@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { motion } from 'framer-motion';
 import { HandCoins, AlertTriangle, Send, CheckCircle2, Sprout, Store, Scissors, GraduationCap, HelpCircle, Beef } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
@@ -38,13 +38,10 @@ export default function Loans({ group }) {
   const [repayAmount, setRepayAmount] = useState('');
   const [tripleModal, setTripleModal] = useState({ isOpen: false, type: 'success', title: '', spokenMessage: '', amount: null, details: '' });
 
-  useEffect(() => {
-    loadAllLoanData();
-  }, [group?.id]);
+  const targetGroupId = group?.id;
 
-  async function loadAllLoanData() {
+  const loadAllLoanData = useCallback(async () => {
     try {
-      const targetGroupId = group?.id;
       let allLoans = [];
       let allMembers = [];
 
@@ -85,7 +82,17 @@ export default function Loans({ group }) {
     } catch (err) {
       console.error(err);
     }
-  }
+  }, [targetGroupId]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadAllLoanData();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadAllLoanData]);
 
   const getMemberTotalSavings = (memberId) => {
     return savings

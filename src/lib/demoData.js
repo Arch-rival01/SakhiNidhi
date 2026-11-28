@@ -52,7 +52,6 @@ export async function loadDemoData() {
       interestRate: 2, // 2% per month
       lateFine: 10,
       maxLoanMultiple: 3,
-      pin: '1234',
       createdAt: new Date(Date.now() - 90 * 24 * 3600 * 1000).toISOString(),
       synced: false
     });

@@ -76,7 +76,6 @@ export class MockSQLiteDatabase {
       interest_rate: 2.0,
       late_fine: 10,
       max_loan_multiple: 3,
-      pin: '1234',
       created_at: '2026-11-24 10:00:00',
       synced: 0
     }];

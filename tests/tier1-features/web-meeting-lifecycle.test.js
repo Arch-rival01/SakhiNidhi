@@ -113,10 +113,6 @@ describe('Tier 1: Weekly Meeting 4-Step Lifecycle', () => {
 
   it('TC7.5 - Step 4: Meeting Lock Persistence writes meeting, attendances, savings, and audit log', async () => {
     const gId = await db.groups.add({ name: 'सखी मंडल', weeklySaving: 100 });
-    const members = [
-      { id: 1, name: 'Sita' },
-      { id: 2, name: 'Parvati' }
-    ];
     const attendanceMap = { 1: 'present', 2: 'absent' };
     const savingsMap = { 1: 100, 2: 100 }; // Notice Parvati has residual savingsMap entry
     const todayStr = '2026-03-01';

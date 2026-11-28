@@ -56,24 +56,50 @@ app.use(helmet({
 }));
 
 // CORS Middleware
-const allowedOrigins = [
+const defaultAllowedOrigins = [
   'https://sakhinidhi.app',
   'https://sakhi-nidhi.vercel.app',
   'http://localhost:5173',
+  'http://localhost:4173',
   'http://localhost:3000',
+  'http://127.0.0.1:5173',
+  'http://127.0.0.1:4173',
   'capacitor://localhost',
-  'http://localhost'
+  'http://localhost',
+  'https://localhost'
 ];
+
+const extraOrigins = (process.env.CORS_ALLOWED_ORIGINS || '')
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+
+const allowedOriginSet = new Set([...defaultAllowedOrigins, ...extraOrigins]);
 
 app.use(cors({
   origin: (origin, callback) => {
-    // Allow non-browser requests (mobile apps, curl, server-to-server)
+    // Allow non-browser / native mobile requests without an Origin header
     if (!origin) return callback(null, true);
-    if (allowedOrigins.some(o => origin.startsWith(o)) || process.env.CORS_ALLOW_ALL === 'true') {
+    if (process.env.CORS_ALLOW_ALL === 'true') {
       return callback(null, true);
     }
-    // In development or when explicitly allowed, accept any origin
-    return callback(null, true);
+
+    let normalizedOrigin = origin;
+    try {
+      normalizedOrigin = new URL(origin).origin;
+    } catch {
+      return callback(new Error('CORS: Invalid origin'), false);
+    }
+
+    if (allowedOriginSet.has(normalizedOrigin) || allowedOriginSet.has(origin)) {
+      return callback(null, true);
+    }
+
+    if (NODE_ENV === 'development' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(normalizedOrigin)) {
+      return callback(null, true);
+    }
+
+    return callback(new Error(`CORS: Origin ${origin} not allowed`), false);
   },
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS']

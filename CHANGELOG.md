@@ -147,6 +147,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **`src/lib/finance.js:180`**: Fixed 0% interest loan evaluation bug where falsy evaluation `Number(monthlyRatePercent) || 2` erroneously charged 2% monthly interest on 0% loans.
 - **`src/lib/finance.js:192`**: Fixed micro-principal overcharge bug by clamping intermediate monthly principal payments with `Math.min(remaining, monthlyPrincipal)`.
 - **`tests/mocks/expo-sqlite.mock.js:437`**: Fixed relational query substring collision where `'group_id = ?'.includes('id = ?')` caused group queries to be misidentified as member queries.
+
+### Milestone 7 Remediation: Security Posture, Hermes Bytecode, Branding Cleanup & Documentation Fidelity
+
+#### Security & Code Fixes
+- **`mobile/src/services/db.js` & `tests/mocks/expo-sqlite.mock.js`**: Removed plaintext `pin TEXT DEFAULT '1234'` column from SQLite `groups` schema and test mock seed; added defensive `PRAGMA table_info(groups)` migration scrubbing/dropping legacy `pin` columns on existing devices.
+- **`mobile/src/services/secureStorage.js`**: Added pure-JS FIPS 180-4 SHA-256 and salted 1,000-round iterated PIN helpers (`setGroupPin`, `verifyGroupPin`, `hasGroupPin`, `clearGroupPin`) backed by `expo-secure-store` (`WHEN_UNLOCKED_THIS_DEVICE_ONLY`) with constant-time comparison.
+- **`src/lib/db.js`, `src/lib/sync.js`, `src/lib/demoData.js`, `src/pages/Onboarding.jsx`**: Removed plaintext `'1234'` group PIN defaults and sync mappings on Web; onboarding PINs are optionally hashed via Web Crypto SHA-256 (`pinHash`) and never synced in plaintext.
+- **`android/app/src/main/AndroidManifest.xml`**: Changed `android:allowBackup="true"` to `android:allowBackup="false"`.
+- **`backend/server.js`, `api/sync.js`, `render.yaml`, `backend/.env.example`**: Replaced unconditional CORS acceptance and prefix matching with strict `URL(origin).origin` `Set` allowlist validation rejecting unauthorized origins in production; removed hardcoded Supabase project URL and `CORS_ALLOW_ALL=true` defaults from `render.yaml` and `backend/.env.example`.
+- **`.github/workflows/build-apk.yml` & `tests/tier1-features/mobile-apk-packaging.test.js`**: Removed `debuggableVariants = ["debug", "release"]` and colliding manual pre-bundle step so React Native Gradle Plugin (`createBundleReleaseJsAndAssets`) compiles true Hermes `.hbc` bytecode (`hermesEnabled=true`), and added `c61fbc03` Hermes magic-header verification in CI.
+- **`mobile/src/components/GlobalErrorBoundary.js`**: Fixed undefined theme token `COLORS.muted` -> `COLORS.textMuted`.
+- **`mobile/src/screens/ReportsScreen.js`**: Added `escapeHtml()` sanitization for interpolated report metadata in `expo-print` HTML templates.
+- **`src/pages/Loans.jsx`, `src/pages/CKYC.jsx`, `scripts/verify-offline.js` & `tests/`**: Resolved `react-hooks(exhaustive-deps)` warnings via `useCallback`, and eliminated all unused-variable warnings across `tests/` and `scripts/` (`0` warnings in `mobile/`, `tests/`, and `scripts/`).
+
+#### Branding & Legacy Cleanup
+- **`src/pages/Onboarding.jsx` & `src/components/LoadingFallback.jsx`**: Replaced remaining `₹` placeholder logo divs with `/logo.png`.
+- **Removed Legacy Artifacts**: Deleted obsolete `public/icons/icon-192.svg`, `public/icons/icon-512.svg`, stale Capacitor APK `public/downloads/sakhinidhi.apk`, legacy `scripts/build-apk.js`, and stale untracked `android/app/src/main/assets/public/` Capacitor bundle assets.
+
+#### Documentation & Tests
+- **Tests**: Added unit tests `T1.SS.06`–`T1.SS.08` (`mobile-secure-storage.test.js`) and `T1.DB.07` (`mobile-sqlite-db.test.js`); updated `TC16.2` & `TC16.6` (`mobile-apk-packaging.test.js`) — **258/258 tests passing across 49 files**.
+- **`SECURITY.md`, `REPORT.md`, `AUDIT.md`, `CHANGELOG.md`**: Reconciled all security descriptions, PDF generation details (programmatic `jsPDF` without DOM injection), exact per-tier Vitest counts (`128 + 44 + 11 + 7 + 27 + 41 = 258`), exact `npx oxlint` warning breakdown (`3` intentional Fast Refresh test-contract warnings across `123` files), and honest viewport/native test validation tables.
 ---
 
 ## [Unreleased] - Milestone 7: Adversarial Hardening & Final Release Certification
@@ -159,7 +180,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `adversarial-shg-isolation-memory.test.js`: Confirms multi-tenant SHG data segregation, group balance isolation, and unmount listener cleanups.
 - **Dependency & Build Pipeline Hardening**:
   - Added `"expo-asset": "~11.0.1"` to `mobile/package.json` to resolve `@expo/metro-config` dependency requirements during Gradle bundle tasks.
-  - Configured `react { debuggableVariants = ["debug", "release"] }` for the React Native Gradle Plugin to prevent duplicate bundle collisions during release assembly.
   - Upgraded Java setup in CI to `actions/setup-java@v5` eliminating deprecation warnings.
 
 

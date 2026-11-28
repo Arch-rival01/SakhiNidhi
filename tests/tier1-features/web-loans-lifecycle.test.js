@@ -30,7 +30,7 @@ describe('Tier 1: Loans Lifecycle & Microfinance Operations', () => {
       status: 'overdue',
       dueDate: '2026-01-01'
     });
-    const l3 = await db.loans.add({
+    await db.loans.add({
       groupId: 1,
       memberId: 3,
       principal: 0,

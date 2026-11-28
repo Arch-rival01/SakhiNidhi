@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   UserCheck,
@@ -342,13 +342,10 @@ export default function CKYC({ group }) {
   const signatureCameraRef = useRef(null);
   const passbookInputRef = useRef(null);
 
-  useEffect(() => {
-    loadMembers();
-  }, [group?.id]);
+  const targetGroupId = group?.id;
 
-  async function loadMembers() {
+  const loadMembers = useCallback(async () => {
     try {
-      const targetGroupId = group?.id;
       let allMembers = [];
       if (targetGroupId != null) {
         allMembers = await db.members.where('groupId').equals(targetGroupId).toArray();
@@ -366,7 +363,17 @@ export default function CKYC({ group }) {
     } catch (err) {
       console.error('Error loading members for CKYC:', err);
     }
-  }
+  }, [targetGroupId]);
+
+  useEffect(() => {
+    let active = true;
+    Promise.resolve().then(() => {
+      if (active) loadMembers();
+    });
+    return () => {
+      active = false;
+    };
+  }, [loadMembers]);
 
   // Open modal for adding brand new member with CKYC
   const handleOpenAddMember = () => {

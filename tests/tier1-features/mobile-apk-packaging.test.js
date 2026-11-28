@@ -25,17 +25,14 @@ describe('Tier 1: Mobile APK & AAB Packaging & Release Resolution', () => {
     expect(content).toContain('setup-gradle@v3');
   });
 
-  it('TC16.2 - Explicit offline JS pre-bundling step is present before Gradle compilation', () => {
+  it('TC16.2 - Hermes release bytecode compilation is enforced without debuggableVariants release bypass', () => {
     const content = fs.readFileSync(workflowPath, 'utf8');
 
-    // Asserts exact React Native bundling step and parameters
-    expect(content).toContain('Pre-bundle Standalone Offline JS Bundle & Assets');
-    expect(content).toMatch(/react-native\s+bundle/);
-    expect(content).toContain('--platform android');
-    expect(content).toContain('--dev false');
-    expect(content).toContain('--entry-file index.js');
-    expect(content).toContain('--bundle-output android/app/src/main/assets/index.android.bundle');
-    expect(content).toContain('--assets-dest android/app/src/main/res/');
+    // Enforces Hermes bytecode compilation via React Native Gradle Plugin (RNGP)
+    expect(content).toContain('hermesEnabled=true');
+    expect(content).not.toMatch(/debuggableVariants\s*=.*release/);
+    expect(content).not.toContain('Pre-bundle Standalone Offline JS Bundle & Assets');
+    expect(content).not.toContain('--bundle-output android/app/src/main/assets/index.android.bundle');
   });
 
   it('TC16.3 - Release build uses debug keystore signing and eliminates silent debug fallback', () => {
@@ -84,6 +81,7 @@ describe('Tier 1: Mobile APK & AAB Packaging & Release Resolution', () => {
     expect(content).toContain('Verify Standalone Offline Bundle & Architecture in APK & AAB');
     expect(content).toContain('unzip -l SakhiNidhi.apk');
     expect(content).toContain('assets/index.android.bundle');
+    expect(content).toContain('c61fbc03');
     expect(content).toContain('lib/arm64-v8a/');
     expect(content).toContain('unzip -l SakhiNidhi.aab');
     expect(content).toContain('exit 1');

@@ -13,8 +13,18 @@ import * as Sharing from 'expo-sharing';
 import { FileText, Download } from 'lucide-react-native';
 import { colors } from '../theme/colors';
 
+function escapeHtml(value) {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 const buildReportHtml = (reportType) => {
-  const generatedDate = new Date().toLocaleDateString('hi-IN');
+  const safeReportType = escapeHtml(reportType);
+  const generatedDate = escapeHtml(new Date().toLocaleDateString('hi-IN'));
   return `
     <!DOCTYPE html>
     <html>
@@ -35,7 +45,7 @@ const buildReportHtml = (reportType) => {
         <div class="header">
           <h1>सखीनिधि (SakhiNidhi)</h1>
           <p><strong>सखी मंडल, जमशेदपुर</strong> • सुंदरनगर, पूर्वी सिंहभूम</p>
-          <p>${reportType} — आधिकारिक प्रति</p>
+          <p>${safeReportType} — आधिकारिक प्रति</p>
         </div>
         <table>
           <thead>

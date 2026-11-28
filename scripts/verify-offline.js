@@ -66,7 +66,7 @@ async function verifyOffline() {
           req.onerror = () => resolve(false);
         };
       });
-    } catch (e) {
+    } catch {
       return false;
     }
   });

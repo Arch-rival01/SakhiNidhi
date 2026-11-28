@@ -118,4 +118,12 @@ describe('Tier 1: Mobile SQLite Database Engine & Relational Schema', () => {
     const repList = await db.getAllAsync('SELECT * FROM repayments;');
     expect(repList.some(r => r.amount === 1350 && r.principal_paid === 1250 && r.interest_paid === 100)).toBe(true);
   });
+
+  it('T1.DB.07 - SQLite groups table excludes plaintext pin credentials', async () => {
+    const db = await getDatabase();
+    const group = await db.getFirstAsync('SELECT * FROM groups LIMIT 1;');
+    expect(group).toBeDefined();
+    expect(group.pin).toBeUndefined();
+    expect(Object.prototype.hasOwnProperty.call(group, 'pin')).toBe(false);
+  });
 });

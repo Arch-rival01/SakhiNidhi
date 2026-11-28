@@ -129,7 +129,7 @@ describe('Tier 3: Mobile Pipeline — Atomic Meeting Transactions & Cross-Featur
         const { sound } = await Sound.createAsync('asset://success.mp3');
         await sound.playAsync();
         audioPlayed = true;
-      } catch (_err) {
+      } catch {
         // Fallback: log warning and continue navigation unimpeded
       }
       mockNavigation.navigate('HomeTab');

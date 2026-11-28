@@ -3,7 +3,6 @@ import {
   olChikiToDevanagari,
   sanitizeSpokenText,
   parseSpokenAmount,
-  toPhoneticKey,
   parseMeetingVoiceCommand
 } from '../../src/lib/voice';
 

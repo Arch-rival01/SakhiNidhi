@@ -3,7 +3,7 @@ import Dexie from 'dexie';
 export const db = new Dexie('SakhiNidhiDB');
 
 db.version(1).stores({
-  groups: '++id, name, village, pin, synced',
+  groups: '++id, name, village, synced',
   members: '++id, groupId, name, phone, role, active, synced',
   meetings: '++id, groupId, meetingDate, meetingNumber, locked, synced',
   attendance: '++id, meetingId, memberId, status, synced',

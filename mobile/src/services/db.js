@@ -23,7 +23,6 @@ async function initSchema(db) {
       interest_rate REAL DEFAULT 2.0,
       late_fine INTEGER DEFAULT 10,
       max_loan_multiple INTEGER DEFAULT 3,
-      pin TEXT DEFAULT '1234',
       created_at TEXT DEFAULT CURRENT_TIMESTAMP,
       synced INTEGER DEFAULT 0
     );
@@ -117,6 +116,17 @@ async function initSchema(db) {
       synced INTEGER DEFAULT 0
     );
   `);
+
+  // Migrate away any legacy plaintext pin column if present on existing devices
+  try {
+    const columns = await db.getAllAsync('PRAGMA table_info(groups);');
+    if (Array.isArray(columns) && columns.some((col) => col.name === 'pin')) {
+      await db.execAsync('UPDATE groups SET pin = NULL;');
+      await db.execAsync('ALTER TABLE groups DROP COLUMN pin;');
+    }
+  } catch {
+    // Older SQLite / mock environments without ALTER TABLE DROP COLUMN support
+  }
 
   // Seed default group if empty
   const groupCount = await db.getFirstAsync('SELECT COUNT(*) as count FROM groups;');

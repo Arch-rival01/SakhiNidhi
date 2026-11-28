@@ -50,7 +50,7 @@ export default function Onboarding({ onComplete }) {
   const [weeklySaving, setWeeklySaving] = useState(100);
   const [interestRate, setInterestRate] = useState(2);
   const [lateFine, setLateFine] = useState(10);
-  const [pin, setPin] = useState('1234');
+  const [pin, setPin] = useState('');
 
   const [members, setMembers] = useState([
     { name: 'Sita Hansda', role: 'leader', phone: '+919835123401', avatarColor: '#1B6B4A' },
@@ -116,9 +116,19 @@ export default function Onboarding({ onComplete }) {
   const handleFinishOnboarding = async () => {
     try {
       triggerHaptic('success');
-      // Save group
+      // Save group (never store plaintext PIN in IndexedDB)
       const finalGroupName = groupName.trim() || 'सखी मंडल';
       const finalVillage = village.trim() || 'झारखंड';
+      let pinHash = null;
+      if (pin && pin.trim().length >= 4 && typeof crypto !== 'undefined' && crypto.subtle) {
+        const saltBytes = new Uint8Array(16);
+        crypto.getRandomValues(saltBytes);
+        const saltHex = Array.from(saltBytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        const encoded = new TextEncoder().encode(`${saltHex}:${pin.trim()}`);
+        const digestBuf = await crypto.subtle.digest('SHA-256', encoded);
+        const digestHex = Array.from(new Uint8Array(digestBuf), (b) => b.toString(16).padStart(2, '0')).join('');
+        pinHash = `sha256:${saltHex}:${digestHex}`;
+      }
       const groupId = await db.groups.add({
         name: finalGroupName,
         village: finalVillage,
@@ -127,7 +137,7 @@ export default function Onboarding({ onComplete }) {
         interestRate: Number(interestRate) || 2,
         lateFine: Number(lateFine) || 10,
         maxLoanMultiple: 3,
-        pin: pin || '1234',
+        ...(pinHash ? { pinHash } : {}),
         createdAt: new Date().toISOString(),
         synced: false
       });
@@ -170,9 +180,11 @@ export default function Onboarding({ onComplete }) {
       <div>
         <div className="flex items-center justify-between gap-2 mb-6">
           <div className="flex items-center gap-2">
-            <div className="w-10 h-10 rounded-2xl bg-[#1B6B4A] text-white flex items-center justify-center font-black text-xl shadow">
-              ₹
-            </div>
+            <img
+              src="/logo.png"
+              alt="सखीनिधि लोगो"
+              className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shadow border border-emerald-600/20 shrink-0"
+            />
             <h1 className="font-black text-2xl text-[#1B6B4A]">सखीनिधि</h1>
           </div>
 
@@ -518,7 +530,7 @@ export default function Onboarding({ onComplete }) {
                 4-अंकों का गुप्त पिन (Treasurer PIN)
               </h2>
               <p className="text-sm font-semibold text-slate-500 max-w-xs mx-auto">
-                बैठक लॉक करने और खाता सुरक्षित रखने के लिए। (डिफ़ॉल्ट: 1234)
+                बैठक लॉक करने और खाता सुरक्षित रखने के लिए 4-अंकों का पिन चुनें।
               </p>
             </div>
 
@@ -526,6 +538,7 @@ export default function Onboarding({ onComplete }) {
               <input
                 type="password"
                 maxLength={4}
+                placeholder="••••"
                 value={pin}
                 onChange={(e) => setPin(e.target.value)}
                 className="w-48 h-16 text-center text-4xl tracking-widest font-black rounded-2xl border-4 border-[#1B6B4A] bg-white shadow-inner focus:outline-none"
