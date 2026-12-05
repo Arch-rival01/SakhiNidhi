@@ -7,7 +7,7 @@ Standalone, 100% offline-first native Android mobile application for SHG (Self H
 - **Navigation**: Native Stack + Bottom Tabs with 60fps spring transitions (`react-native-reanimated`)
 - **Offline Database**: SQLite (`expo-sqlite`) with WAL mode. All records are saved locally on the device with `synced = 0`.
 - **Cloud Sync**: Communicates directly with our secure backend (`/api/sync`). **Zero Supabase credentials or database secrets exist inside the mobile application bundle.**
-- **Hardware Integration**: Haptics (`expo-haptics`), Speech narration (`expo-speech`), Camera document capture (`expo-image-picker`), and PDF export (`expo-print`, `expo-sharing`).
+- **Hardware Integration**: Haptics (`expo-haptics`), speech narration (`expo-speech`), Android voice commands (`expo-speech-recognition`), camera document capture (`expo-image-picker`), and PDF export (`expo-print`, `expo-sharing`).
 
 ---
 
@@ -17,7 +17,7 @@ cd mobile
 npm install
 npm start
 ```
-Scan the QR code with the **Expo Go** app on your Android phone to test live with hot reload.
+Expo Go can preview the JavaScript UI, but native voice commands require a development or release build with the speech-recognition plugin. A device speech service and microphone permission are required for voice input.
 
 ---
 
@@ -44,4 +44,7 @@ Download your generated `.apk` and place it in:
 public/downloads/sakhinidhi.apk
 ```
 When visitors click **"डाउनलोड Android APK"** on your landing page, they will receive this pure React Native APK directly!
+
+## 4. Set the Android APK version
+The default version name is `1.0.0` in `app.json`. GitHub Actions assigns each build a unique Android version code from its workflow run number. When starting the workflow with **Actions → Build React Native Android APK & AAB → Run workflow**, you can optionally enter `version_name` and `version_code`. Leave `version_code` empty to use the automatic run number. Android requires a higher version code when installing an update over an existing app.
 

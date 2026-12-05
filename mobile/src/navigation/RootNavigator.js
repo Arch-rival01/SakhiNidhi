@@ -1,17 +1,22 @@
-import React from 'react';
-import { Platform, Image } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { Platform, Image, Modal, View, TouchableOpacity, StyleSheet } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useTranslation } from 'react-i18next';
 import {
   Home,
   Calendar,
   HandCoins,
   UserCheck,
-  FileText
+  FileText,
+  Languages,
+  Check
 } from 'lucide-react-native';
 
 import { colors } from '../theme/colors';
+import Text from '../components/LocalizedText';
+import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i18n';
 import HomeScreen from '../screens/HomeScreen';
 import MeetingScreen from '../screens/MeetingScreen';
 import LoansScreen from '../screens/LoansScreen';
@@ -20,8 +25,71 @@ import ReportsScreen from '../screens/ReportsScreen';
 
 const Tab = createBottomTabNavigator();
 
+function LanguageMenu() {
+  const { t, i18n } = useTranslation();
+  const [open, setOpen] = useState(false);
+  const current = normalizeLanguageCode(i18n.language);
+
+  const handleSelect = useCallback(async (code) => {
+    setOpen(false);
+    await changeAppLanguage(code);
+  }, []);
+
+  return (
+    <View>
+      <TouchableOpacity
+        accessibilityLabel={t('nav.language_label')}
+        onPress={() => setOpen(true)}
+        style={styles.headerLangBtn}
+      >
+        <Languages size={18} color={colors.primary} strokeWidth={2.4} />
+        <Text style={styles.headerLangText}>
+          {LANGUAGE_OPTIONS.find((l) => l.code === current)?.label || 'हिन्दी'}
+        </Text>
+      </TouchableOpacity>
+
+      <Modal
+        visible={open}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setOpen(false)}
+      >
+        <TouchableOpacity
+          style={styles.modalBackdrop}
+          activeOpacity={1}
+          onPress={() => setOpen(false)}
+        >
+          <View style={styles.modalSheet}>
+            <Text style={styles.modalTitle}>{t('onboarding.select_lang_title')}</Text>
+            <Text style={styles.modalSub}>{t('onboarding.select_lang_desc')}</Text>
+            {LANGUAGE_OPTIONS.map((lang) => {
+              const active = lang.code === current;
+              return (
+                <TouchableOpacity
+                  key={lang.code}
+                  onPress={() => handleSelect(lang.code)}
+                  style={[styles.langOption, active && styles.langOptionActive]}
+                >
+                  <View>
+                    <Text style={[styles.langLabel, active && styles.langLabelActive]}>
+                      {lang.nativeLabel || lang.label}
+                    </Text>
+                    <Text style={styles.langEnglish}>{lang.englishName}</Text>
+                  </View>
+                  {active ? <Check size={18} color={colors.primary} strokeWidth={3} /> : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </View>
+  );
+}
+
 export default function RootNavigator() {
   const insets = useSafeAreaInsets();
+  const { t } = useTranslation();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 16);
 
   return (
@@ -34,6 +102,7 @@ export default function RootNavigator() {
           headerStyle: { backgroundColor: colors.surface, elevation: 1, shadowOpacity: 0.05 },
           headerShadowVisible: false,
           headerTitleStyle: { fontWeight: '900', color: colors.primary, fontSize: 17 },
+          headerRight: () => <LanguageMenu />,
           tabBarStyle: {
             backgroundColor: colors.surface,
             borderTopWidth: 1,
@@ -57,14 +126,14 @@ export default function RootNavigator() {
           name="HomeTab"
           component={HomeScreen}
           options={{
-            title: 'सखीनिधि (SakhiNidhi)',
+            title: t('app_name'),
             headerLeft: () => (
               <Image
                 source={require('../../assets/icon.png')}
                 style={{ width: 30, height: 30, marginLeft: 16, borderRadius: 15 }}
               />
             ),
-            tabBarLabel: 'होम',
+            tabBarLabel: t('nav.home'),
             tabBarIcon: ({ color, size }) => <Home size={size} color={color} strokeWidth={2.4} />
           }}
         />
@@ -72,8 +141,8 @@ export default function RootNavigator() {
           name="MeetingTab"
           component={MeetingScreen}
           options={{
-            title: 'साप्ताहिक बैठक',
-            tabBarLabel: 'बैठक',
+            title: t('home.weekly_meeting'),
+            tabBarLabel: t('nav.meeting'),
             tabBarIcon: ({ color, size }) => <Calendar size={size} color={color} strokeWidth={2.4} />
           }}
         />
@@ -81,8 +150,8 @@ export default function RootNavigator() {
           name="LoansTab"
           component={LoansScreen}
           options={{
-            title: 'ऋण व किस्त',
-            tabBarLabel: 'ऋण',
+            title: t('loans.new_loan'),
+            tabBarLabel: t('nav.loans'),
             tabBarIcon: ({ color, size }) => <HandCoins size={size} color={color} strokeWidth={2.4} />
           }}
         />
@@ -90,8 +159,8 @@ export default function RootNavigator() {
           name="CkycTab"
           component={CkycScreen}
           options={{
-            title: 'सचिव CKYC केंद्र',
-            tabBarLabel: 'CKYC',
+            title: t('ckyc.title'),
+            tabBarLabel: t('nav.ckyc'),
             tabBarIcon: ({ color, size }) => <UserCheck size={size} color={color} strokeWidth={2.4} />
           }}
         />
@@ -99,8 +168,8 @@ export default function RootNavigator() {
           name="ReportsTab"
           component={ReportsScreen}
           options={{
-            title: 'रिपोर्ट व पासबुक',
-            tabBarLabel: 'रिपोर्ट',
+            title: t('reports.title'),
+            tabBarLabel: t('nav.reports'),
             tabBarIcon: ({ color, size }) => <FileText size={size} color={color} strokeWidth={2.4} />
           }}
         />
@@ -108,3 +177,45 @@ export default function RootNavigator() {
     </NavigationContainer>
   );
 }
+
+const styles = StyleSheet.create({
+  headerLangBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginRight: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 14,
+    backgroundColor: colors.primarySurface
+  },
+  headerLangText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'center',
+    paddingHorizontal: 24
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20
+  },
+  modalTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A' },
+  modalSub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 4, marginBottom: 14 },
+  langOption: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    borderRadius: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    marginBottom: 8
+  },
+  langOptionActive: { borderColor: colors.primary, backgroundColor: colors.primarySurface },
+  langLabel: { fontSize: 15, fontWeight: '800', color: '#0F172A' },
+  langLabelActive: { color: colors.primary },
+  langEnglish: { fontSize: 11, color: '#64748B', fontWeight: '600', marginTop: 1 }
+});

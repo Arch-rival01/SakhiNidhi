@@ -226,7 +226,6 @@ function SignaturePadModal({ isOpen, onClose, onSave, title }) {
         <input
           type="file"
           accept="image/*"
-          capture="environment"
           ref={padCameraRef}
           onChange={handlePadCameraCapture}
           className="hidden"
@@ -318,6 +317,7 @@ export default function CKYC({ group }) {
     phone: '',
     role: 'member',
     village: group?.village || 'झारखंड',
+    address: '',
     dob: '',
     gender: 'Female',
     aadhaarNumber: '',
@@ -386,6 +386,7 @@ export default function CKYC({ group }) {
       phone: '',
       role: 'member',
       village: group?.village || 'झारखंड',
+      address: '',
       dob: '1990-01-01',
       gender: 'Female',
       aadhaarNumber: '',
@@ -415,6 +416,7 @@ export default function CKYC({ group }) {
       phone: member.phone || '',
       role: member.role || 'member',
       village: member.village || group?.village || 'झारखंड',
+      address: member.address || '',
       dob: member.dob || '',
       gender: member.gender || 'Female',
       aadhaarNumber: member.aadhaarNumber || '',
@@ -482,6 +484,7 @@ export default function CKYC({ group }) {
         phone: formState.phone.trim(),
         role: formState.role,
         village: formState.village.trim(),
+        address: formState.address.trim(),
         dob: formState.dob,
         gender: formState.gender,
         aadhaarNumber: formState.aadhaarNumber.trim(),
@@ -814,6 +817,12 @@ export default function CKYC({ group }) {
                       {member.guardianName ? `${t('ckyc.guardian_name', 'पति/पिता')}: ${member.guardianName}` : `${t('ckyc.mobile_no', 'फोन')}: ${member.phone || '—'}`}
                     </div>
 
+                    {member.address && (
+                      <div className="text-[10px] text-slate-500 font-medium truncate mt-0.5">
+                        {t('ckyc.address', 'पता')}: {member.address}
+                      </div>
+                    )}
+
                     <div className="text-[10px] font-mono text-slate-500 truncate">
                       {member.ckycNumber ? `ID: ${member.ckycNumber}` : `${t('ckyc.village', 'गांव')}: ${member.village || group?.village || 'झारखंड'}`}
                     </div>
@@ -999,6 +1008,18 @@ export default function CKYC({ group }) {
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
                       />
                     </div>
+
+                    <div className="sm:col-span-2">
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.address', 'पूरा पता (Address)')}</label>
+                      <input
+                        type="text"
+                        name="address"
+                        placeholder={t('ckyc.address_placeholder', 'मकान नंबर, वार्ड, गांव, ब्लॉक, जिला, राज्य')}
+                        value={formState.address}
+                        onChange={(e) => setFormState({ ...formState, address: e.target.value })}
+                        className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
+                      />
+                    </div>
                   </div>
                 </div>
 
@@ -1041,7 +1062,6 @@ export default function CKYC({ group }) {
                         <input
                           type="file"
                           accept="image/*"
-                          capture="environment"
                           ref={aadhaarInputRef}
                           onChange={(e) => handleFileUpload(e, 'aadhaarDoc')}
                           className="hidden"
@@ -1105,7 +1125,6 @@ export default function CKYC({ group }) {
                         <input
                           type="file"
                           accept="image/*"
-                          capture="environment"
                           ref={panInputRef}
                           onChange={(e) => handleFileUpload(e, 'panDoc')}
                           className="hidden"
@@ -1146,7 +1165,6 @@ export default function CKYC({ group }) {
                         <input
                           type="file"
                           accept="image/*"
-                          capture="user"
                           ref={photoInputRef}
                           onChange={(e) => handleFileUpload(e, 'photoDoc')}
                           className="hidden"
@@ -1203,7 +1221,6 @@ export default function CKYC({ group }) {
                         <input
                           type="file"
                           accept="image/*"
-                          capture="environment"
                           ref={signatureCameraRef}
                           onChange={(e) => handleFileUpload(e, 'signatureDoc')}
                           className="hidden"
@@ -1289,7 +1306,6 @@ export default function CKYC({ group }) {
                         <input
                           type="file"
                           accept="image/*"
-                          capture="environment"
                           ref={passbookInputRef}
                           onChange={(e) => handleFileUpload(e, 'bankPassbookDoc')}
                           className="hidden"

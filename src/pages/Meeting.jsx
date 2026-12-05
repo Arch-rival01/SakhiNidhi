@@ -14,9 +14,9 @@ import { showToast } from '../lib/toast';
 import { triggerHaptic, speak, stopSpeaking, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
 import confetti from 'canvas-confetti';
 
-export default function Meeting({ group, onFinish }) {
+export default function Meeting({ group, initialStep = 1, onFinish }) {
   const { t, i18n } = useTranslation();
-  const [currentStep, setCurrentStep] = useState(1);
+  const [currentStep, setCurrentStep] = useState(initialStep > 1 ? initialStep : 1);
 
   const timersRef = useRef([]);
   const setTrackedTimeout = (fn, delay) => {
@@ -49,6 +49,9 @@ export default function Meeting({ group, onFinish }) {
 
   // Lock confirmation dialog
   const [showLockDialog, setShowLockDialog] = useState(false);
+  // Synchronous idempotency guard: React state updates are async, so a rapid
+  // double-click on "End & Lock" could otherwise create duplicate meetings.
+  const isLockingRef = useRef(false);
 
   // Live Speech Command State
   const [isListening, setIsListening] = useState(false);
@@ -56,10 +59,20 @@ export default function Meeting({ group, onFinish }) {
 
   useEffect(() => {
     async function loadData() {
-      const [allMembers, allLoans] = await Promise.all([
+      const targetGroupId = group?.id;
+      const [rawMembers, rawLoans] = await Promise.all([
         db.members.toArray(),
-        db.loans.where('status').equals('active').or('status').equals('overdue').toArray()
+        db.loans.toArray()
       ]);
+
+      const allMembers = targetGroupId != null
+        ? rawMembers.filter(m => String(m.groupId) === String(targetGroupId))
+        : rawMembers;
+      const allLoans = (targetGroupId != null
+        ? rawLoans.filter(l => String(l.groupId) === String(targetGroupId))
+        : rawLoans
+      ).filter(l => l.status === 'active' || l.status === 'overdue');
+
       setMembers(allMembers);
       setActiveLoans(allLoans);
 
@@ -138,7 +151,21 @@ export default function Meeting({ group, onFinish }) {
       onResult: ({ transcript }) => {
         stopVoiceRecognition();
         setIsListening(false);
-        const command = parseMeetingVoiceCommand(transcript, members);
+        const clean = (transcript || '').trim();
+
+        // Guard against TTS feedback loops: the microphone can pick up our own
+        // spoken confirmation (e.g. "सीता की बचत 100 रुपये दर्ज हो गई"). Such
+        // echoes must be ignored, never parsed as a new savings command.
+        const isFeedbackEcho =
+          clean.length < 2 ||
+          /दर्ज\s*हो\s*(गई|गया|गए)/.test(clean) ||
+          (clean.includes('बचत') && clean.includes('दर्ज')) ||
+          /recorded\.?$/i.test(clean);
+        if (isFeedbackEcho) {
+          return;
+        }
+
+        const command = parseMeetingVoiceCommand(clean, members);
         const lang = i18n.language || 'hi';
 
         if (command.type === 'ALL_PRESENT') {
@@ -200,27 +227,22 @@ export default function Meeting({ group, onFinish }) {
         } else if (command.type === 'LOCK_MEETING') {
           setShowLockDialog(true);
         } else {
-          // Avoid feedback loop if transcript is empty, very short, or matches previous spoken phrase
-          const clean = (transcript || '').trim();
-          const isFeedbackEcho = clean.includes('बचत') || clean.includes('दर्ज') || clean.includes('रुपये') || clean.length < 2;
-          if (clean && !isFeedbackEcho) {
-            const notUnderstood = {
-              hi: `'${clean}' नहीं समझा। नाम व राशि बोलें जैसे 'सीता 100'`,
-              sat: `'${clean}' ᱵᱟᱝ ᱵᱩᱡᱷᱟᱹᱣ ᱞᱮᱱᱟ ᱾ 'ᱥᱤᱛᱟ 100' ᱞᱮᱠᱟ ᱢᱮᱱ ᱢᱮ ᱾`,
-              ho: `'${clean}' का बुझावेना। 'सीता 100' लेखा कजी मे।`,
-              mun: `'${clean}' का बुझाव जाना। 'सीता 100' लेखा कजी मे।`,
-              en: `Could not understand '${clean}'. Say name and amount like 'Sita 100'.`
-            };
-            const msg = notUnderstood[lang] || notUnderstood.hi;
-            setVoiceFeedback(msg);
-            triggerHaptic('error');
-            playChime('error');
-            setTrackedTimeout(() => {
-              speak(msg, { lang });
-            }, 250);
-          } else {
-            setVoiceFeedback('');
-          }
+          // Any remaining UNKNOWN transcript is genuine gibberish — tell the
+          // user what to say. Echo-loop phrases were filtered before parsing.
+          const notUnderstood = {
+            hi: `'${clean}' नहीं समझा। नाम व राशि बोलें जैसे 'सीता 100'`,
+            sat: `'${clean}' ᱵᱟᱝ ᱵᱩᱡᱷᱟᱹᱣ ᱞᱮᱱᱟ ᱾ 'ᱥᱤᱛᱟ 100' ᱞᱮᱠᱟ ᱢᱮᱱ ᱢᱮ ᱾`,
+            ho: `'${clean}' का बुझावेना। 'सीता 100' लेखा कजी मे।`,
+            mun: `'${clean}' का बुझाव जाना। 'सीता 100' लेखा कजी मे।`,
+            en: `Could not understand '${clean}'. Say name and amount like 'Sita 100'.`
+          };
+          const msg = notUnderstood[lang] || notUnderstood.hi;
+          setVoiceFeedback(msg);
+          triggerHaptic('error');
+          playChime('error');
+          setTrackedTimeout(() => {
+            speak(msg, { lang });
+          }, 250);
         }
       },
       onError: () => {
@@ -324,6 +346,8 @@ export default function Meeting({ group, onFinish }) {
 
   // Final Action: End & Lock Meeting
   const handleLockMeeting = async () => {
+    if (isLockingRef.current) return;
+    isLockingRef.current = true;
     setShowLockDialog(false);
     triggerHaptic('success');
     playChime('success');
@@ -346,6 +370,7 @@ export default function Meeting({ group, onFinish }) {
       // 2. Save Attendance
       const attPromises = Object.entries(attendanceMap).map(([mId, status]) =>
         db.attendance.add({
+          groupId: group?.id || 1,
           meetingId,
           memberId: Number(mId),
           status,
@@ -360,6 +385,7 @@ export default function Meeting({ group, onFinish }) {
         .filter(([mId]) => attendanceMap[mId] === 'present')
         .map(([mId, amt]) =>
           db.savings.add({
+            groupId: group?.id || 1,
             meetingId,
             memberId: Number(mId),
             amount: Number(amt),
@@ -373,6 +399,7 @@ export default function Meeting({ group, onFinish }) {
       // 4. Save Repayments & update active loans
       for (const [loanId, repayData] of Object.entries(repaymentsMap)) {
         await db.repayments.add({
+          groupId: group?.id || 1,
           loanId: Number(loanId),
           memberId: repayData.memberId,
           meetingId,
@@ -404,6 +431,7 @@ export default function Meeting({ group, onFinish }) {
       }, 1200);
     } catch (err) {
       console.error(err);
+      isLockingRef.current = false;
       showToast('Error saving meeting', 'error');
     }
   };
@@ -759,7 +787,14 @@ export default function Meeting({ group, onFinish }) {
               {t('common.back')}
             </BigButton>
             <BigButton
-              onClick={() => { playChime('tap'); setShowLockDialog(true); }}
+              onClick={() => {
+                playChime('tap');
+                if (showLockDialog) {
+                  handleLockMeeting();
+                } else {
+                  setShowLockDialog(true);
+                }
+              }}
               variant="turmeric"
               icon={Lock}
               className="flex-1"

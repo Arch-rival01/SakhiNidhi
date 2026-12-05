@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { getInitialRoute } from '../../src/App.jsx';
-import { changeAppLanguage } from '../../src/i18n/i18n.js';
+import i18n, { changeAppLanguage, normalizeLanguageCode } from '../../src/i18n/i18n.js';
 import { LANGUAGES } from '../../src/layouts/AppShell.jsx';
+import { LANGUAGES as CHIP_LANGUAGES } from '../../src/components/LanguageChips.jsx';
 
 describe('Tier 1: Web Navigation, Routes, AppShell & Language Switching', () => {
   beforeEach(() => {
@@ -83,5 +84,23 @@ describe('Tier 1: Web Navigation, Routes, AppShell & Language Switching', () => 
     expect(isMobile(viewports.mobile)).toBe(true);
     expect(isMobile(viewports.tablet)).toBe(false);
     expect(isDesktop(viewports.desktop)).toBe(true);
+  });
+
+  it('TC11.6 - LanguageChips canonical unr code, Devanagari labels & mun fallback alias', () => {
+    const chipCodes = CHIP_LANGUAGES.map(l => l.code);
+    expect(chipCodes).toEqual(['hi', 'sat', 'ho', 'unr', 'en']);
+    expect(CHIP_LANGUAGES.find(l => l.code === 'ho')?.label).toBe('हो (Ho)');
+    expect(CHIP_LANGUAGES.find(l => l.code === 'unr')?.label).toBe('मुंडारी (Mundari)');
+
+    expect(normalizeLanguageCode('mun')).toBe('unr');
+    expect(normalizeLanguageCode('unr')).toBe('unr');
+
+    const resolved = changeAppLanguage('mun');
+    expect(resolved).toBe('unr');
+    expect(localStorage.getItem('sakhinidhi_lang')).toBe('unr');
+    const unrHome = i18n.t('nav.home');
+
+    i18n.changeLanguage('mun');
+    expect(i18n.t('nav.home')).toBe(unrHome);
   });
 });

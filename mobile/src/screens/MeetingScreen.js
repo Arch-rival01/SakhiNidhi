@@ -1,26 +1,36 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback, useRef, useMemo } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   FlatList,
   Platform,
   TouchableOpacity,
+  TextInput,
   Alert
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
 import { speakHindi } from '../services/permissions';
 import {
   Lock,
   ArrowRight,
-  ArrowLeft
+  ArrowLeft,
+  Mic
 } from 'lucide-react-native';
-import { getDatabase } from '../services/db';
+import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic } from '../services/db';
+import { listenForVoiceCommand } from '../services/voice';
+import { calculateMonthlyInterest } from '../services/finance';
 import { colors } from '../theme/colors';
+import Text from '../components/LocalizedText';
+
+const GROUP_ID = 1;
+const DEFAULT_SAVING = 100;
+const DEFAULT_EMI = 1350;
 
 // Memoized Attendance Card (Step 1)
-const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle }) => (
+const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle, labels }) => (
   <TouchableOpacity
     activeOpacity={0.8}
     onPress={() => onToggle(item.id)}
@@ -31,41 +41,56 @@ const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle }) => (
     </View>
     <Text style={styles.memberName} numberOfLines={1}>{item.name}</Text>
     <Text style={[styles.statusText, { color: isPresent ? '#065F46' : '#991B1B' }]}>
-      {isPresent ? 'उपस्थित ✓' : 'अनुपस्थित ✗'}
+      {isPresent ? labels.present : labels.absent}
     </Text>
   </TouchableOpacity>
 ));
 
-// Memoized Savings Card (Step 2)
-const SavingsMemberCard = React.memo(({ item, isPresent, amount }) => (
+// Memoized Savings Card (Step 2) with per-member editable amount
+const SavingsMemberCard = React.memo(({ item, isPresent, amount, onChangeAmount, onFocusAmount }) => (
   <View style={[styles.memberCard, !isPresent && { opacity: 0.4 }]}>
     <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
       <Text style={styles.avatarText}>{item.name?.substring(0, 2)}</Text>
     </View>
     <Text style={styles.memberName} numberOfLines={1}>{item.name}</Text>
-    <Text style={styles.amountBadge}>₹{isPresent ? amount : 0}</Text>
+    <View style={styles.amountInputWrap}>
+      <Text style={styles.rupeeSign}>₹</Text>
+      <TextInput
+        style={styles.amountInput}
+        value={String(isPresent ? amount : 0)}
+        onChangeText={(v) => onChangeAmount(item.id, v)}
+        onFocus={() => onFocusAmount(item.id)}
+        keyboardType="number-pad"
+        editable={isPresent}
+        maxLength={6}
+        selectTextOnFocus
+      />
+    </View>
   </View>
 ));
 
 // Memoized Loan Repayment Card (Step 3)
-const LoanRepaymentCard = React.memo(({ item, isPaid, onRepay }) => (
+const LoanRepaymentCard = React.memo(({ item, isPaid, suggested, onRepay, labels }) => (
   <View style={styles.loanCard}>
     <View>
       <Text style={styles.loanBorrower}>{item.borrower_name}</Text>
-      <Text style={styles.loanDetails}>मूलधन: ₹{item.principal} • ब्याज: 2%</Text>
+      <Text style={styles.loanDetails}>
+        {labels.principal}: ₹{Number(item.remaining_principal ?? item.principal).toLocaleString('en-IN')} • {labels.interest} {item.interest_rate || 2}%
+      </Text>
     </View>
     <TouchableOpacity
       style={styles.emiBtn}
-      onPress={() => onRepay(item.id)}
+      onPress={() => onRepay(item.id, isPaid ? 0 : suggested)}
     >
       <Text style={styles.emiBtnText}>
-        {isPaid ? '₹1,350 जमा ✓' : 'किस्त लें (₹1,350)'}
+        {isPaid ? `₹${suggested.toLocaleString('en-IN')} ✓` : `${labels.takeEmi} (₹${suggested.toLocaleString('en-IN')})`}
       </Text>
     </TouchableOpacity>
   </View>
 ));
 
 export default function MeetingScreen({ navigation, route }) {
+  const { t, i18n } = useTranslation();
   const initialStep = route.params?.initialStep || 1;
   const [currentStep, setCurrentStep] = useState(initialStep);
   const [members, setMembers] = useState([]);
@@ -73,36 +98,36 @@ export default function MeetingScreen({ navigation, route }) {
   const [savings, setSavings] = useState({});
   const [activeLoans, setActiveLoans] = useState([]);
   const [repayments, setRepayments] = useState({});
+  const [currentFundBalance, setCurrentFundBalance] = useState(0);
+  const [listening, setListening] = useState(false);
+  const [pendingLockConfirmation, setPendingLockConfirmation] = useState(false);
+  const lastSavingMemberRef = useRef(null);
+  const lockInFlightRef = useRef(false);
 
-  useEffect(() => {
-    let ignore = false;
-    async function init() {
-      const db = await getDatabase();
-      const allMembers = await db.getAllAsync('SELECT * FROM members ORDER BY id ASC;');
-      const loans = await db.getAllAsync(`
-        SELECT l.*, m.name as borrower_name
-        FROM loans l
-        JOIN members m ON l.member_id = m.id
-        WHERE l.status = 'active';
-      `);
-      const initialAtt = {};
-      const initialSav = {};
-      allMembers.forEach((m) => {
-        initialAtt[m.id] = 'present';
-        initialSav[m.id] = 100;
-      });
-      if (!ignore) {
-        setMembers(allMembers);
-        setActiveLoans(loans);
-        setAttendance(initialAtt);
-        setSavings(initialSav);
-      }
-    }
-    init();
-    return () => {
-      ignore = true;
-    };
+  const loadData = useCallback(async () => {
+    const db = await getDatabase();
+    const allMembers = await db.getAllAsync(
+      'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+      [GROUP_ID]
+    );
+    const loans = await getLoansWithRemaining(GROUP_ID);
+    const summary = await getGroupSummary(GROUP_ID);
+    const initialAtt = {};
+    const initialSav = {};
+    allMembers.forEach((m) => {
+      initialAtt[m.id] = 'present';
+      initialSav[m.id] = String(DEFAULT_SAVING);
+    });
+    setMembers(allMembers);
+    setActiveLoans(loans.filter((l) => l.status === 'active' || l.status === 'overdue'));
+    setCurrentFundBalance(Number(summary.fundBalance) || 0);
+    setAttendance(initialAtt);
+    setSavings(initialSav);
   }, []);
+
+  useFocusEffect(useCallback(() => {
+    loadData().catch((e) => console.warn('Meeting init error:', e));
+  }, [loadData]));
 
   const handleToggleAttendance = useCallback((memberId) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -112,9 +137,23 @@ export default function MeetingScreen({ navigation, route }) {
     }));
   }, []);
 
-  const handleRepay = useCallback((loanId) => {
+  const handleAmountChange = useCallback((memberId, rawValue) => {
+    const cleaned = String(rawValue).replace(/[^0-9]/g, '');
+    setSavings((prev) => ({ ...prev, [memberId]: cleaned }));
+  }, []);
+
+  const handleFocusAmount = useCallback((memberId) => {
+    lastSavingMemberRef.current = memberId;
+  }, []);
+
+  const handleRepay = useCallback((loanId, amount) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setRepayments((prev) => ({ ...prev, [loanId]: 1350 }));
+    setRepayments((prev) => {
+      const next = { ...prev };
+      if (amount > 0) next[loanId] = amount;
+      else delete next[loanId];
+      return next;
+    });
   }, []);
 
   const handleNextStep = useCallback((step) => {
@@ -122,60 +161,195 @@ export default function MeetingScreen({ navigation, route }) {
     setCurrentStep(step);
   }, []);
 
-  const handleLockMeeting = async () => {
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    speakHindi('साप्ताहिक बैठक सफलतापूर्वक लॉक हो गई और सुरक्षित सहेज ली गई।');
-
-    try {
-      const db = await getDatabase();
-      const todayStr = new Date().toISOString().split('T')[0];
-
-      const presentCount = Object.values(attendance).filter((s) => s === 'present').length;
-      const totalSav = Object.values(savings).reduce((a, b) => a + Number(b), 0);
-      const totalRep = Object.values(repayments).reduce((a, b) => a + Number(b), 0);
-
-      await db.runAsync(`
-        INSERT INTO meetings (meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
-        VALUES (1, ?, ?, ?, ?, 'locked', 0);
-      `, [todayStr, presentCount, totalSav, totalRep]);
-
-      Alert.alert('सफलता (Success)', 'बैठक सुरक्षित दर्ज हो गई!', [
-        { text: 'ठीक है (OK)', onPress: () => navigation.navigate('HomeTab') }
-      ]);
-    } catch (e) {
-      console.warn('Save meeting error:', e);
+  const commitMeeting = useCallback(async () => {
+    if (lockInFlightRef.current) return;
+    if (!Object.values(attendance).some((status) => status === 'present')) {
+      Alert.alert(t('meeting.attendance_hint'));
+      return;
     }
-  };
+
+    lockInFlightRef.current = true;
+    try {
+      const result = await lockMeetingAtomic({
+        groupId: GROUP_ID,
+        attendanceMap: attendance,
+        savingsMap: savings,
+        repaymentsMap: repayments
+      });
+      setPendingLockConfirmation(false);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      speakHindi(t('meeting.meeting_completed'));
+      Alert.alert(
+        t('common.done'),
+        t('meeting.meeting_completed'),
+        [
+          {
+            text: t('common.done'),
+            onPress: () => {
+              navigation.navigate('HomeTab');
+              loadData();
+            }
+          }
+        ]
+      );
+      return result;
+    } catch (e) {
+      Alert.alert(t('meeting.save_error'), e?.message || String(e));
+    } finally {
+      lockInFlightRef.current = false;
+    }
+  }, [attendance, loadData, navigation, repayments, savings, t]);
+
+  const applyVoiceCommand = useCallback((command) => {
+    if (!command || command.type === 'UNKNOWN') {
+      Alert.alert(t('voice.not_understood'));
+      return;
+    }
+
+    if (command.spokenFeedback) {
+      speakHindi(command.spokenFeedback);
+    }
+
+    switch (command.type) {
+      case 'CONFIRM':
+        if (pendingLockConfirmation) commitMeeting();
+        break;
+      case 'CANCEL':
+        setPendingLockConfirmation(false);
+        break;
+      case 'ALL_PRESENT': {
+        setAttendance((prev) => {
+          const next = { ...prev };
+          members.forEach((m) => { next[m.id] = 'present'; });
+          return next;
+        });
+        break;
+      }
+      case 'MEMBER_ATTENDANCE': {
+        if (command.member?.id) {
+          setAttendance((prev) => ({ ...prev, [command.member.id]: command.status }));
+        }
+        break;
+      }
+      case 'RECORD_SAVING':
+      case 'ADD_MONEY': {
+        const memberId = command.member?.id || lastSavingMemberRef.current;
+        if (memberId && command.amount > 0) {
+          setSavings((prev) => ({ ...prev, [memberId]: String(command.amount) }));
+          setCurrentStep(2);
+        } else if (command.amount > 0) {
+          Alert.alert(t('meeting.voice_hint_savings'));
+        }
+        break;
+      }
+      case 'AMOUNT_ONLY': {
+        const memberId = lastSavingMemberRef.current;
+        if (memberId && command.amount > 0) {
+          setSavings((prev) => ({ ...prev, [memberId]: String(command.amount) }));
+        } else {
+          Alert.alert(t('meeting.voice_hint_savings'));
+        }
+        break;
+      }
+      case 'NEXT_STEP':
+        setCurrentStep((s) => Math.min(4, s + 1));
+        break;
+      case 'PREV_STEP':
+        setCurrentStep((s) => Math.max(1, s - 1));
+        break;
+      case 'LOCK_MEETING':
+        setCurrentStep(4);
+        setPendingLockConfirmation(true);
+        break;
+      case 'NAVIGATE':
+        if (command.tabName) navigation.navigate(command.tabName, command.params || {});
+        break;
+      default:
+        break;
+    }
+  }, [commitMeeting, members, navigation, pendingLockConfirmation, t]);
+
+  const handleVoice = useCallback(async () => {
+    if (listening) return;
+    setListening(true);
+    try {
+      const result = await listenForVoiceCommand({
+        lang: i18n.language || 'hi',
+        members,
+        context: 'meeting',
+        onResult: (res) => applyVoiceCommand(res.command)
+      });
+      if (!result?.ok && result?.fallbackRequired) {
+        Alert.alert(t('voice.stt_unavailable_hint'));
+      }
+    } catch {
+      Alert.alert(t('voice.mic_error'));
+    } finally {
+      setListening(false);
+    }
+  }, [applyVoiceCommand, i18n.language, listening, members, t]);
+
+  const handleLockMeeting = useCallback(() => {
+    if (lockInFlightRef.current) return;
+    const presentCount = Object.values(attendance).filter((s) => s === 'present').length;
+    if (presentCount === 0) {
+      Alert.alert(t('meeting.attendance_hint'));
+      return;
+    }
+    setPendingLockConfirmation(true);
+  }, [attendance, t]);
 
   const presentCount = Object.values(attendance).filter((s) => s === 'present').length;
   const totalSavings = Object.entries(savings)
     .filter(([mId]) => attendance[mId] === 'present')
     .reduce((sum, [, amt]) => sum + Number(amt || 0), 0);
   const totalRepayments = Object.values(repayments).reduce((sum, amt) => sum + Number(amt || 0), 0);
+  const projectedFundBalance = currentFundBalance + totalSavings + totalRepayments;
+
+  const labels = useMemo(() => ({
+    present: t('meeting.mark_present'),
+    absent: t('meeting.mark_absent'),
+    principal: t('loans.balance_principal'),
+    interest: t('loans.monthly_interest'),
+    takeEmi: t('meeting.take_emi')
+  }), [t]);
 
   const renderAttendanceItem = useCallback(({ item }) => (
     <AttendanceMemberCard
       item={item}
       isPresent={attendance[item.id] === 'present'}
       onToggle={handleToggleAttendance}
+      labels={labels}
     />
-  ), [attendance, handleToggleAttendance]);
+  ), [attendance, handleToggleAttendance, labels]);
 
   const renderSavingsItem = useCallback(({ item }) => (
     <SavingsMemberCard
       item={item}
       isPresent={attendance[item.id] === 'present'}
-      amount={savings[item.id] || 100}
+      amount={savings[item.id] ?? DEFAULT_SAVING}
+      onChangeAmount={handleAmountChange}
+      onFocusAmount={handleFocusAmount}
     />
-  ), [attendance, savings]);
+  ), [attendance, handleAmountChange, handleFocusAmount, savings]);
 
-  const renderRepaymentItem = useCallback(({ item }) => (
-    <LoanRepaymentCard
-      item={item}
-      isPaid={Boolean(repayments[item.id])}
-      onRepay={handleRepay}
-    />
-  ), [repayments, handleRepay]);
+  const renderRepaymentItem = useCallback(({ item }) => {
+    const remaining = Number(item.remaining_principal ?? item.principal) || 0;
+    const interest = calculateMonthlyInterest(
+      Number(item.principal) || 0,
+      item.interest_rate || 2
+    );
+    const suggested = Math.min(DEFAULT_EMI, remaining + interest) || remaining;
+    return (
+      <LoanRepaymentCard
+        item={item}
+        isPaid={Boolean(repayments[item.id])}
+        suggested={suggested}
+        onRepay={handleRepay}
+        labels={labels}
+      />
+    );
+  }, [handleRepay, labels, repayments]);
 
   const memberKeyExtractor = useCallback((item) => String(item.id), []);
   const loanKeyExtractor = useCallback((item) => String(item.id), []);
@@ -192,16 +366,29 @@ export default function MeetingScreen({ navigation, route }) {
     index
   }), []);
 
+  const VoiceButton = (
+    <TouchableOpacity
+      style={[styles.voiceBtn, listening && styles.voiceBtnActive]}
+      onPress={handleVoice}
+      accessibilityLabel={t('meeting.voice_action')}
+    >
+      <Mic size={16} color={listening ? '#FFFFFF' : '#165A3E'} />
+      <Text style={[styles.voiceBtnText, listening && { color: '#FFFFFF' }]}>
+        {listening ? t('meeting.listening') : t('meeting.voice_action')}
+      </Text>
+    </TouchableOpacity>
+  );
+
   return (
     <View style={styles.container}>
       {/* 4-Step Sticky Indicator Bar */}
       <View style={styles.stepBarContainer}>
         <View style={styles.stepBar}>
           {[
-            { step: 1, label: 'उपस्थिति' },
-            { step: 2, label: 'बचत' },
-            { step: 3, label: 'किस्त' },
-            { step: 4, label: 'सारांश' }
+            { step: 1, label: t('meeting.step_attendance') },
+            { step: 2, label: t('meeting.step_savings') },
+            { step: 3, label: t('meeting.step_repayments') },
+            { step: 4, label: t('meeting.step_summary') }
           ].map((item) => (
             <TouchableOpacity
               key={item.step}
@@ -234,14 +421,22 @@ export default function MeetingScreen({ navigation, route }) {
           contentContainerStyle={styles.content}
           columnWrapperStyle={styles.gridColumnWrapper}
           ListHeaderComponent={
-            <View style={styles.headerRow}>
-              <Text style={styles.stepTitle}>1. सदस्य उपस्थिति (Attendance)</Text>
-              <Text style={styles.presentBadge}>{presentCount} / {members.length} उपस्थित</Text>
+            <View>
+              <View style={styles.headerRow}>
+                <Text style={styles.stepTitle}>{t('meeting.step_attendance')}</Text>
+                <Text style={styles.presentBadge}>
+                  {presentCount} / {members.length} {t('meeting.members_count')}
+                </Text>
+              </View>
+              <View style={styles.voiceRow}>
+                {VoiceButton}
+                <Text style={styles.voiceHint}>{t('meeting.voice_hint_attendance')}</Text>
+              </View>
             </View>
           }
           ListFooterComponent={
             <TouchableOpacity style={styles.primaryBtn} onPress={() => handleNextStep(2)}>
-              <Text style={styles.primaryBtnText}>अगला: बचत दर्ज करें</Text>
+              <Text style={styles.primaryBtnText}>{t('meeting.next_savings')}</Text>
               <ArrowRight size={18} color="#FFFFFF" />
             </TouchableOpacity>
           }
@@ -266,19 +461,28 @@ export default function MeetingScreen({ navigation, route }) {
           contentContainerStyle={styles.content}
           columnWrapperStyle={styles.gridColumnWrapper}
           ListHeaderComponent={
-            <View style={styles.headerRow}>
-              <Text style={styles.stepTitle}>2. साप्ताहिक बचत संचय</Text>
-              <Text style={styles.presentBadge}>कुल बचत: ₹{totalSavings}</Text>
+            <View>
+              <View style={styles.headerRow}>
+                <Text style={styles.stepTitle}>{t('meeting.step_savings')}</Text>
+                <Text style={styles.presentBadge}>
+                  {t('meeting.total_saved')}: ₹{totalSavings}
+                </Text>
+              </View>
+              <View style={styles.voiceRow}>
+                {VoiceButton}
+                <Text style={styles.voiceHint}>{t('meeting.voice_hint_savings')}</Text>
+              </View>
+              <Text style={styles.savingsHint}>{t('meeting.custom_saving_hint')}</Text>
             </View>
           }
           ListFooterComponent={
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(1)}>
                 <ArrowLeft size={18} color="#165A3E" />
-                <Text style={styles.secondaryBtnText}>पीछे</Text>
+                <Text style={styles.secondaryBtnText}>{t('common.back')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(3)}>
-                <Text style={styles.primaryBtnText}>अगला: ऋण वापसी</Text>
+                <Text style={styles.primaryBtnText}>{t('meeting.next_repayments')}</Text>
                 <ArrowRight size={18} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
@@ -302,24 +506,32 @@ export default function MeetingScreen({ navigation, route }) {
           showsVerticalScrollIndicator={false}
           contentContainerStyle={styles.content}
           ListHeaderComponent={
-            <View style={styles.headerRow}>
-              <Text style={styles.stepTitle}>3. चालू ऋण किस्त वसूली</Text>
-              <Text style={styles.presentBadge}>कुल वसूली: ₹{totalRepayments}</Text>
+            <View>
+              <View style={styles.headerRow}>
+                <Text style={styles.stepTitle}>{t('meeting.step_repayments')}</Text>
+                <Text style={styles.presentBadge}>
+                  {t('meeting.total_saved')}: ₹{totalRepayments}
+                </Text>
+              </View>
+              <View style={styles.voiceRow}>
+                {VoiceButton}
+                <Text style={styles.voiceHint}>{t('meeting.voice_hint_repayments')}</Text>
+              </View>
             </View>
           }
           ListEmptyComponent={
             <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>कोई चालू ऋण बकाया नहीं है।</Text>
+              <Text style={styles.emptyText}>{t('meeting.no_active_loans')}</Text>
             </View>
           }
           ListFooterComponent={
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(2)}>
                 <ArrowLeft size={18} color="#165A3E" />
-                <Text style={styles.secondaryBtnText}>पीछे</Text>
+                <Text style={styles.secondaryBtnText}>{t('common.back')}</Text>
               </TouchableOpacity>
               <TouchableOpacity style={[styles.primaryBtn, { flex: 1 }]} onPress={() => handleNextStep(4)}>
-                <Text style={styles.primaryBtnText}>अगला: सारांश व लॉक</Text>
+                <Text style={styles.primaryBtnText}>{t('meeting.next_summary')}</Text>
                 <ArrowRight size={18} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
@@ -331,33 +543,59 @@ export default function MeetingScreen({ navigation, route }) {
       {currentStep === 4 && (
         <ScrollView contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
           <View style={styles.headerRow}>
-            <Text style={styles.stepTitle}>4. बैठक सारांश व लॉक</Text>
+            <Text style={styles.stepTitle}>{t('meeting.step_summary')}</Text>
           </View>
 
           <View style={styles.summaryCard}>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>उपस्थित सदस्य</Text>
+              <Text style={styles.summaryLabel}>{t('meeting.total_attendance')}</Text>
               <Text style={styles.summaryValue}>{presentCount} / {members.length}</Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>कुल साप्ताहिक बचत</Text>
+              <Text style={styles.summaryLabel}>{t('meeting.total_saved')}</Text>
               <Text style={styles.summaryValue}>₹{totalSavings}</Text>
             </View>
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryLabel}>कुल ऋण किस्त वापसी</Text>
+              <Text style={styles.summaryLabel}>{t('meeting.step_repayments')}</Text>
               <Text style={styles.summaryValue}>₹{totalRepayments}</Text>
             </View>
             <View style={styles.summaryDivider} />
             <View style={styles.summaryRow}>
-              <Text style={styles.summaryGrandLabel}>आज की कुल जमा राशि</Text>
-              <Text style={styles.summaryGrandValue}>₹{totalSavings + totalRepayments}</Text>
+              <Text style={styles.summaryGrandLabel}>{t('home.group_balance')}</Text>
+              <Text style={styles.summaryGrandValue}>₹{projectedFundBalance.toLocaleString('en-IN')}</Text>
             </View>
           </View>
 
-          <TouchableOpacity style={styles.lockBtn} onPress={handleLockMeeting}>
-            <Lock size={20} color="#0F172A" />
-            <Text style={styles.lockBtnText}>बैठक समाप्त करें व रजिस्टर लॉक करें</Text>
-          </TouchableOpacity>
+          {pendingLockConfirmation ? (
+            <View style={styles.confirmCard}>
+              <Text style={styles.confirmTitle}>{t('meeting.confirm_lock_title')}</Text>
+              <Text style={styles.confirmDescription}>{t('meeting.confirm_lock_desc')}</Text>
+              <View style={styles.voiceRow}>
+                {VoiceButton}
+                <Text style={styles.voiceHint}>{t('voice.confirm_mic_hint')}</Text>
+              </View>
+              <View style={styles.btnRow}>
+                <TouchableOpacity
+                  style={[styles.secondaryBtn, { flex: 1 }]}
+                  onPress={() => setPendingLockConfirmation(false)}
+                >
+                  <Text style={styles.secondaryBtnText}>{t('common.cancel')}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.lockBtn, { flex: 1 }]}
+                  onPress={commitMeeting}
+                >
+                  <Lock size={18} color="#0F172A" />
+                  <Text style={styles.lockBtnText}>{t('common.confirm')}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : (
+            <TouchableOpacity style={styles.lockBtn} onPress={handleLockMeeting}>
+              <Lock size={20} color="#0F172A" />
+              <Text style={styles.lockBtnText}>{t('meeting.end_and_lock')}</Text>
+            </TouchableOpacity>
+          )}
         </ScrollView>
       )}
     </View>
@@ -376,146 +614,149 @@ const styles = StyleSheet.create({
   stepBar: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 6,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    marginBottom: 8
+    borderRadius: 16,
+    padding: 4,
+    gap: 4
   },
   stepItem: {
     flex: 1,
     paddingVertical: 8,
-    borderRadius: 14,
-    alignItems: 'center'
+    borderRadius: 12,
+    alignItems: 'center',
+    justifyContent: 'center'
   },
-  stepItemActive: {
-    backgroundColor: '#165A3E'
-  },
-  stepText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#64748B'
-  },
-  stepTextActive: {
-    color: '#FFFFFF',
-    fontWeight: '900'
-  },
+  stepItemActive: { backgroundColor: colors.primary },
+  stepText: { fontSize: 10, fontWeight: '800', color: '#64748B' },
+  stepTextActive: { color: '#FFFFFF' },
   headerRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 14
+    marginBottom: 12,
+    paddingHorizontal: 4
   },
-  stepTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#0F172A'
-  },
-  presentBadge: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#165A3E',
-    backgroundColor: '#ECFDF5',
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 12
-  },
-  gridColumnWrapper: {
-    justifyContent: 'flex-start',
-    gap: 10,
-    marginBottom: 10
-  },
-  membersGrid: {
+  stepTitle: { fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 },
+  presentBadge: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  voiceRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-    marginBottom: 20
-  },
-  memberCard: {
-    width: '31%',
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 12,
     alignItems: 'center',
-    borderWidth: 1.5,
-    borderColor: '#E2E8F0'
+    gap: 8,
+    marginBottom: 10,
+    paddingHorizontal: 4
   },
-  presentCard: {
-    backgroundColor: '#ECFDF5',
-    borderColor: '#A7F3D0'
-  },
-  absentCard: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA'
-  },
-  avatar: {
-    width: 40,
-    height: 40,
+  voiceBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    backgroundColor: colors.primarySurface,
     borderRadius: 14,
+    paddingHorizontal: 10,
+    paddingVertical: 6
+  },
+  voiceBtnActive: { backgroundColor: colors.primary },
+  voiceBtnText: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  voiceHint: { flex: 1, fontSize: 10, color: '#64748B', fontWeight: '600' },
+  savingsHint: { fontSize: 10, color: '#94A3B8', fontWeight: '600', marginBottom: 10, paddingHorizontal: 4 },
+  gridColumnWrapper: { gap: 8, justifyContent: 'flex-start' },
+  memberCard: {
+    width: '31.5%',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    padding: 8,
+    alignItems: 'center',
+    marginBottom: 8,
+    borderWidth: 1.5
+  },
+  presentCard: { borderColor: '#A7F3D0' },
+  absentCard: { borderColor: '#FECACA' },
+  avatar: {
+    width: 34,
+    height: 34,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: 6
+    marginBottom: 4
   },
-  avatarText: {
-    color: '#FFFFFF',
-    fontWeight: '800',
-    fontSize: 14
+  avatarText: { color: '#FFFFFF', fontWeight: '800', fontSize: 11 },
+  memberName: { fontSize: 11, fontWeight: '800', color: '#0F172A', textAlign: 'center' },
+  statusText: { fontSize: 9, fontWeight: '800', marginTop: 2 },
+  amountInputWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: 4,
+    backgroundColor: '#F8FAFC',
+    borderRadius: 8,
+    paddingHorizontal: 4
   },
-  memberName: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#1E293B',
-    marginBottom: 2
-  },
-  statusText: {
-    fontSize: 10,
-    fontWeight: '800'
-  },
-  amountBadge: {
+  rupeeSign: { fontSize: 11, fontWeight: '800', color: '#64748B' },
+  amountInput: {
+    flex: 1,
+    paddingVertical: 2,
+    paddingHorizontal: 2,
     fontSize: 12,
     fontWeight: '900',
-    color: '#165A3E',
-    marginTop: 4
+    color: '#0F172A',
+    textAlign: 'center'
   },
   loanCard: {
     backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
+    borderRadius: 18,
+    padding: 14,
+    marginBottom: 10,
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
-    marginBottom: 10
-  },
-  loanBorrower: {
-    fontSize: 15,
-    fontWeight: '800',
-    color: '#0F172A'
-  },
-  loanDetails: {
-    fontSize: 11,
-    color: '#64748B',
-    marginTop: 2
-  },
-  emiBtn: {
-    backgroundColor: '#165A3E',
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    borderRadius: 12
-  },
-  emiBtnText: {
-    color: '#FFFFFF',
-    fontSize: 12,
-    fontWeight: '800'
-  },
-  summaryCard: {
-    backgroundColor: colors.surface,
-    borderRadius: 24,
-    padding: 20,
+    justifyContent: 'space-between',
     borderWidth: 1.5,
-    borderColor: colors.borderSubtle,
-    marginBottom: 20
+    borderColor: '#E2E8F0'
+  },
+  loanBorrower: { fontSize: 13, fontWeight: '900', color: '#0F172A' },
+  loanDetails: { fontSize: 10, color: '#64748B', fontWeight: '600', marginTop: 2 },
+  emiBtn: {
+    backgroundColor: colors.primarySurface,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+    paddingVertical: 7
+  },
+  emiBtnText: { fontSize: 11, fontWeight: '800', color: colors.primary },
+  emptyCard: {
+    backgroundColor: '#FFFFFF',
+    padding: 30,
+    borderRadius: 24,
+    alignItems: 'center'
+  },
+  emptyText: { fontSize: 12, color: '#94A3B8', fontWeight: '600', textAlign: 'center' },
+  btnRow: { flexDirection: 'row', gap: 10, marginTop: 8 },
+  primaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: colors.primary,
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 18
+  },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },
+  secondaryBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 16,
+    paddingVertical: 14,
+    paddingHorizontal: 18,
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0'
+  },
+  secondaryBtnText: { color: '#165A3E', fontSize: 14, fontWeight: '900' },
+  summaryCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 18,
+    marginBottom: 16,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0'
   },
   summaryRow: {
     flexDirection: 'row',
@@ -523,95 +764,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 8
   },
-  summaryLabel: {
-    fontSize: 13,
-    color: '#64748B',
-    fontWeight: '600'
-  },
-  summaryValue: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: '#0F172A'
-  },
-  summaryDivider: {
-    height: 1,
-    backgroundColor: '#E2E8F0',
-    marginVertical: 10
-  },
-  summaryGrandLabel: {
-    fontSize: 15,
-    fontWeight: '900',
-    color: '#165A3E'
-  },
-  summaryGrandValue: {
-    fontSize: 22,
-    fontWeight: '900',
-    color: '#165A3E'
-  },
-  primaryBtn: {
-    backgroundColor: '#165A3E',
-    paddingVertical: 14,
-    borderRadius: 20,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: '#165A3E',
-    shadowOpacity: 0.2,
-    shadowRadius: 10,
-    elevation: 4
-  },
-  primaryBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '900'
-  },
-  secondaryBtn: {
-    backgroundColor: '#E2E8F0',
-    paddingVertical: 14,
-    paddingHorizontal: 20,
-    borderRadius: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6
-  },
-  secondaryBtnText: {
-    color: '#1E293B',
-    fontSize: 14,
-    fontWeight: '800'
-  },
-  btnRow: {
-    flexDirection: 'row',
-    gap: 10
-  },
-  lockBtn: {
-    backgroundColor: colors.accent,
-    paddingVertical: 16,
-    borderRadius: 22,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
-    gap: 8,
-    shadowColor: colors.accent,
-    shadowOpacity: 0.3,
-    shadowRadius: 12,
-    elevation: 4
-  },
-  lockBtnText: {
-    color: '#0F172A',
-    fontSize: 14,
-    fontWeight: '900'
-  },
-  emptyCard: {
+  summaryLabel: { fontSize: 12, color: '#64748B', fontWeight: '700' },
+  summaryValue: { fontSize: 14, color: '#0F172A', fontWeight: '900' },
+  summaryDivider: { height: 1, backgroundColor: '#E2E8F0', marginVertical: 6 },
+  summaryGrandLabel: { fontSize: 13, color: '#0F172A', fontWeight: '900' },
+  summaryGrandValue: { fontSize: 18, color: '#165A3E', fontWeight: '900' },
+  confirmCard: {
     backgroundColor: '#FFFFFF',
-    padding: 30,
     borderRadius: 20,
-    alignItems: 'center',
-    marginBottom: 20
+    borderWidth: 1.5,
+    borderColor: '#FBBF24',
+    padding: 16
   },
-  emptyText: {
-    fontSize: 13,
-    color: '#94A3B8',
-    fontWeight: '600'
-  }
+  confirmTitle: { fontSize: 15, fontWeight: '900', color: '#0F172A' },
+  confirmDescription: { fontSize: 12, color: '#475569', marginTop: 4, marginBottom: 12 },
+  lockBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 8,
+    backgroundColor: '#FBBF24',
+    borderRadius: 18,
+    paddingVertical: 16
+  },
+  lockBtnText: { fontSize: 15, fontWeight: '900', color: '#0F172A' }
 });

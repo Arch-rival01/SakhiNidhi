@@ -57,6 +57,14 @@
           "photosPermission": "The app needs photo access to attach CKYC documents.",
           "cameraPermission": "The app needs camera access to take member CKYC photos."
         }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "SakhiNidhi uses the microphone for voice commands.",
+          "speechRecognitionPermission": "SakhiNidhi converts speech into app commands.",
+          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+        }
       ]
     ],
     "extra": {}

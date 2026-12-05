@@ -1,17 +1,22 @@
-import React from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  Alert
+  Alert,
+  ActivityIndicator
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { useTranslation } from 'react-i18next';
 import { FileText, Download } from 'lucide-react-native';
+import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified } from '../services/db';
 import { colors } from '../theme/colors';
+import Text from '../components/LocalizedText';
+
+const GROUP_ID = 1;
 
 function escapeHtml(value) {
   return String(value ?? '')
@@ -22,9 +27,27 @@ function escapeHtml(value) {
     .replace(/'/g, '&#39;');
 }
 
-const buildReportHtml = (reportType) => {
-  const safeReportType = escapeHtml(reportType);
-  const generatedDate = escapeHtml(new Date().toLocaleDateString('hi-IN'));
+function table(title, headers, rows) {
+  return `
+    <div class="header">
+      <h1>सखीनिधि (SakhiNidhi)</h1>
+      <p><strong>${escapeHtml(title)}</strong></p>
+    </div>
+    <table>
+      <thead><tr>${headers.map((h) => `<th>${escapeHtml(h)}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${rows.length
+          ? rows.map((row) => `<tr>${row.map((cell) => `<td>${escapeHtml(cell)}</td>`).join('')}</tr>`).join('')
+          : `<tr><td colspan="${headers.length}">—</td></tr>`}
+      </tbody>
+    </table>
+    <div class="footer">
+      <p>SakhiNidhi SHG Microfinance • ${escapeHtml(new Date().toLocaleDateString('hi-IN'))}</p>
+    </div>
+  `;
+}
+
+function buildReportHtml({ html }) {
   return `
     <!DOCTYPE html>
     <html>
@@ -41,76 +64,154 @@ const buildReportHtml = (reportType) => {
           .footer { margin-top: 30px; text-align: center; font-size: 11px; color: #94A3B8; }
         </style>
       </head>
-      <body>
-        <div class="header">
-          <h1>सखीनिधि (SakhiNidhi)</h1>
-          <p><strong>सखी मंडल, जमशेदपुर</strong> • सुंदरनगर, पूर्वी सिंहभूम</p>
-          <p>${safeReportType} — आधिकारिक प्रति</p>
-        </div>
-        <table>
-          <thead>
-            <tr>
-              <th>क्र.सं.</th>
-              <th>सदस्य का नाम</th>
-              <th>साप्ताहिक बचत</th>
-              <th>चालू ऋण</th>
-              <th>CKYC स्थिति</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr><td>1</td><td>सीता सोरेन</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-            <tr><td>2</td><td>पार्वती मुर्मू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-            <tr><td>3</td><td>सुनीता हांसदा</td><td>₹2,200</td><td>₹5,000</td><td>सत्यापित ✓</td></tr>
-            <tr><td>4</td><td>बहामुनी बास्के</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-            <tr><td>5</td><td>मालोती टुडू</td><td>₹2,400</td><td>₹0</td><td>सत्यापित ✓</td></tr>
-          </tbody>
-        </table>
-        <div class="footer">
-          <p>SakhiNidhi SHG Microfinance • Generated on ${generatedDate}</p>
-        </div>
-      </body>
+      <body>${html}</body>
     </html>
   `;
-};
+}
 
 export default function ReportsScreen() {
-  const generatePdf = async (reportType) => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    const html = buildReportHtml(reportType);
+  const { t } = useTranslation();
+  const [loading, setLoading] = useState(true);
+  const [generating, setGenerating] = useState(false);
+  const [data, setData] = useState({ members: [], loans: [], meetings: [] });
 
+  const loadData = useCallback(async () => {
     try {
-      const { uri } = await Print.printToFileAsync({ html });
-      if (await Sharing.isAvailableAsync()) {
-        await Sharing.shareAsync(uri);
-      } else {
-        Alert.alert('PDF तैयार है', `फ़ाइल सेव हुई: ${uri}`);
-      }
-    } catch (error) {
-      console.warn('PDF error:', error);
-      Alert.alert('त्रुटि', 'PDF बनाने में समस्या आई।');
-    }
-  };
+      const db = await getDatabase();
+      const members = await db.getAllAsync(
+        'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+        [GROUP_ID]
+      );
+      const savings = await db.getAllAsync('SELECT * FROM savings;');
+      const loans = await getLoansWithRemaining(GROUP_ID);
+      const meetings = await db.getAllAsync(
+        'SELECT * FROM meetings WHERE group_id = ? ORDER BY meeting_number DESC;',
+        [GROUP_ID]
+      );
+      const memberIds = new Set(members.map((m) => Number(m.id)));
+      const savingsByMember = {};
+      savings
+        .filter((s) => memberIds.has(Number(s.member_id)))
+        .forEach((s) => {
+          savingsByMember[s.member_id] = (savingsByMember[s.member_id] || 0) + (Number(s.amount) || 0);
+        });
+      const activeLoansByMember = {};
+      loans
+        .filter((l) => l.status === 'active' || l.status === 'overdue')
+        .forEach((l) => {
+          activeLoansByMember[l.member_id] = (activeLoansByMember[l.member_id] || 0) + (Number(l.remaining_principal ?? l.principal) || 0);
+        });
 
-  const reports = [
+      setData({
+        members: members.map((m) => ({
+          ...m,
+          total_savings: savingsByMember[m.id] || 0,
+          active_loan: activeLoansByMember[m.id] || 0,
+          verified: isMemberStrictlyVerified(m)
+        })),
+        loans,
+        meetings
+      });
+    } catch (e) {
+      console.warn('Reports load error:', e);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const reportDefinitions = [
     {
       id: 'passbook',
-      title: 'समूह बचत व ऋण पासबुक (Group Passbook)',
-      desc: 'समस्त सदस्यों की व्यक्तिगत बचत व ऋण विवरण',
-      badge: 'सबसे लोकप्रिय'
+      title: t('reports.passbook'),
+      desc: t('reports.cash_book_desc'),
+      badge: t('reports.offline_db_badge')
     },
     {
       id: 'ledger',
-      title: 'साप्ताहिक बैठक रोकड़ बही (General Ledger)',
-      desc: 'बैठकवार आय-व्यय व साप्ताहिक संचय रिपोर्ट',
-      badge: 'बैंक लिंकेज'
+      title: t('reports.cash_book'),
+      desc: t('reports.cash_book_desc'),
+      badge: t('reports.bank_scan_badge')
     },
     {
-      id: 'score',
-      title: 'सखी क्रेडिट स्कोर कार्ड (Credit Scorecard)',
-      desc: 'समय पर पुनर्भुगतान व वित्तीय अनुशासन रेटिंग',
-      badge: 'NRLM ग्रेड A'
+      id: 'loans',
+      title: t('reports.loan_register'),
+      desc: t('reports.loan_reg_desc'),
+      badge: t('reports.loan_register')
+    },
+    {
+      id: 'attendance',
+      title: t('reports.attendance_register'),
+      desc: t('reports.att_reg_desc'),
+      badge: t('reports.attendance_register')
     }
   ];
+
+  const generatePdf = async (definition) => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setGenerating(true);
+    try {
+      const summary = await getGroupSummary(GROUP_ID);
+      const groupName = summary.group?.name || t('app_name');
+      let html = '';
+
+      if (definition.id === 'passbook') {
+        html = table(
+          `${groupName} — ${definition.title}`,
+          [t('ckyc.full_name'), t('home.total_savings'), t('home.loans_outstanding'), t('ckyc.title')],
+          data.members.map((m) => [
+            m.name,
+            `₹${Number(m.total_savings).toLocaleString('en-IN')}`,
+            `₹${Number(m.active_loan).toLocaleString('en-IN')}`,
+            m.verified ? t('ckyc.verified') : t('ckyc.pending')
+          ])
+        );
+      } else if (definition.id === 'ledger') {
+        html = table(
+          `${groupName} — ${definition.title}`,
+          [t('meeting.step_attendance'), t('meeting.total_saved'), t('meeting.step_repayments'), t('home.total_savings')],
+          data.meetings.map((m) => [
+            `#${m.meeting_number}`,
+            `₹${Number(m.total_savings || 0).toLocaleString('en-IN')}`,
+            `₹${Number(m.total_repayments || 0).toLocaleString('en-IN')}`,
+            m.date || '—'
+          ])
+        );
+      } else if (definition.id === 'loans') {
+        html = table(
+          `${groupName} — ${definition.title}`,
+          [t('ckyc.full_name'), t('loans.loan_amount'), t('loans.balance_principal'), t('loans.due_date')],
+          data.loans.map((l) => [
+            l.borrower_name,
+            `₹${Number(l.principal || 0).toLocaleString('en-IN')}`,
+            `₹${Number(l.remaining_principal ?? l.principal).toLocaleString('en-IN')}`,
+            l.due_date || '—'
+          ])
+        );
+      } else {
+        html = table(
+          `${groupName} — ${definition.title}`,
+          [t('meeting.step_attendance'), t('meeting.members_count')],
+          data.meetings.map((m) => [`#${m.meeting_number}`, String(m.total_attendance || 0)])
+        );
+      }
+
+      const { uri } = await Print.printToFileAsync({ html: buildReportHtml({ html }) });
+      if (await Sharing.isAvailableAsync()) {
+        await Sharing.shareAsync(uri);
+      } else {
+        Alert.alert(t('reports.download'), uri);
+      }
+    } catch (error) {
+      console.warn('PDF error:', error);
+      Alert.alert(t('reports.backup_error'), error?.message || String(error));
+    } finally {
+      setGenerating(false);
+    }
+  };
 
   return (
     <ScrollView
@@ -120,32 +221,40 @@ export default function ReportsScreen() {
       overScrollMode="never"
       renderToHardwareTextureAndroid={true}
     >
-      <Text style={styles.title}>रिपोर्ट व पासबुक केंद्र</Text>
-      <Text style={styles.sub}>ऑफ़लाइन PDF जनरेशन व WhatsApp शेयरिंग</Text>
+      <Text style={styles.title}>{t('reports.title')}</Text>
+      <Text style={styles.sub}>{t('reports.data_mgmt_desc')}</Text>
 
-      {reports.map((r) => (
-        <View
-          key={r.id}
-          style={styles.card}
-        >
-          <View style={styles.cardHeader}>
-            <View style={styles.iconCircle}>
-              <FileText size={22} color="#165A3E" strokeWidth={2.5} />
-            </View>
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{r.badge}</Text>
-            </View>
-          </View>
-
-          <Text style={styles.cardTitle}>{r.title}</Text>
-          <Text style={styles.cardDesc}>{r.desc}</Text>
-
-          <TouchableOpacity style={styles.downloadBtn} onPress={() => generatePdf(r.title)}>
-            <Download size={16} color="#FFFFFF" strokeWidth={2.5} />
-            <Text style={styles.downloadBtnText}>PDF डाउनलोड व शेयर करें</Text>
-          </TouchableOpacity>
+      {loading ? (
+        <View style={styles.loadingCard}>
+          <ActivityIndicator color={colors.primary} />
+          <Text style={styles.loadingText}>{t('common.loading')}</Text>
         </View>
-      ))}
+      ) : (
+        reportDefinitions.map((r) => (
+          <View key={r.id} style={styles.card}>
+            <View style={styles.cardHeader}>
+              <View style={styles.iconCircle}>
+                <FileText size={22} color="#165A3E" strokeWidth={2.5} />
+              </View>
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{r.badge}</Text>
+              </View>
+            </View>
+
+            <Text style={styles.cardTitle}>{r.title}</Text>
+            <Text style={styles.cardDesc}>{r.desc}</Text>
+
+            <TouchableOpacity
+              style={[styles.downloadBtn, generating && { opacity: 0.6 }]}
+              onPress={() => generatePdf(r)}
+              disabled={generating}
+            >
+              <Download size={16} color="#FFFFFF" strokeWidth={2.5} />
+              <Text style={styles.downloadBtnText}>{t('reports.download_pdf')}</Text>
+            </TouchableOpacity>
+          </View>
+        ))
+      )}
     </ScrollView>
   );
 }
@@ -155,6 +264,14 @@ const styles = StyleSheet.create({
   content: { padding: 16, paddingBottom: 100 },
   title: { fontSize: 18, fontWeight: '900', color: colors.textPrimary },
   sub: { fontSize: 12, color: colors.textMuted, fontWeight: '600', marginTop: 2, marginBottom: 16 },
+  loadingCard: {
+    backgroundColor: colors.surface,
+    borderRadius: 24,
+    padding: 30,
+    alignItems: 'center',
+    gap: 10
+  },
+  loadingText: { fontSize: 12, color: colors.textMuted, fontWeight: '600' },
   card: {
     backgroundColor: colors.surface,
     borderRadius: 24,
@@ -201,4 +318,3 @@ const styles = StyleSheet.create({
   },
   downloadBtnText: { color: colors.white, fontSize: 13, fontWeight: '800' }
 });
-

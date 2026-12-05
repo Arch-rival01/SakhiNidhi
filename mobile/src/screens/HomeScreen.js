@@ -1,13 +1,18 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
-  Text,
   StyleSheet,
   ScrollView,
   TouchableOpacity,
-  RefreshControl
+  RefreshControl,
+  Modal,
+  TextInput,
+  Alert,
+  ActivityIndicator
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
+import { useTranslation } from 'react-i18next';
 import { speakHindi } from '../services/permissions';
 import {
   Calendar,
@@ -16,64 +21,42 @@ import {
   FileText,
   Volume2,
   ArrowUpRight,
-  UserCheck
+  UserCheck,
+  UserPlus,
+  X
 } from 'lucide-react-native';
-import { getDatabase } from '../services/db';
+import { getGroupSummary, addMember } from '../services/db';
 import { syncMobileWithCloud } from '../services/sync';
 import { colors } from '../theme/colors';
+import Text from '../components/LocalizedText';
+
+const GROUP_ID = 1;
 
 export default function HomeScreen({ navigation }) {
-  const [balance, setBalance] = useState({ fund: 15400, savings: 18200, loans: 5000 });
+  const { t } = useTranslation();
+  const [balance, setBalance] = useState({ fund: 0, savings: 0, loans: 0, members: 0 });
   const [refreshing, setRefreshing] = useState(false);
+  const [showAddMember, setShowAddMember] = useState(false);
+  const [savingMember, setSavingMember] = useState(false);
+  const [memberForm, setMemberForm] = useState({ name: '', phone: '', village: '', address: '' });
 
   const loadData = useCallback(async () => {
     try {
-      const db = await getDatabase();
-      const savingsRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM savings;');
-      const loansRow = await db.getFirstAsync('SELECT SUM(principal) as total FROM loans WHERE status="active";');
-      const repRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM repayments;');
-
-      const savTotal = savingsRow?.total || 18200;
-      const loanTotal = loansRow?.total || 5000;
-      const repTotal = repRow?.total || 2200;
-      const fundTotal = (savTotal + repTotal) - loanTotal;
-
+      const summary = await getGroupSummary(GROUP_ID);
       setBalance({
-        fund: fundTotal > 0 ? fundTotal : 15400,
-        savings: savTotal,
-        loans: loanTotal
+        fund: Number(summary.fundBalance) || 0,
+        savings: Number(summary.savingsTotal) || 0,
+        loans: Number(summary.loansOutstanding) || 0,
+        members: Number(summary.memberCount) || 0
       });
     } catch (e) {
       console.warn('Load data err:', e);
     }
   }, []);
 
-  useEffect(() => {
-    let ignore = false;
-    async function init() {
-      const db = await getDatabase();
-      const savingsRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM savings;');
-      const loansRow = await db.getFirstAsync('SELECT SUM(principal) as total FROM loans WHERE status="active";');
-      const repRow = await db.getFirstAsync('SELECT SUM(amount) as total FROM repayments;');
-
-      const savTotal = savingsRow?.total || 18200;
-      const loanTotal = loansRow?.total || 5000;
-      const repTotal = repRow?.total || 2200;
-      const fundTotal = (savTotal + repTotal) - loanTotal;
-
-      if (!ignore) {
-        setBalance({
-          fund: fundTotal > 0 ? fundTotal : 15400,
-          savings: savTotal,
-          loans: loanTotal
-        });
-      }
-    }
-    init();
-    return () => {
-      ignore = true;
-    };
-  }, []);
+  useFocusEffect(useCallback(() => {
+    loadData();
+  }, [loadData]));
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -86,7 +69,11 @@ export default function HomeScreen({ navigation }) {
   const speakBalance = () => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     speakHindi(
-      `सखी मंडल का कुल कोष ${balance.fund} रुपये है। कुल बचत ${balance.savings} रुपये और बकाया ऋण ${balance.loans} रुपये है।`
+      t('home.balance_speech', {
+        fundBalance: balance.fund,
+        totalSavings: balance.savings,
+        loansOutstanding: balance.loans
+      })
     );
   };
 
@@ -94,6 +81,39 @@ export default function HomeScreen({ navigation }) {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     navigation.navigate(screenName, params);
   };
+
+  const resetMemberForm = () => {
+    setMemberForm({ name: '', phone: '', village: '', address: '' });
+  };
+
+  const handleSaveMember = async () => {
+    const name = memberForm.name.trim();
+    if (!name) {
+      Alert.alert(t('members.name_required'));
+      return;
+    }
+    setSavingMember(true);
+    try {
+      await addMember({
+        group_id: GROUP_ID,
+        name,
+        phone: memberForm.phone.trim() || null,
+        village: memberForm.village.trim() || null,
+        address: memberForm.address.trim() || null
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setShowAddMember(false);
+      resetMemberForm();
+      await loadData();
+      Alert.alert(t('members.added_success', { name }));
+    } catch (e) {
+      Alert.alert(t('common.save_error'), e?.message || String(e));
+    } finally {
+      setSavingMember(false);
+    }
+  };
+
+  const fundLabel = t('home.group_balance');
 
   return (
     <ScrollView
@@ -104,7 +124,7 @@ export default function HomeScreen({ navigation }) {
       overScrollMode="never"
       renderToHardwareTextureAndroid={true}
     >
-      {/* 1. ColorOS Aquamorphic Fund Balance Card */}
+      {/* 1. Fund Balance Card */}
       <View>
         <TouchableOpacity
           activeOpacity={0.92}
@@ -114,11 +134,11 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.cardHeader}>
             <View style={styles.badgeRow}>
               <View style={styles.pulseDot} />
-              <Text style={styles.cardHeaderTitle}>समूह कुल कोष (FUND BALANCE)</Text>
+              <Text style={styles.cardHeaderTitle}>{fundLabel.toUpperCase()}</Text>
             </View>
             <View style={styles.listenPill}>
               <Volume2 size={14} color="#FBBF24" />
-              <Text style={styles.listenText}>सुनें</Text>
+              <Text style={styles.listenText}>{t('home.listen')}</Text>
             </View>
           </View>
 
@@ -129,26 +149,26 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <View style={[styles.statDot, { backgroundColor: '#34D399' }]} />
-              <Text style={styles.statLabel}>कुल बचत: </Text>
+              <Text style={styles.statLabel}>{t('home.total_savings')}: </Text>
               <Text style={styles.statValue}>₹{balance.savings.toLocaleString('en-IN')}</Text>
             </View>
 
             <View style={styles.statItem}>
               <View style={[styles.statDot, { backgroundColor: '#FBBF24' }]} />
-              <Text style={styles.statLabel}>बकाया ऋण: </Text>
+              <Text style={styles.statLabel}>{t('home.loans_outstanding')}: </Text>
               <Text style={[styles.statValue, { color: '#FCD34D' }]}>₹{balance.loans.toLocaleString('en-IN')}</Text>
             </View>
           </View>
         </TouchableOpacity>
       </View>
 
-      {/* 2. Quick Action Section Header */}
+      {/* 2. Quick Actions Section Header */}
       <View style={styles.sectionHeader}>
-        <Text style={styles.sectionTitle}>मुख्य कार्य (Quick Actions)</Text>
-        <Text style={styles.sectionSub}>1-टैप शॉर्टकट</Text>
+        <Text style={styles.sectionTitle}>{t('home.quick_actions')}</Text>
+        <Text style={styles.sectionSub}>{t('home.one_tap_shortcut')}</Text>
       </View>
 
-      {/* 3. ColorOS Aquamorphic Tactile Action Tiles */}
+      {/* 3. Action Tiles */}
       <View style={styles.tilesGrid}>
         {/* Weekly Meeting Tile */}
         <View style={styles.tileWrapper}>
@@ -160,10 +180,10 @@ export default function HomeScreen({ navigation }) {
             <View style={[styles.tileIconCircle, { backgroundColor: '#ECFDF5' }]}>
               <Calendar size={24} color="#165A3E" strokeWidth={2.5} />
             </View>
-            <Text style={styles.tileTitle}>बैठक रजिस्टर</Text>
-            <Text style={styles.tileSubtitle}>साप्ताहिक बैठक</Text>
+            <Text style={styles.tileTitle}>{t('home.weekly_meeting')}</Text>
+            <Text style={styles.tileSubtitle}>{t('home.meeting_tile')}</Text>
             <View style={styles.tileFooter}>
-              <Text style={[styles.tileActionText, { color: '#165A3E' }]}>शुरू करें</Text>
+              <Text style={[styles.tileActionText, { color: '#165A3E' }]}>{t('home.start_action')}</Text>
               <ArrowUpRight size={14} color="#165A3E" />
             </View>
           </TouchableOpacity>
@@ -179,10 +199,10 @@ export default function HomeScreen({ navigation }) {
             <View style={[styles.tileIconCircle, { backgroundColor: '#FFFBEB' }]}>
               <PiggyBank size={24} color="#E8892B" strokeWidth={2.5} />
             </View>
-            <Text style={styles.tileTitle}>बचत संचय</Text>
-            <Text style={styles.tileSubtitle}>बचत दर्ज करें</Text>
+            <Text style={styles.tileTitle}>{t('home.record_savings')}</Text>
+            <Text style={styles.tileSubtitle}>{t('home.savings_tile')}</Text>
             <View style={styles.tileFooter}>
-              <Text style={[styles.tileActionText, { color: '#E8892B' }]}>जमा देखें</Text>
+              <Text style={[styles.tileActionText, { color: '#E8892B' }]}>{t('home.view_deposits')}</Text>
               <ArrowUpRight size={14} color="#E8892B" />
             </View>
           </TouchableOpacity>
@@ -198,10 +218,10 @@ export default function HomeScreen({ navigation }) {
             <View style={[styles.tileIconCircle, { backgroundColor: '#FFF1F2' }]}>
               <HandCoins size={24} color="#E11D48" strokeWidth={2.5} />
             </View>
-            <Text style={styles.tileTitle}>ऋण व किस्त</Text>
-            <Text style={styles.tileSubtitle}>नया ऋण व EMI</Text>
+            <Text style={styles.tileTitle}>{t('home.new_loan_emi')}</Text>
+            <Text style={styles.tileSubtitle}>{t('home.loans_tile')}</Text>
             <View style={styles.tileFooter}>
-              <Text style={[styles.tileActionText, { color: '#E11D48' }]}>किस्त खाता</Text>
+              <Text style={[styles.tileActionText, { color: '#E11D48' }]}>{t('home.emi_account')}</Text>
               <ArrowUpRight size={14} color="#E11D48" />
             </View>
           </TouchableOpacity>
@@ -217,17 +237,38 @@ export default function HomeScreen({ navigation }) {
             <View style={[styles.tileIconCircle, { backgroundColor: '#EFF6FF' }]}>
               <FileText size={24} color="#2563EB" strokeWidth={2.5} />
             </View>
-            <Text style={styles.tileTitle}>पासबुक व स्कोर</Text>
-            <Text style={styles.tileSubtitle}>PDF व स्कोर</Text>
+            <Text style={styles.tileTitle}>{t('home.passbook_score')}</Text>
+            <Text style={styles.tileSubtitle}>{t('home.reports_tile')}</Text>
             <View style={styles.tileFooter}>
-              <Text style={[styles.tileActionText, { color: '#2563EB' }]}>डाउनलोड</Text>
+              <Text style={[styles.tileActionText, { color: '#2563EB' }]}>{t('reports.download')}</Text>
               <ArrowUpRight size={14} color="#2563EB" />
             </View>
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* 4. CKYC Verification Banner */}
+      {/* 4. Add Member CTA */}
+      <TouchableOpacity
+        activeOpacity={0.9}
+        onPress={() => {
+          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+          setShowAddMember(true);
+        }}
+        style={styles.addMemberBanner}
+      >
+        <View style={styles.addMemberIconCircle}>
+          <UserPlus size={20} color="#165A3E" strokeWidth={2.5} />
+        </View>
+        <View style={styles.ckycTextCol}>
+          <Text style={styles.ckycTitle}>{t('members.add_member_btn')}</Text>
+          <Text style={styles.ckycSub}>
+            {t('home.active_members')}: {balance.members}
+          </Text>
+        </View>
+        <ArrowUpRight size={18} color="#165A3E" />
+      </TouchableOpacity>
+
+      {/* 5. CKYC Verification Banner */}
       <View>
         <TouchableOpacity
           activeOpacity={0.9}
@@ -238,12 +279,82 @@ export default function HomeScreen({ navigation }) {
             <UserCheck size={22} color="#165A3E" strokeWidth={2.5} />
           </View>
           <View style={styles.ckycTextCol}>
-            <Text style={styles.ckycTitle}>सचिव CKYC सत्यापन केंद्र</Text>
-            <Text style={styles.ckycSub}>आधार, पैन व बैंक खाता दस्तावेज़ सत्यापन करें</Text>
+            <Text style={styles.ckycTitle}>{t('ckyc.title')}</Text>
+            <Text style={styles.ckycSub}>{t('ckyc.subtitle')}</Text>
           </View>
           <ArrowUpRight size={18} color="#165A3E" />
         </TouchableOpacity>
       </View>
+
+      {/* Add Member Modal */}
+      <Modal
+        visible={showAddMember}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowAddMember(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalSheet}>
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('members.add_title')}</Text>
+              <TouchableOpacity onPress={() => setShowAddMember(false)} hitSlop={8}>
+                <X size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>{t('members.name_label')}</Text>
+            <TextInput
+              style={styles.input}
+              value={memberForm.name}
+              onChangeText={(v) => setMemberForm((p) => ({ ...p, name: v }))}
+              placeholder={t('members.name_placeholder')}
+              placeholderTextColor="#94A3B8"
+              autoFocus
+            />
+
+            <Text style={styles.inputLabel}>{t('members.phone_label')}</Text>
+            <TextInput
+              style={styles.input}
+              value={memberForm.phone}
+              onChangeText={(v) => setMemberForm((p) => ({ ...p, phone: v }))}
+              placeholder="98765 43210"
+              placeholderTextColor="#94A3B8"
+              keyboardType="phone-pad"
+            />
+
+            <Text style={styles.inputLabel}>{t('members.village_label')}</Text>
+            <TextInput
+              style={styles.input}
+              value={memberForm.village}
+              onChangeText={(v) => setMemberForm((p) => ({ ...p, village: v }))}
+              placeholder={t('members.village_label')}
+              placeholderTextColor="#94A3B8"
+            />
+
+            <Text style={styles.inputLabel}>{t('members.address_label')}</Text>
+            <TextInput
+              style={[styles.input, styles.multilineInput]}
+              value={memberForm.address}
+              onChangeText={(v) => setMemberForm((p) => ({ ...p, address: v }))}
+              placeholder={t('ckyc.address_placeholder')}
+              placeholderTextColor="#94A3B8"
+              multiline
+            />
+
+            <TouchableOpacity
+              style={[styles.saveMemberBtn, savingMember && { opacity: 0.7 }]}
+              onPress={handleSaveMember}
+              disabled={savingMember}
+            >
+              {savingMember ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveMemberBtnText}>{t('members.save_member')}</Text>
+              )}
+            </TouchableOpacity>
+          </View>
+        </View>
+      </Modal>
     </ScrollView>
   );
 }
@@ -409,6 +520,27 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800'
   },
+  addMemberBanner: {
+    backgroundColor: '#ECFDF5',
+    borderRadius: 24,
+    padding: 16,
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    gap: 12,
+    marginBottom: 12
+  },
+  addMemberIconCircle: {
+    width: 42,
+    height: 42,
+    borderRadius: 14,
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: '#A7F3D0'
+  },
   ckycBanner: {
     backgroundColor: colors.primarySurface,
     borderRadius: 24,
@@ -442,6 +574,44 @@ const styles = StyleSheet.create({
     color: '#065F46',
     fontWeight: '500',
     marginTop: 2
-  }
+  },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'flex-end'
+  },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    paddingBottom: 36
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 14
+  },
+  modalTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A', flex: 1 },
+  inputLabel: { fontSize: 12, fontWeight: '800', color: '#475569', marginBottom: 4, marginTop: 10 },
+  input: {
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+    backgroundColor: '#F8FAFC'
+  },
+  multilineInput: { minHeight: 64, textAlignVertical: 'top' },
+  saveMemberBtn: {
+    marginTop: 18,
+    backgroundColor: colors.primary,
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center'
+  },
+  saveMemberBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' }
 });
-

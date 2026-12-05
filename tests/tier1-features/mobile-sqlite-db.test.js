@@ -2,7 +2,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 
 vi.mock('expo-sqlite', () => import('../mocks/expo-sqlite.mock.js'));
 
-import { getDatabase } from '../../mobile/src/services/db.js';
+import {
+  addMember,
+  getDatabase,
+  getMembers,
+  isMemberStrictlyVerified
+} from '../../mobile/src/services/db.js';
 import { resetMockDatabase } from '../mocks/expo-sqlite.mock.js';
 
 describe('Tier 1: Mobile SQLite Database Engine & Relational Schema', () => {
@@ -125,5 +130,37 @@ describe('Tier 1: Mobile SQLite Database Engine & Relational Schema', () => {
     expect(group).toBeDefined();
     expect(group.pin).toBeUndefined();
     expect(Object.prototype.hasOwnProperty.call(group, 'pin')).toBe(false);
+  });
+
+  it('T1.DB.08 - New SHG members and complete CKYC records persist in SQLite', async () => {
+    const member = await addMember({
+      group_id: 1,
+      name: 'New SHG Member',
+      phone: '9876500000',
+      address: 'Village Road, Sundernagar',
+      dob: '1995-03-12',
+      aadhaar_doc: 'file://aadhaar.jpg',
+      pan_doc: 'file://pan.jpg',
+      photo_doc: 'file://photo.jpg',
+      signature_doc: 'file://signature.jpg',
+      is_sachiv_verified: true,
+      verified_by: 'Secretary'
+    });
+
+    const members = await getMembers(1);
+    const stored = members.find((item) => item.id === member.id);
+
+    expect(stored).toMatchObject({
+      name: 'New SHG Member',
+      phone: '9876500000',
+      address: 'Village Road, Sundernagar',
+      dob: '1995-03-12',
+      ckyc_status: 'verified',
+      aadhaar_doc: 'file://aadhaar.jpg',
+      pan_doc: 'file://pan.jpg',
+      photo_doc: 'file://photo.jpg',
+      signature_doc: 'file://signature.jpg'
+    });
+    expect(isMemberStrictlyVerified(stored)).toBe(true);
   });
 });

@@ -195,7 +195,7 @@ export function generateCashBookPdf({ group, savings = [], repayments = [], loan
 
   // Outflows
   loans.forEach(l => {
-    tableRows.push([l.issuedDate || '-', `Loan Disbursed (${l.purpose || 'General'})`, '-', `- ₹${l.principal}`, l.status]);
+    tableRows.push([l.issuedDate || l.disbursedDate || '-', `Loan Disbursed (${l.purpose || 'General'})`, '-', `- ₹${l.principal}`, l.status]);
   });
 
   autoTable(doc, {
@@ -229,8 +229,8 @@ export function generateLoanRegisterPdf({ group, loans = [], members = [] }) {
     `${l.interestRate || 2}%`,
     `${l.tenureMonths || 5} mos`,
     l.purpose || 'Need',
-    l.issuedDate || '-',
-    l.status.toUpperCase()
+    l.issuedDate || l.disbursedDate || '-',
+    (l.status || 'active').toUpperCase()
   ]);
 
   autoTable(doc, {
@@ -334,6 +334,7 @@ export function generateMemberCkycDossierPdf({ member, group, sachivName = 'Sach
     ['Father / Husband Name', member.guardianName || 'N/A', 'Mobile Number', member.phone || 'N/A'],
     ['Date of Birth / Age', member.dob || 'N/A', 'Gender', member.gender || 'Female'],
     ['Village / Tola', member.village || group?.village || 'Jharkhand', 'CKYC Status', (member.ckycStatus || 'Verified').toUpperCase()],
+    ['Address', member.address || member.village || group?.village || '—', 'Verification Attested By', member.verifiedBy || sachivName || '—'],
     ['CKYC Identification No.', member.ckycNumber || `CKYC-JH-${member.id || 101}`, 'Bank Name', member.bankName || 'Jharkhand Rajya Gramin Bank'],
     ['Bank Account No.', member.accountNumber || 'N/A', 'IFSC Code', member.ifscCode || 'N/A']
   ];
@@ -463,7 +464,7 @@ export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sach
   doc.setFont('helvetica', 'normal');
   doc.text(`Group: ${group?.name || 'Sakhi Mandal'} | Village: ${group?.village || 'Jharkhand'} | Verified by Sachiv: ${sachivName}`, 14, 18);
 
-  const head = ['#', 'Member Name', 'Father/Husband', 'Role', 'Mobile', 'Aadhaar (Last 4)', 'PAN / Form 60', 'CKYC Status', 'Documents Attached'];
+  const head = ['#', 'Member Name', 'Father/Husband', 'Role', 'Mobile', 'Address / Village', 'Aadhaar (Last 4)', 'PAN / Form 60', 'CKYC Status', 'Documents Attached'];
 
   const body = members.map((m, idx) => {
     const isComplete = m.ckycStatus === 'verified' || (m.aadhaarDoc && m.photoDoc);
@@ -479,6 +480,7 @@ export function generateGroupCkycSummaryPdf({ group, members, sachivName = 'Sach
       m.guardianName || 'Guardian',
       (m.role || 'Member').toUpperCase(),
       m.phone || 'N/A',
+      m.address || m.village || '—',
       m.aadhaarNumber ? `..${m.aadhaarNumber.slice(-4)}` : 'Submitted',
       m.panNumber || 'Form 60',
       isComplete ? 'VERIFIED' : 'PENDING',

@@ -3,7 +3,12 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('expo-sqlite', () => import('../mocks/expo-sqlite.mock.js'));
 vi.mock('expo-av', () => import('../mocks/expo-av.mock.js'));
 
-import { getDatabase } from '../../mobile/src/services/db.js';
+import {
+  disburseLoan,
+  getDatabase,
+  getGroupSummary,
+  lockMeetingAtomic
+} from '../../mobile/src/services/db.js';
 import { calculateFundBalance } from '../../mobile/src/services/finance.js';
 import { resetMockDatabase } from '../mocks/expo-sqlite.mock.js';
 import { Sound } from '../mocks/expo-av.mock.js';
@@ -146,5 +151,31 @@ describe('Tier 3: Mobile Pipeline — Atomic Meeting Transactions & Cross-Featur
     await triggerMeetingLockFlow(true);
     expect(audioPlayed).toBe(false);
     expect(navigationTarget).toBe('HomeTab');
+  });
+
+  it('T3.MA.05 - Variable member savings and repayments persist atomically and immediately update available funds', async () => {
+    await lockMeetingAtomic({
+      groupId: 1,
+      attendanceMap: { 1: 'present', 2: 'present', 3: 'present' },
+      savingsMap: { 1: '2100', 2: '2900', 3: '0' },
+      repaymentsMap: { 1: 1350 }
+    });
+
+    const savings = await db.getAllAsync('SELECT * FROM savings ORDER BY member_id ASC;');
+    expect(savings.map(({ member_id, amount }) => [member_id, amount])).toEqual([
+      [1, 2100],
+      [2, 2900]
+    ]);
+
+    const summary = await getGroupSummary(1);
+    expect(summary.fundBalance).toBe(1350);
+
+    await disburseLoan({
+      group_id: 1,
+      member_id: 1,
+      principal: 900,
+      tenure_months: 4
+    });
+    expect((await getGroupSummary(1)).fundBalance).toBe(450);
   });
 });

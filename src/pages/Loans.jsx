@@ -7,7 +7,7 @@ import AmountKeypad from '../components/AmountKeypad';
 import BigButton from '../components/BigButton';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
-import { calculateLoanEligibility, calculateMonthlyInterest, splitRepayment } from '../lib/finance';
+import { calculateLoanEligibility, calculateFundBalance, calculateMonthlyInterest, splitRepayment, getLoanRemainingPrincipal } from '../lib/finance';
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
 import { showToast } from '../lib/toast';
 import { triggerHaptic, playChime } from '../lib/voice';
@@ -26,6 +26,7 @@ export default function Loans({ group }) {
   const [loans, setLoans] = useState([]);
   const [members, setMembers] = useState([]);
   const [savings, setSavings] = useState([]);
+  const [repayments, setRepayments] = useState([]);
   const [membersMap, setMembersMap] = useState({});
 
   const [activeView, setActiveView] = useState('list');
@@ -69,8 +70,13 @@ export default function Loans({ group }) {
       }
 
       const memberIds = new Set(allMembers.map(m => m.id));
-      const rawSavings = await db.savings.toArray();
+      const [rawSavings, rawRepayments] = await Promise.all([
+        db.savings.toArray(),
+        db.repayments.toArray()
+      ]);
       const allSavings = rawSavings.filter(s => (targetGroupId && (s.groupId === targetGroupId || s.groupId === Number(targetGroupId))) || memberIds.has(s.memberId));
+      const loanIds = new Set(allLoans.map(l => l.id));
+      const allRepayments = rawRepayments.filter(r => (!r.reversed) && (loanIds.has(r.loanId) || memberIds.has(r.memberId)));
 
       const mMap = {};
       allMembers.forEach(m => { mMap[m.id] = m; });
@@ -78,6 +84,7 @@ export default function Loans({ group }) {
       setLoans(allLoans);
       setMembers(allMembers);
       setSavings(allSavings);
+      setRepayments(allRepayments);
       setMembersMap(mMap);
     } catch (err) {
       console.error(err);
@@ -112,6 +119,8 @@ export default function Loans({ group }) {
       )
     : null;
 
+  const groupFundBalance = calculateFundBalance({ savings, repayments, loans }).fundBalance;
+
   const handleDisburseLoan = async () => {
     if (!selectedBorrower || !eligibility?.isEligible) {
       playChime('error');
@@ -127,10 +136,33 @@ export default function Loans({ group }) {
     }
 
     const principal = Number(loanAmount) || 0;
+    if (principal <= 0) {
+      playChime('error');
+      triggerHaptic('error');
+      showToast(t('loans.invalid_amount', 'ऋण राशि 0 से अधिक होनी चाहिए'), 'error');
+      return;
+    }
+
     if (principal > eligibility.maxAmount) {
       playChime('error');
       triggerHaptic('error');
       showToast(`अधिकतम ऋण सीमा ₹${eligibility.maxAmount} है`, 'error');
+      return;
+    }
+
+    if (principal > groupFundBalance) {
+      playChime('error');
+      triggerHaptic('error');
+      setTripleModal({
+        isOpen: true,
+        type: 'error',
+        title: t('loans.insufficient_fund_title', 'समूह कोष अपर्याप्त है'),
+        spokenMessage: t('loans.insufficient_fund_spoken', 'समूह के खजाने में पर्याप्त पैसा नहीं है।'),
+        details: t('loans.insufficient_fund_details', {
+          available: groupFundBalance,
+          defaultValue: `उपलब्ध कोष: ₹${groupFundBalance}`
+        })
+      });
       return;
     }
 
@@ -150,6 +182,7 @@ export default function Loans({ group }) {
         purpose: selectedPurpose,
         status: 'active',
         issuedDate: now.toISOString().split('T')[0],
+        disbursedDate: now.toISOString().split('T')[0],
         dueDate: dueDate.toISOString().split('T')[0],
         synced: false
       });
@@ -189,8 +222,10 @@ export default function Loans({ group }) {
     if (!repayModal) return;
     const { loan, borrower } = repayModal;
 
-    const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
-    const split = splitRepayment(amountPaid, loan.principal, monthlyInt, loan.status === 'overdue' ? 20 : 0);
+    const priorRepayments = repayments.filter(r => r.loanId === loan.id && !r.reversed);
+    const outstandingPrincipal = getLoanRemainingPrincipal(loan, priorRepayments);
+    const monthlyInt = calculateMonthlyInterest(outstandingPrincipal, loan.interestRate || 2);
+    const split = splitRepayment(amountPaid, outstandingPrincipal, monthlyInt, loan.status === 'overdue' ? 20 : 0);
 
     try {
       playChime('cash');
@@ -207,11 +242,9 @@ export default function Loans({ group }) {
         synced: false
       });
 
-      const newPrincipal = split.remainingPrincipal;
-      if (newPrincipal <= 0) {
-        await db.loans.update(loan.id, { status: 'paid', principal: 0 });
-      } else {
-        await db.loans.update(loan.id, { principal: newPrincipal });
+      // Contract: loan.principal is immutable. Only status transitions when fully repaid.
+      if (split.remainingPrincipal <= 0) {
+        await db.loans.update(loan.id, { status: 'paid' });
       }
 
       await logAudit(group?.id || 1, 'LOAN_REPAYMENT', 'repayments', loan.id, {
@@ -320,8 +353,9 @@ export default function Loans({ group }) {
             loans.filter(l => l.status !== 'paid').map((loan) => {
               const borrower = membersMap[loan.memberId] || { name: 'सदस्य' };
               const isOverdue = loan.status === 'overdue';
-              const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
-              const suggestedEmi = Math.round(loan.principal / (loan.tenureMonths || 4)) + monthlyInt;
+              const remaining = getLoanRemainingPrincipal(loan, repayments.filter(r => r.loanId === loan.id));
+              const monthlyInt = calculateMonthlyInterest(remaining, loan.interestRate || 2);
+              const suggestedEmi = Math.round(remaining / (loan.tenureMonths || 4)) + monthlyInt;
               const purposeOpt = PURPOSE_OPTIONS.find(p => p.id === loan.purpose) || PURPOSE_OPTIONS[0];
               const PurposeIcon = purposeOpt.icon;
 
@@ -370,7 +404,7 @@ export default function Loans({ group }) {
                   <div className="grid grid-cols-3 gap-1.5 sm:gap-2 bg-slate-50/80 rounded-2xl p-2.5 my-2.5 text-center border border-slate-100">
                     <div>
                       <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.balance_principal')}</span>
-                      <span className="text-xs sm:text-sm font-black text-slate-900">₹{loan.principal}</span>
+                      <span className="text-xs sm:text-sm font-black text-slate-900">₹{remaining}</span>
                     </div>
                     <div>
                       <span className="text-[9px] sm:text-[10px] font-bold text-slate-400 block truncate">{t('loans.monthly_interest')}</span>

@@ -8,6 +8,15 @@ on:
       - 'mobile/**'
       - '.github/workflows/build-apk.yml'
   workflow_dispatch:
+    inputs:
+      version_name:
+        description: Android version name (for example 1.1.0)
+        required: false
+        type: string
+      version_code:
+        description: Optional positive Android version code; defaults to the workflow run number
+        required: false
+        type: string
 
 permissions:
   contents: write
@@ -35,17 +44,20 @@ jobs:
         with:
           node-version: 20
           cache: 'npm'
-          cache-dependency-path: 'mobile/package.json'
+          cache-dependency-path: 'mobile/package-lock.json'
 
       - name: Install Mobile Dependencies
         run: |
           cd mobile
-          npm install
+          npm ci
 
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
 
       - name: Generate Android Native Project via Expo Prebuild
+        env:
+          SAKHINIDHI_VERSION: ${{ github.event.inputs.version_name }}
+          SAKHINIDHI_VERSION_CODE: ${{ github.event.inputs.version_code }}
         run: |
           cd mobile
           npx expo prebuild --platform android --clean

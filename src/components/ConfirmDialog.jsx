@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { Check, X, AlertTriangle, Volume2 } from 'lucide-react';
-import { triggerHaptic, speak } from '../lib/voice';
+import { Check, X, AlertTriangle, Volume2, Mic } from 'lucide-react';
+import { triggerHaptic, speak, startVoiceRecognition, parseAppVoiceCommand } from '../lib/voice';
 
 /**
  * ConfirmDialog: Big YES / NO icon dialog for low-literacy users.
@@ -31,6 +31,23 @@ export default function ConfirmDialog({
   const handleCancel = () => {
     triggerHaptic('tap');
     onCancel();
+  };
+
+  const handleVoiceConfirm = () => {
+    triggerHaptic('tap');
+    startVoiceRecognition({
+      onResult: ({ transcript }) => {
+        const command = parseAppVoiceCommand(transcript);
+        if (command.type === 'CONFIRM') {
+          handleConfirm();
+        } else if (command.type === 'CANCEL') {
+          handleCancel();
+        } else {
+          speak('कृपया हाँ या नहीं बोलें (Please say Yes or No)');
+        }
+      },
+      onError: () => speak('माइक त्रुटि, कृपया बटन दबाएं (Mic error, please tap a button)')
+    });
   };
 
   return (
@@ -71,12 +88,21 @@ export default function ConfirmDialog({
               <button
                 type="button"
                 onClick={() => speak(voicePrompt)}
-                className="mb-6 flex items-center gap-2 text-sm font-bold text-[#1B6B4A] bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full"
+                className="mb-3 flex items-center gap-2 text-sm font-bold text-[#1B6B4A] bg-[#1B6B4A]/10 px-3 py-1.5 rounded-full"
               >
                 <Volume2 className="w-4 h-4" />
                 <span>आवाज में सुनें</span>
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleVoiceConfirm}
+              className="mb-6 flex items-center gap-2 text-sm font-bold text-white bg-[#1B6B4A] hover:bg-[#155339] px-4 py-2 rounded-full shadow-sm"
+            >
+              <Mic className="w-4 h-4" />
+              <span>बोलकर पुष्टि करें (Speak to Confirm)</span>
+            </button>
 
             {/* Big YES / NO Grid */}
             <div className="grid grid-cols-2 gap-4 w-full">

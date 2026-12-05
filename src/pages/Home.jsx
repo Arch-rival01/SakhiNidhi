@@ -11,10 +11,12 @@ import {
   Award,
   Volume2,
   UserCheck,
+  UserPlus,
+  X,
   ArrowUpRight
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
-import { db } from '../lib/db';
+import { db, logAudit } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
@@ -42,6 +44,10 @@ export default function Home({ onNavigate, group }) {
   const [overdueLoans, setOverdueLoans] = useState([]);
   const [membersMap, setMembersMap] = useState({});
   const [scoreData, setScoreData] = useState(null);
+  const [isAddMemberOpen, setIsAddMemberOpen] = useState(false);
+  const [newMemberName, setNewMemberName] = useState('');
+  const [newMemberPhone, setNewMemberPhone] = useState('');
+  const [savingMember, setSavingMember] = useState(false);
 
   useEffect(() => {
     async function loadHomeData() {
@@ -151,6 +157,41 @@ export default function Home({ onNavigate, group }) {
     speak(text, { lang });
   };
 
+  const handleAddMember = async () => {
+    const name = newMemberName.trim();
+    if (!name) {
+      showToast(t('home.enter_member_name', 'सदस्य का नाम दर्ज करें'), 'error');
+      return;
+    }
+    try {
+      setSavingMember(true);
+      playChime('cash');
+      triggerHaptic('success');
+      const colors = ['#165A3E', '#E8892B', '#2563EB', '#7C3AED', '#DB2777', '#059669'];
+      const newId = await db.members.add({
+        groupId: group?.id || 1,
+        name,
+        phone: newMemberPhone.trim(),
+        role: 'member',
+        avatarColor: colors[Math.floor(Math.random() * colors.length)],
+        active: true,
+        ckycStatus: 'pending',
+        joinedDate: new Date().toISOString(),
+        synced: false
+      });
+      await logAudit(group?.id || 1, 'ADD_MEMBER', 'members', newId, { name });
+      showToast(`${name} ${t('home.member_added', 'सदस्य जोड़ा गया')}`, 'success');
+      setNewMemberName('');
+      setNewMemberPhone('');
+      setIsAddMemberOpen(false);
+    } catch (err) {
+      console.error('Add member error:', err);
+      showToast(t('home.member_add_error', 'सदस्य जोड़ने में त्रुटि'), 'error');
+    } finally {
+      setSavingMember(false);
+    }
+  };
+
   return (
     <motion.div
       initial={{ opacity: 0, y: 15 }}
@@ -209,7 +250,7 @@ export default function Home({ onNavigate, group }) {
       <div className="space-y-2.5">
         <h3 className="font-extrabold text-sm sm:text-base text-slate-800 px-1 flex items-center justify-between">
           <span>{t('home.quick_actions', 'मुख्य कार्य')}</span>
-          <span className="text-[11px] text-slate-400 font-bold">1-टैप शॉर्टकट</span>
+          <span className="text-[11px] text-slate-400 font-bold">{t('home.one_tap_shortcut', '1-Tap Shortcut')}</span>
         </h3>
 
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
@@ -234,7 +275,7 @@ export default function Home({ onNavigate, group }) {
               </div>
             </div>
             <div className="mt-3 flex items-center text-[11px] font-bold text-emerald-800 gap-1">
-              <span>शुरू करें</span>
+              <span>{t('home.start_action', 'Start')}</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </div>
           </motion.button>
@@ -331,6 +372,19 @@ export default function Home({ onNavigate, group }) {
             </div>
           </motion.button>
         </div>
+
+        {/* Add New Member Quick Action */}
+        <motion.button
+          type="button"
+          whileHover={{ y: -2, scale: 1.005 }}
+          whileTap={{ scale: 0.97 }}
+          transition={colorOsSnappy}
+          onClick={() => { playChime('tap'); triggerHaptic('tap'); setIsAddMemberOpen(true); }}
+          className="w-full aquamorphic-glass-glow p-4 rounded-[24px] border border-emerald-300/80 shadow-xs hover:border-[#165A3E] flex items-center justify-center gap-2 font-black text-sm text-[#165A3E]"
+        >
+          <UserPlus className="w-5 h-5 stroke-[2.4]" />
+          <span>{t('home.add_member', 'नया सदस्य (Add New Member)')}</span>
+        </motion.button>
 
         {/* Secretary CKYC & Member Document Hub Floating Banner */}
         <motion.div
@@ -495,6 +549,60 @@ export default function Home({ onNavigate, group }) {
           </motion.button>
         </motion.div>
       </div>
+
+      {/* Add Member Modal */}
+      {isAddMemberOpen && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-black/50 backdrop-blur-xs">
+          <div className="w-full max-w-md bg-white rounded-t-3xl sm:rounded-2xl p-5 shadow-2xl space-y-3">
+            <div className="flex items-center justify-between">
+              <h4 className="font-black text-base text-slate-800 flex items-center gap-2">
+                <UserPlus className="w-5 h-5 text-[#165A3E]" />
+                {t('home.add_member', 'नया सदस्य (Add New Member)')}
+              </h4>
+              <button
+                type="button"
+                onClick={() => setIsAddMemberOpen(false)}
+                className="p-2 rounded-full bg-slate-100 text-slate-500 hover:bg-slate-200"
+                aria-label={t('common.cancel', 'रद्द करें')}
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">{t('ckyc.full_name', 'पूरा नाम')} *</label>
+              <input
+                type="text"
+                placeholder="उदा: सीता हांसदा"
+                value={newMemberName}
+                onChange={(e) => setNewMemberName(e.target.value)}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-[#165A3E]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-slate-600 mb-1">{t('ckyc.mobile_no', 'मोबाइल नंबर')}</label>
+              <input
+                type="tel"
+                placeholder="9835123400"
+                value={newMemberPhone}
+                onChange={(e) => setNewMemberPhone(e.target.value.replace(/[^\d+]/g, '').slice(0, 11))}
+                className="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-sm font-bold focus:border-[#165A3E]"
+              />
+            </div>
+
+            <button
+              type="button"
+              onClick={handleAddMember}
+              disabled={savingMember}
+              className="w-full min-h-[46px] rounded-2xl bg-[#165A3E] hover:bg-[#124933] text-white font-black text-sm flex items-center justify-center gap-2 shadow-xs disabled:opacity-60"
+            >
+              <UserPlus className="w-4 h-4" />
+              <span>{t('home.save_member', 'सदस्य जोड़ें (Save Member)')}</span>
+            </button>
+          </div>
+        </div>
+      )}
     </motion.div>
   );
 }

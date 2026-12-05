@@ -15,6 +15,80 @@ db.version(1).stores({
   sync_queue: '++id, table, recordId, action, payload, createdAt'
 });
 
+db.version(2).stores({
+  groups: '++id, name, village, synced',
+  members: '++id, groupId, name, phone, role, active, ckycStatus, synced',
+  meetings: '++id, groupId, meetingDate, meetingNumber, locked, synced',
+  attendance: '++id, meetingId, memberId, status, synced',
+  savings: '++id, groupId, meetingId, memberId, date, synced, reversed',
+  loans: '++id, groupId, memberId, status, dueDate, synced',
+  repayments: '++id, groupId, loanId, memberId, meetingId, date, synced, reversed',
+  fines: '++id, groupId, meetingId, memberId, date, synced',
+  audit_log: '++id, groupId, action, entity, timestamp',
+  sync_queue: '++id, table, recordId, action, payload, createdAt'
+});
+
+const CORE_TABLES = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'fines'];
+const dbChangeListeners = new Set();
+const pendingTxChanges = new WeakMap();
+
+function notifyDbChange(table, action) {
+  for (const listener of dbChangeListeners) {
+    try {
+      listener({ table, action });
+    } catch (err) {
+      console.error('DB change listener error:', err);
+    }
+  }
+}
+
+function scheduleDbNotify(table, action) {
+  if (dbChangeListeners.size === 0) return;
+  const tx = Dexie.currentTransaction;
+  if (tx && typeof tx.on === 'function') {
+    let tableMap = pendingTxChanges.get(tx);
+    if (!tableMap) {
+      tableMap = new Map();
+      pendingTxChanges.set(tx, tableMap);
+      tx.on('complete', () => {
+        for (const [changedTable, changedAction] of tableMap.entries()) {
+          notifyDbChange(changedTable, changedAction);
+        }
+      });
+    }
+    tableMap.set(table, action);
+  } else {
+    queueMicrotask(() => notifyDbChange(table, action));
+  }
+}
+
+for (const tableName of CORE_TABLES) {
+  const table = db[tableName];
+  if (table && typeof table.hook === 'function') {
+    table.hook('creating', () => {
+      scheduleDbNotify(tableName, 'creating');
+    });
+    table.hook('updating', () => {
+      scheduleDbNotify(tableName, 'updating');
+    });
+    table.hook('deleting', () => {
+      scheduleDbNotify(tableName, 'deleting');
+    });
+  }
+}
+
+/**
+ * Subscribe to committed database mutations across core SHG tables.
+ * Returns an unsubscribe function.
+ */
+export function subscribeDbChanges(listener) {
+  if (typeof listener !== 'function') return () => {};
+  dbChangeListeners.add(listener);
+  return () => {
+    dbChangeListeners.delete(listener);
+  };
+}
+
 /**
  * Log an action to the immutable audit trail
  */

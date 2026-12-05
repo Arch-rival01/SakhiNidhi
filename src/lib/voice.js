@@ -128,7 +128,7 @@ function encodeWav(sampleRate, samples) {
   return 'data:audio/wav;base64,' + btoa(binary);
 }
 
-function generateChimes() {
+export function generateChimes() {
   const rate = 22050;
   try {
     // 1. Tap (0.05s)
@@ -202,7 +202,33 @@ function generateChimes() {
   }
 }
 
-export const wavChimes = generateChimes();
+let cachedWavChimes = null;
+
+export function getWavChimes() {
+  if (!cachedWavChimes) {
+    cachedWavChimes = generateChimes();
+  }
+  return cachedWavChimes;
+}
+
+export const wavChimes = new Proxy({}, {
+  get(_target, prop) {
+    return getWavChimes()[prop];
+  },
+  ownKeys() {
+    return Reflect.ownKeys(getWavChimes());
+  },
+  getOwnPropertyDescriptor(_target, prop) {
+    const chimes = getWavChimes();
+    if (Object.prototype.hasOwnProperty.call(chimes, prop)) {
+      return { enumerable: true, configurable: true, value: chimes[prop] };
+    }
+    return undefined;
+  },
+  has(_target, prop) {
+    return prop in getWavChimes();
+  }
+});
 
 /**
  * Instant Web Audio / HTML5 Soundbox Chime Player (< 5ms zero latency, 100% offline, loud & clear)
@@ -222,15 +248,17 @@ export function warmUpAudio() {
 }
 
 /**
- * Normalizes Devanagari numerals to standard digits (०-९ -> 0-9)
+ * Normalizes Devanagari (०-९) and Ol Chiki (᱐-᱙) numerals to ASCII digits (0-9)
  */
 function normalizeNumerals(str) {
   if (!str) return '';
-  const devanagariMap = {
+  const numeralMap = {
     '०': '0', '१': '1', '२': '2', '३': '3', '४': '4',
-    '५': '5', '६': '6', '७': '7', '८': '8', '९': '9'
+    '५': '5', '६': '6', '७': '7', '८': '8', '९': '9',
+    '᱐': '0', '᱑': '1', '᱒': '2', '᱓': '3', '᱔': '4',
+    '᱕': '5', '᱖': '6', '᱗': '7', '᱘': '8', '᱙': '9'
   };
-  return String(str).replace(/[०-९]/g, d => devanagariMap[d] || d);
+  return String(str).replace(/[०-९᱐-᱙]/g, d => numeralMap[d] || d);
 }
 
 /**
@@ -241,10 +269,11 @@ export function parseSpokenAmount(spokenText) {
 
   let raw = normalizeNumerals(String(spokenText)).toLowerCase().trim();
 
-  // 1. Direct number check (e.g. "500", "100 rupees", "₹ 200")
-  const directDigits = raw.match(/\d+/g);
-  if (directDigits && directDigits.length > 0) {
-    const num = parseInt(directDigits.join(''), 10);
+  // 1. Direct number check (e.g. "500", "1,500", "100.50", ".50", "100 rupees", "₹ 200")
+  const cleaned = raw.replace(/(\d),(?=(?:\d{2,3},)*\d{3}\b)/g, '$1');
+  const numMatch = cleaned.match(/(?:^|[\s₹])(\.\d+)|(\d+(?:\.\d+)?)/);
+  if (numMatch) {
+    const num = Number(numMatch[1] || numMatch[2]);
     if (!isNaN(num) && num > 0) return num;
   }
 
@@ -335,7 +364,11 @@ export function parseSpokenAmount(spokenText) {
  */
 export function toPhoneticKey(name) {
   if (!name) return '';
-  let str = String(name).toLowerCase().trim();
+  let str = String(name).trim();
+  if (/[\u1C50-\u1C7F]/.test(str)) {
+    str = olChikiToDevanagari(str);
+  }
+  str = str.toLowerCase();
 
   // 1. Transliterate Devanagari to Latin phonetics
   const devToLat = {
@@ -401,13 +434,13 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
   const raw = normalizeNumerals(String(spokenText)).toLowerCase().trim();
 
   // 1. Navigation Commands
-  if (raw.includes('अगला') || raw.includes('आगे') || raw.includes('next') || raw.includes('next step') || raw.includes('ᱞᱟᱦᱟ')) {
+  if (raw.includes('अगला') || raw.includes('आगे') || /\bnext\b/i.test(raw) || raw.includes('ᱞᱟᱦᱟ')) {
     return { type: 'NEXT_STEP' };
   }
-  if (raw.includes('पिछला') || raw.includes('पीछे') || raw.includes('back') || raw.includes('previous') || raw.includes('ᱛᱟᱭᱚᱢ')) {
+  if (raw.includes('पिछला') || raw.includes('पीछे') || /\bback\b/i.test(raw) || /\bprevious\b/i.test(raw) || raw.includes('ᱛᱟᱭᱚᱢ')) {
     return { type: 'PREV_STEP' };
   }
-  if (raw.includes('मीटिंग पूरी') || raw.includes('मीटिंग समाप्त') || raw.includes('बैठक समाप्त') || raw.includes('लॉक') || raw.includes('lock') || raw.includes('finish meeting')) {
+  if (raw.includes('मीटिंग पूरी') || raw.includes('मीटिंग समाप्त') || raw.includes('बैठक समाप्त') || /(?:^|[\s,।|.!?])लॉक(?:$|[\s,।|.!?])/.test(raw) || /\block\b/i.test(raw) || raw.includes('finish meeting')) {
     return { type: 'LOCK_MEETING' };
   }
 
@@ -465,7 +498,7 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
   // 4. If a member matched:
   if (matchedMember) {
     // Check for explicit attendance toggles for this member
-    if (raw.includes('अनुपस्थित') || raw.includes('गैरहाजिर') || raw.includes('absent') || raw.includes('nahi') || raw.includes('ᱵᱟᱹᱱᱩᱜ') || raw.includes('बानू')) {
+    if (raw.includes('अनुपस्थित') || raw.includes('गैरहाजिर') || /\babsent\b/i.test(raw) || /\bnahi\b/i.test(raw) || raw.includes('ᱵᱟᱹᱱᱩᱜ') || raw.includes('बानू')) {
       return {
         type: 'MEMBER_ATTENDANCE',
         member: matchedMember,
@@ -473,7 +506,7 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
         spokenFeedback: `${matchedMember.name} अनुपस्थित दर्ज हुई।`
       };
     }
-    if (raw.includes('उपस्थित') || raw.includes('हाजिर') || raw.includes('हाज़िर') || raw.includes('present') || raw.includes('ᱢᱮᱱᱟᱭᱟ') || raw.includes('मेना')) {
+    if (raw.includes('उपस्थित') || raw.includes('हाजिर') || raw.includes('हाज़िर') || /\bpresent\b/i.test(raw) || raw.includes('ᱢᱮᱱᱟᱭᱟ') || raw.includes('मेना')) {
       return {
         type: 'MEMBER_ATTENDANCE',
         member: matchedMember,
@@ -504,6 +537,144 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
       amount: loneAmount,
       spokenFeedback: `${loneAmount} रुपये`
     };
+  }
+
+  return { type: 'UNKNOWN', raw };
+}
+
+/**
+ * Global App Voice Command Parser
+ * Supports:
+ * - Meeting/Member commands (ALL_PRESENT, MEMBER_ATTENDANCE, NEXT_STEP, PREV_STEP, LOCK_MEETING, RECORD_SAVING)
+ * - Dialog Confirmations (CONFIRM, CANCEL)
+ * - Quick-Add Money / Savings (ADD_MONEY)
+ * - Screen Navigation (NAVIGATE -> home | meeting | loans | ckyc | reports | bank)
+ * - Standalone amounts (AMOUNT_ONLY)
+ */
+export function parseAppVoiceCommand(spokenText, members = []) {
+  if (!spokenText || !String(spokenText).trim()) {
+    return { type: 'UNKNOWN', raw: '' };
+  }
+
+  const raw = normalizeNumerals(String(spokenText)).toLowerCase().trim();
+
+  // 1. Meeting / member-specific intents first
+  const meetingCmd = parseMeetingVoiceCommand(spokenText, members);
+  if (
+    meetingCmd.type === 'ALL_PRESENT' ||
+    meetingCmd.type === 'MEMBER_ATTENDANCE' ||
+    meetingCmd.type === 'NEXT_STEP' ||
+    meetingCmd.type === 'PREV_STEP' ||
+    meetingCmd.type === 'LOCK_MEETING' ||
+    meetingCmd.type === 'RECORD_SAVING'
+  ) {
+    return meetingCmd;
+  }
+
+  // 2. Transaction / Dialog Confirmations (CONFIRM / CANCEL)
+  const tokens = raw.split(/[\s,।|.!?]+/).filter(Boolean);
+  const cancelPhrases = ['रद्द करें', 'बंद करो', 'रद्द करो'];
+  const cancelTokens = new Set(['नहीं', 'रद्द', 'cancel', 'no', 'abort', 'बानू', 'बातिल']);
+  if (cancelPhrases.some(p => raw.includes(p)) || tokens.some(t => cancelTokens.has(t))) {
+    return {
+      type: 'CANCEL',
+      raw,
+      spokenFeedback: 'रद्द किया गया'
+    };
+  }
+
+  const confirmPhrases = ['ठीक है', 'सही है', 'पक्का करें'];
+  const confirmTokens = new Set(['हाँ', 'हां', 'पक्का', 'confirm', 'yes', 'ok', 'okay', 'सती', 'हें']);
+  if (confirmPhrases.some(p => raw.includes(p)) || tokens.some(t => confirmTokens.has(t))) {
+    return {
+      type: 'CONFIRM',
+      raw,
+      spokenFeedback: 'पुष्टि की गई'
+    };
+  }
+
+  // 3. Add Money / Quick Savings (without matched member)
+  const hasAddMoneyKeyword = /(जोड़|जमा|बचत|पैसे|रुपये|रुपए|\badd\b|\bdeposit\b|\bsave\b|\bsaving\b|\bsavings\b|\bmoney\b)/i.test(raw);
+  const hasNavVerb = /(खोल|जाओ|दिखाओ|\bopen\b|\bgo\b|\bshow\b|\bpage\b|\btab\b|नेल|झीज|ᱡᱷᱤᱡ)/i.test(raw);
+  const extractedAmount = parseSpokenAmount(raw);
+  const explicitAddPhrase =
+    raw.includes('add money') ||
+    raw.includes('add saving') ||
+    raw.includes('पैसे जोड़') ||
+    raw.includes('बचत जोड़') ||
+    raw.includes('बचत दर्ज') ||
+    raw.includes('जमा कर');
+
+  if (hasAddMoneyKeyword && ((extractedAmount && extractedAmount > 0) || (explicitAddPhrase && !hasNavVerb))) {
+    return {
+      type: 'ADD_MONEY',
+      amount: extractedAmount || null,
+      member: null,
+      raw,
+      spokenFeedback: extractedAmount ? `₹${extractedAmount} बचत जोड़ने के लिए तैयार` : 'बचत राशि दर्ज करें'
+    };
+  }
+
+  // 4. Screen Navigation across 5 languages
+  if ((raw.includes('बैंक') || /\bbank\b/.test(raw)) && !raw.includes('पासबुक') && !raw.includes('passbook')) {
+    return { type: 'NAVIGATE', target: 'bank', raw, spokenFeedback: 'बैंक डैशबोर्ड खोल रहे हैं' };
+  }
+
+  if (
+    raw.includes('ckyc') || raw.includes('kyc') ||
+    raw.includes('केवाईसी') || raw.includes('सीकेवाईसी') ||
+    raw.includes('सदस्य') || /\bmembers?\b/.test(raw) ||
+    raw.includes('आधार') || raw.includes('पैन') ||
+    raw.includes('दस्तावेज') || raw.includes('दस्तावेज़') ||
+    raw.includes('सोहेद') || raw.includes('ᱥᱚᱦᱮᱫ')
+  ) {
+    return { type: 'NAVIGATE', target: 'ckyc', raw, spokenFeedback: 'सदस्य CKYC खोल रहे हैं' };
+  }
+
+  if (
+    /\bloans?\b/.test(raw) || raw.includes('ऋण') || raw.includes('कर्ज') ||
+    /(?:^|[\s,।|.!?])लोन(?:$|[\s,।|.!?])/.test(raw) || raw.includes('किस्त') || raw.includes('किश्त') ||
+    /\bemi\b/.test(raw) || /(?:^|[\s,।|.!?])रिण(?:$|[\s,।|.!?])/.test(raw) || raw.includes('ᱨᱤᱬ')
+  ) {
+    return { type: 'NAVIGATE', target: 'loans', raw, spokenFeedback: 'ऋण खाता खोल रहे हैं' };
+  }
+
+  if (
+    /\breports?\b/.test(raw) || raw.includes('रिपोर्ट') ||
+    raw.includes('पासबुक') || raw.includes('passbook') ||
+    raw.includes('हिसाब') || raw.includes('खाता') ||
+    raw.includes('स्कोर') || /\bscore\b/.test(raw) || raw.includes('रजिस्टर')
+  ) {
+    return { type: 'NAVIGATE', target: 'reports', raw, spokenFeedback: 'रिपोर्ट और पासबुक खोल रहे हैं' };
+  }
+
+  if (
+    /\bmeeting\b/.test(raw) || raw.includes('मीटिंग') || raw.includes('बैठक') ||
+    raw.includes('मितिंग') || raw.includes('दुपड़ुब') || raw.includes('ᱫᱩᱯᱲᱩᱵ') ||
+    raw.includes('बचत') || /\bsavings?\b/.test(raw) ||
+    raw.includes('हाजिरी') || /\battendance\b/.test(raw)
+  ) {
+    const isSavingsStep = raw.includes('बचत') || /\bsavings?\b/.test(raw);
+    return {
+      type: 'NAVIGATE',
+      target: 'meeting',
+      ...(isSavingsStep ? { step: 2 } : {}),
+      raw,
+      spokenFeedback: isSavingsStep ? 'साप्ताहिक बचत खोल रहे हैं' : 'साप्ताहिक बैठक खोल रहे हैं'
+    };
+  }
+
+  if (
+    /\bhome\b/.test(raw) || raw.includes('होम') || /(?:^|[\s,।|.!?])घर(?:$|[\s,।|.!?])/.test(raw) ||
+    raw.includes('मुख्य') || /\bdashboard\b/.test(raw) || raw.includes('डैशबोर्ड') ||
+    raw.includes('ओड़ाः') || raw.includes('ᱳᱲᱟᱜ')
+  ) {
+    return { type: 'NAVIGATE', target: 'home', raw, spokenFeedback: 'होम स्क्रीन खोल रहे हैं' };
+  }
+
+  // 5. Fallback to standalone amount or UNKNOWN
+  if (meetingCmd.type === 'AMOUNT_ONLY') {
+    return meetingCmd;
   }
 
   return { type: 'UNKNOWN', raw };
@@ -638,8 +809,20 @@ export function sanitizeSpokenText(text, _lang = 'hi') {
 }
 
 /**
+ * Returns the BCP-47 speech recognition / TTS locale for any app language code.
+ */
+export function getSpeechRecognitionLang(lang = 'hi') {
+  const code = String(lang || 'hi').trim().toLowerCase();
+  if (code === 'en' || code.startsWith('en-') || code.startsWith('en_')) {
+    return 'en-IN';
+  }
+  // hi, sat, ho, unr, mun -> Indian Hindi speech engine
+  return 'hi-IN';
+}
+
+/**
  * High-Reliability Text-To-Speech with Dynamic Multi-Language Selection
- * Automatically synchronizes with current app language (hi, en, sat, ho, mun)
+ * Automatically synchronizes with current app language (hi, en, sat, ho, unr, mun)
  */
 export async function speak(text, options = {}) {
   const savedLang = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_lang') : null;
@@ -707,7 +890,7 @@ export async function speak(text, options = {}) {
         selectedVoice = enIn || anyEn || null;
         if (selectedVoice) targetLang = selectedVoice.lang;
       } else {
-        // Hindi, Santhali, Ho, Mundari -> use Hindi / Indian voice
+        // Hindi, Santhali, Ho, Mundari (unr/mun) -> use Hindi / Indian voice
         const hiVoice = voices.find(v => v.lang.toLowerCase().startsWith('hi'));
         const inVoice = voices.find(v => {
           const l = v.lang.toLowerCase();
@@ -720,7 +903,16 @@ export async function speak(text, options = {}) {
 
     utterance.lang = targetLang;
     if (selectedVoice) {
-      utterance.voice = selectedVoice;
+      // Only assign real SpeechSynthesisVoice instances. In some environments
+      // (e.g. headless/test mocks) getVoices() returns plain objects, and
+      // assigning them throws a TypeError that would abort speech entirely.
+      try {
+        if (typeof SpeechSynthesisVoice === 'undefined' || selectedVoice instanceof SpeechSynthesisVoice) {
+          utterance.voice = selectedVoice;
+        }
+      } catch {
+        // Keep the lang-only fallback; native engine will pick a matching voice
+      }
     }
 
     let finished = false;
@@ -832,7 +1024,7 @@ export function startVoiceRecognition({ onResult, onError, onEnd, lang = 'hi-IN'
 
   try {
     const recognition = new SpeechRecognition();
-    recognition.lang = lang;
+    recognition.lang = String(lang || '').includes('-') ? lang : getSpeechRecognitionLang(lang);
     recognition.continuous = false;
     recognition.interimResults = false;
     recognition.maxAlternatives = 3;

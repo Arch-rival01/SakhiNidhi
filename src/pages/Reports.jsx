@@ -33,7 +33,7 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
   useEffect(() => {
     async function loadReportsData() {
       try {
-        const [mList, meetings, attendance, savings, loans, repayments, fines] = await Promise.all([
+        const [mListRaw, meetingsRaw, attendanceRaw, savingsRaw, loansRaw, repaymentsRaw, finesRaw] = await Promise.all([
           db.members.toArray(),
           db.meetings.toArray(),
           db.attendance.toArray(),
@@ -42,6 +42,21 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
           db.repayments.toArray(),
           db.fines.toArray()
         ]);
+
+        const targetGroupId = group?.id;
+        const belongsToGroup = (row) =>
+          targetGroupId == null || row.groupId == null || String(row.groupId) === String(targetGroupId);
+
+        const mList = mListRaw.filter(belongsToGroup);
+        const memberIds = new Set(mList.map((m) => m.id));
+        const meetings = meetingsRaw.filter(belongsToGroup);
+        const meetingIds = new Set(meetings.map((m) => m.id));
+        const loans = loansRaw.filter(belongsToGroup);
+        const loanIds = new Set(loans.map((l) => l.id));
+        const savings = savingsRaw.filter((s) => belongsToGroup(s) || memberIds.has(s.memberId) || meetingIds.has(s.meetingId));
+        const attendance = attendanceRaw.filter((a) => memberIds.has(a.memberId) || meetingIds.has(a.meetingId));
+        const repayments = repaymentsRaw.filter((r) => loanIds.has(r.loanId) || memberIds.has(r.memberId) || meetingIds.has(r.meetingId));
+        const fines = finesRaw.filter((f) => memberIds.has(f.memberId) || meetingIds.has(f.meetingId));
 
         setMembers(mList);
         if (mList.length > 0) setSelectedMemberId(mList[0].id);

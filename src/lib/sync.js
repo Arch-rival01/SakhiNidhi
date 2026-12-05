@@ -76,20 +76,65 @@ const tableMappers = {
       avatar_color: row.avatarColor || '#165A3E',
       active: row.active !== false,
       joined_date: row.joinedDate || new Date().toISOString(),
+      guardian_name: row.guardianName || null,
+      dob: row.dob || null,
+      gender: row.gender || null,
+      address: row.address || null,
+      village: row.village || null,
+      aadhaar_number: row.aadhaarNumber || null,
+      pan_number: row.panNumber || null,
+      has_no_pan: row.hasNoPan != null ? Boolean(row.hasNoPan) : null,
+      bank_name: row.bankName || null,
+      account_number: row.accountNumber || null,
+      ifsc_code: row.ifscCode || null,
+      photo_doc: row.photoDoc || null,
+      aadhaar_doc: row.aadhaarDoc || null,
+      pan_doc: row.panDoc || null,
+      signature_doc: row.signatureDoc || null,
+      bank_passbook_doc: row.bankPassbookDoc || null,
+      ckyc_number: row.ckycNumber || null,
+      ckyc_status: row.ckycStatus || null,
+      is_sachiv_verified: row.isSachivVerified != null ? Boolean(row.isSachivVerified) : null,
+      verified_by: row.verifiedBy || null,
+      verified_at: row.verifiedAt || null,
       synced_at: new Date().toISOString()
     }),
-    toLocal: (row) => ({
-      id: Number(row.id),
-      groupId: Number(row.group_id),
-      name: row.name,
-      phone: row.phone || '',
-      role: row.role || 'member',
-      avatarColor: row.avatar_color || '#165A3E',
-      active: row.active !== false,
-      joinedDate: row.joined_date || new Date().toISOString(),
-      synced: true,
-      syncedAt: row.synced_at || new Date().toISOString()
-    })
+    toLocal: (row) => {
+      const mapped = {
+        id: Number(row.id),
+        groupId: Number(row.group_id),
+        name: row.name,
+        synced: true,
+        syncedAt: row.synced_at || new Date().toISOString()
+      };
+      if (row.phone !== undefined && row.phone !== null) mapped.phone = row.phone;
+      if (row.role !== undefined && row.role !== null) mapped.role = row.role;
+      if (row.avatar_color !== undefined && row.avatar_color !== null) mapped.avatarColor = row.avatar_color;
+      if (row.active !== undefined && row.active !== null) mapped.active = row.active !== false;
+      if (row.joined_date !== undefined && row.joined_date !== null) mapped.joinedDate = row.joined_date;
+      if (row.guardian_name !== undefined && row.guardian_name !== null) mapped.guardianName = row.guardian_name;
+      if (row.dob !== undefined && row.dob !== null) mapped.dob = row.dob;
+      if (row.gender !== undefined && row.gender !== null) mapped.gender = row.gender;
+      if (row.address !== undefined && row.address !== null) mapped.address = row.address;
+      if (row.village !== undefined && row.village !== null) mapped.village = row.village;
+      if (row.aadhaar_number !== undefined && row.aadhaar_number !== null) mapped.aadhaarNumber = row.aadhaar_number;
+      if (row.pan_number !== undefined && row.pan_number !== null) mapped.panNumber = row.pan_number;
+      if (row.has_no_pan !== undefined && row.has_no_pan !== null) mapped.hasNoPan = Boolean(row.has_no_pan);
+      if (row.bank_name !== undefined && row.bank_name !== null) mapped.bankName = row.bank_name;
+      if (row.account_number !== undefined && row.account_number !== null) mapped.accountNumber = row.account_number;
+      if (row.ifsc_code !== undefined && row.ifsc_code !== null) mapped.ifscCode = row.ifsc_code;
+      if (row.photo_doc !== undefined && row.photo_doc !== null) mapped.photoDoc = row.photo_doc;
+      if (row.aadhaar_doc !== undefined && row.aadhaar_doc !== null) mapped.aadhaarDoc = row.aadhaar_doc;
+      if (row.pan_doc !== undefined && row.pan_doc !== null) mapped.panDoc = row.pan_doc;
+      if (row.signature_doc !== undefined && row.signature_doc !== null) mapped.signatureDoc = row.signature_doc;
+      if (row.bank_passbook_doc !== undefined && row.bank_passbook_doc !== null) mapped.bankPassbookDoc = row.bank_passbook_doc;
+      if (row.ckyc_number !== undefined && row.ckyc_number !== null) mapped.ckycNumber = row.ckyc_number;
+      if (row.ckyc_status !== undefined && row.ckyc_status !== null) mapped.ckycStatus = row.ckyc_status;
+      if (row.is_sachiv_verified !== undefined && row.is_sachiv_verified !== null) mapped.isSachivVerified = Boolean(row.is_sachiv_verified);
+      if (row.verified_by !== undefined && row.verified_by !== null) mapped.verifiedBy = row.verified_by;
+      if (row.verified_at !== undefined && row.verified_at !== null) mapped.verifiedAt = row.verified_at;
+      return mapped;
+    }
   },
   meetings: {
     toRemote: (row) => ({
@@ -146,6 +191,7 @@ const tableMappers = {
     }),
     toLocal: (row) => ({
       id: Number(row.id),
+      ...(row.group_id != null ? { groupId: Number(row.group_id) } : {}),
       meetingId: Number(row.meeting_id),
       memberId: Number(row.member_id),
       amount: Number(row.amount) || 0,
@@ -167,24 +213,28 @@ const tableMappers = {
       interest_rate: Number(row.interestRate) || 2,
       tenure_months: Number(row.tenureMonths) || 4,
       status: row.status || 'active',
-      disbursed_date: row.disbursedDate,
+      disbursed_date: row.disbursedDate || row.issuedDate || new Date().toISOString().split('T')[0],
       due_date: row.dueDate || null,
       synced_at: new Date().toISOString()
     }),
-    toLocal: (row) => ({
-      id: Number(row.id),
-      groupId: Number(row.group_id),
-      memberId: Number(row.member_id),
-      principal: Number(row.principal) || 0,
-      purpose: row.purpose || '',
-      interestRate: Number(row.interest_rate) || 2,
-      tenureMonths: Number(row.tenure_months) || 4,
-      status: row.status || 'active',
-      disbursedDate: row.disbursed_date,
-      dueDate: row.due_date || null,
-      synced: true,
-      syncedAt: row.synced_at || new Date().toISOString()
-    })
+    toLocal: (row) => {
+      const loanDate = row.disbursed_date || row.issued_date || null;
+      return {
+        id: Number(row.id),
+        groupId: Number(row.group_id),
+        memberId: Number(row.member_id),
+        principal: Number(row.principal) || 0,
+        purpose: row.purpose || '',
+        interestRate: Number(row.interest_rate) || 2,
+        tenureMonths: Number(row.tenure_months) || 4,
+        status: row.status || 'active',
+        disbursedDate: loanDate,
+        issuedDate: loanDate,
+        dueDate: row.due_date || null,
+        synced: true,
+        syncedAt: row.synced_at || new Date().toISOString()
+      };
+    }
   },
   repayments: {
     toRemote: (row) => ({
@@ -202,6 +252,7 @@ const tableMappers = {
     }),
     toLocal: (row) => ({
       id: Number(row.id),
+      ...(row.group_id != null ? { groupId: Number(row.group_id) } : {}),
       loanId: Number(row.loan_id),
       memberId: Number(row.member_id),
       meetingId: Number(row.meeting_id),
@@ -242,8 +293,8 @@ const tableMappers = {
 let syncStatusListeners = [];
 let currentSyncState = {
   isConfigured: true,
-  isOnline: typeof navigator !== 'undefined' ? navigator.onLine : true,
-  status: typeof navigator !== 'undefined' && navigator.onLine ? 'synced' : 'offline',
+  isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
+  status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'synced',
   lastSyncedAt: null,
   pendingCount: 0
 };
@@ -267,7 +318,7 @@ function notifySyncState() {
  * Guarantees cross-device synchronization without exposing database keys to client inspection.
  */
 export async function syncNow() {
-  if (typeof navigator !== 'undefined' && !navigator.onLine) {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
     notifySyncState();
     return { success: false, reason: 'Device is offline' };
@@ -337,7 +388,48 @@ export async function syncNow() {
           if (Array.isArray(remoteRows) && remoteRows.length > 0) {
             for (const remoteRow of remoteRows) {
               const localRow = tableMappers[table].toLocal(remoteRow);
-              await db[table].put(localRow);
+              const existingLocal = localRow.id != null ? await db[table].get(localRow.id) : null;
+              const cleanIncoming = Object.fromEntries(
+                Object.entries(localRow).filter(([, v]) => v !== undefined && v !== null)
+              );
+
+              if (
+                (table === 'savings' || table === 'repayments' || table === 'fines') &&
+                localRow.groupId == null &&
+                existingLocal?.groupId == null
+              ) {
+                const meeting = localRow.meetingId != null && !Number.isNaN(localRow.meetingId)
+                  ? await db.meetings.get(localRow.meetingId)
+                  : null;
+                const member = meeting?.groupId == null && localRow.memberId != null && !Number.isNaN(localRow.memberId)
+                  ? await db.members.get(localRow.memberId)
+                  : null;
+                const inferredGroupId = meeting?.groupId ?? member?.groupId;
+                if (inferredGroupId != null) {
+                  localRow.groupId = inferredGroupId;
+                  cleanIncoming.groupId = inferredGroupId;
+                }
+              }
+
+              if (existingLocal && existingLocal.synced === false) {
+                await db[table].put({
+                  ...cleanIncoming,
+                  ...existingLocal,
+                  ...(existingLocal.groupId == null && cleanIncoming.groupId != null ? { groupId: cleanIncoming.groupId } : {}),
+                  synced: false
+                });
+              } else if (existingLocal) {
+                await db[table].put({
+                  ...existingLocal,
+                  ...cleanIncoming,
+                  ...(table !== 'audit_log' ? { synced: true } : {})
+                });
+              } else {
+                const baseDefaults = table === 'members'
+                  ? { phone: '', role: 'member', avatarColor: '#165A3E', active: true, joinedDate: new Date().toISOString() }
+                  : {};
+                await db[table].put({ ...baseDefaults, ...localRow });
+              }
             }
           }
         }

@@ -1,37 +1,171 @@
 import React, { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import {
-  Download,
-  WifiOff,
-  Volume2,
-  Users,
-  CheckCircle2,
-  Smartphone,
-  Landmark,
-  ShieldCheck,
-  FileText,
-  CreditCard,
-  Sparkles,
-  Sun,
-  Moon,
-  Menu,
-  X,
-  ChevronDown,
-  Star,
-  Quote,
-  Send,
-  Lock
-} from 'lucide-react';
 import { showToast } from '../lib/toast';
-import { playChime, triggerHaptic } from '../lib/voice';
 
-// GPU-friendly Spring Transition
-const springTransition = {
-  type: 'spring',
-  stiffness: 300,
-  damping: 24,
-  mass: 0.8,
-};
+export const LOCAL_APK_URL = '/downloads/sakhinidhi.apk';
+
+export async function checkLocalApkAvailable(fetchImpl = fetch) {
+  try {
+    const res = await fetchImpl(LOCAL_APK_URL, { method: 'HEAD', cache: 'no-store' });
+    if (!res || !res.ok) return false;
+    const contentType = (res.headers?.get('content-type') || '').toLowerCase();
+    // Reject Vite dev/preview SPA fallback returning index.html with 200 OK
+    if (contentType.includes('text/html') || contentType.includes('application/xhtml')) {
+      return false;
+    }
+    const len = res.headers?.get('content-length');
+    if (len !== null && len !== undefined && Number(len) <= 0) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function tapVibrate(ms = 12) {
+  if (typeof navigator !== 'undefined' && navigator.vibrate) {
+    navigator.vibrate(ms);
+  }
+}
+
+/* Compact inline SVG icons to avoid bundling lucide-react/framer-motion on '/' */
+const IconDownload = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+    <polyline points="7 10 12 15 17 10" />
+    <line x1="12" y1="15" x2="12" y2="3" />
+  </svg>
+);
+
+const IconSmartphone = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
+    <path d="M12 18h.01" />
+  </svg>
+);
+
+const IconSun = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </svg>
+);
+
+const IconMoon = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+  </svg>
+);
+
+const IconMenu = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <line x1="4" x2="20" y1="12" y2="12" />
+    <line x1="4" x2="20" y1="6" y2="6" />
+    <line x1="4" x2="20" y1="18" y2="18" />
+  </svg>
+);
+
+const IconClose = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <line x1="18" y1="6" x2="6" y2="18" />
+    <line x1="6" y1="6" x2="18" y2="18" />
+  </svg>
+);
+
+const IconWifiOff = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 20h.01" />
+    <path d="M8.5 16.429a5 5 0 0 1 7 0" />
+    <path d="M5 12.859a10 10 0 0 1 5.17-2.69" />
+    <path d="M19 12.859a10 10 0 0 0-2.007-1.523" />
+    <path d="M2 8.82a15 15 0 0 1 4.177-2.643" />
+    <path d="M22 8.82a15 15 0 0 0-11.288-3.764" />
+    <path d="m2 2 20 20" />
+  </svg>
+);
+
+const IconVolume = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+    <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+    <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+  </svg>
+);
+
+const IconShieldCheck = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+const IconLandmark = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <line x1="3" x2="21" y1="22" y2="22" />
+    <line x1="6" x2="6" y1="18" y2="11" />
+    <line x1="10" x2="10" y1="18" y2="11" />
+    <line x1="14" x2="14" y1="18" y2="11" />
+    <line x1="18" x2="18" y1="18" y2="11" />
+    <polygon points="12 2 20 7 4 7" />
+  </svg>
+);
+
+const IconCheckCircle = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <circle cx="12" cy="12" r="10" />
+    <path d="m9 12 2 2 4-4" />
+  </svg>
+);
+
+const IconUsers = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+    <circle cx="9" cy="7" r="4" />
+    <path d="M22 21v-2a4 4 0 0 0-3-3.87" />
+    <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+  </svg>
+);
+
+const IconFileText = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" />
+    <path d="M14 2v4a2 2 0 0 0 2 2h4" />
+    <path d="M10 9H8" />
+    <path d="M16 13H8" />
+    <path d="M16 17H8" />
+  </svg>
+);
+
+const IconCreditCard = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="20" height="14" x="2" y="5" rx="2" />
+    <line x1="2" x2="22" y1="10" y2="10" />
+  </svg>
+);
+
+const IconLock = ({ className = 'w-6 h-6' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+    <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+  </svg>
+);
+
+const IconStar = ({ className = 'w-4 h-4' }) => (
+  <svg viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+  </svg>
+);
+
+const IconChevronDown = ({ className = 'w-5 h-5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="m6 9 6 6 6-6" />
+  </svg>
+);
+
+const IconSend = ({ className = 'w-3.5 h-3.5' }) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+    <path d="m22 2-7 20-4-9-9-4Z" />
+    <path d="M22 2 11 13" />
+  </svg>
+);
 
 export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret, onPreviewApp }) {
   const [activePreviewTab, setActivePreviewTab] = useState('meeting');
@@ -39,6 +173,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [newsletterEmail, setNewsletterEmail] = useState('');
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [isCheckingApk, setIsCheckingApk] = useState(false);
+  const [apkNoticeVisible, setApkNoticeVisible] = useState(false);
+  const [apkNoticeScrollSeq, setApkNoticeScrollSeq] = useState(0);
 
   // Theme toggle with localStorage persistence
   const [isDark, setIsDark] = useState(() => {
@@ -60,22 +197,54 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
     }
   }, [isDark]);
 
+  useEffect(() => {
+    if (!apkNoticeVisible || apkNoticeScrollSeq === 0) return;
+    if (typeof document === 'undefined' || typeof window === 'undefined') return;
+    const noticeEl = document.getElementById('apk-missing-notice');
+    if (!noticeEl || typeof noticeEl.scrollIntoView !== 'function') return;
+    const rect = typeof noticeEl.getBoundingClientRect === 'function'
+      ? noticeEl.getBoundingClientRect()
+      : null;
+    if (!rect || rect.top < 64 || rect.bottom > window.innerHeight) {
+      noticeEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [apkNoticeVisible, apkNoticeScrollSeq]);
+
   const toggleTheme = () => {
-    triggerHaptic('tap');
+    tapVibrate(10);
     setIsDark(prev => !prev);
   };
 
-  // Direct APK Download Handler
-  const handleDirectApkDownload = () => {
-    playChime('cash');
-    triggerHaptic('success');
-    showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
-    const link = document.createElement('a');
-    link.href = 'https://github.com/Arch-rival01/SakhiNidhi/releases/download/latest/SakhiNidhi.apk';
-    link.download = 'SakhiNidhi.apk';
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+  // Direct /downloads/sakhinidhi.apk Probe & Download Handler
+  const handleDirectApkDownload = async () => {
+    if (isCheckingApk) return;
+    setIsCheckingApk(true);
+    try {
+      const available = await checkLocalApkAvailable();
+      if (available) {
+        setApkNoticeVisible(false);
+        tapVibrate(20);
+        import('../lib/voice')
+          .then((m) => {
+            m.playChime?.('cash');
+            m.triggerHaptic?.('success');
+          })
+          .catch(() => {});
+        showToast('Android APK डाउनलोड शुरू हो रहा है...', 'success');
+        const link = document.createElement('a');
+        link.href = LOCAL_APK_URL;
+        link.download = 'SakhiNidhi.apk';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+      } else {
+        setApkNoticeVisible(true);
+        setApkNoticeScrollSeq((seq) => seq + 1);
+        showToast('लोकल APK फ़ाइल अभी उपलब्ध नहीं है (/downloads/sakhinidhi.apk)', 'info');
+      }
+    } finally {
+      setIsCheckingApk(false);
+    }
   };
 
   const handleNewsletterSubmit = (e) => {
@@ -84,7 +253,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
       showToast('कृपया एक मान्य ईमेल दर्ज करें', 'error');
       return;
     }
-    triggerHaptic('success');
+    tapVibrate(15);
     setIsSubscribed(true);
     showToast('सखीनिधि समाचार पत्र के लिए धन्यवाद!', 'success');
     setNewsletterEmail('');
@@ -99,7 +268,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
   ]);
 
   const toggleAttendance = (id) => {
-    triggerHaptic('tap');
+    tapVibrate(10);
     setMockAttendance(prev =>
       prev.map(m => (m.id === id ? { ...m, present: !m.present } : m))
     );
@@ -114,182 +283,149 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
   return (
     <div className="min-h-screen aquamorphic-bg text-slate-800 dark:text-slate-100 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-x-clip transition-colors duration-200">
       {/* 1. STICKY NAVBAR */}
-      <header className="sticky top-0 z-50 w-full bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 shadow-xs transition-colors duration-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between">
+      <header className="sticky top-0 z-50 w-full bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800 shadow-xs transition-colors duration-200">
+        <div className="max-w-7xl mx-auto px-3 sm:px-6 lg:px-8 h-16 sm:h-20 flex items-center justify-between gap-2">
           {/* Brand Logo & Title */}
-          <a href="#" className="flex items-center gap-3 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-xl p-1">
+          <a
+            href="#"
+            className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-xl p-1"
+          >
             <img
               src="/logo.png"
               alt="सखीनिधि लोगो"
-              className="w-10 h-10 sm:w-12 sm:h-12 rounded-full object-contain shrink-0 bg-white p-0.5 shadow-sm border border-emerald-600/20 group-hover:scale-105 transition-transform"
+              width="40"
+              height="40"
+              decoding="async"
+              className="w-9 h-9 sm:w-11 sm:h-11 rounded-full object-contain shrink-0 bg-white p-0.5 shadow-sm border border-emerald-600/20 group-hover:scale-105 transition-transform"
             />
-            <div className="min-w-0">
-              <div className="flex items-center gap-1.5">
-                <span className="font-black text-xl sm:text-2xl text-[#165A3E] dark:text-emerald-400 leading-none tracking-tight">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 min-w-0">
+                <span className="font-black text-lg sm:text-2xl text-[#165A3E] dark:text-emerald-400 leading-none tracking-tight truncate">
                   सखीनिधि
                 </span>
-                <span className="font-extrabold text-base sm:text-lg text-[#E8892B] dark:text-amber-400 leading-none">
+                <span className="hidden sm:inline font-extrabold text-base sm:text-lg text-[#E8892B] dark:text-amber-400 leading-none truncate">
                   (SakhiNidhi)
                 </span>
               </div>
-              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium tracking-wide">
+              <p className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 font-medium tracking-wide truncate">
                 ग्रामीण वित्तीय समावेशन • Idea Tribe 2026
               </p>
             </div>
           </a>
 
-          {/* Desktop Navigation Links (>= 768px) */}
-          <nav className="hidden md:flex items-center gap-6 lg:gap-8 font-semibold text-sm text-slate-600 dark:text-slate-300">
-            <a
-              href="#about"
-              className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-md px-1 py-0.5"
-            >
+          {/* Desktop Navigation Links (>= 1024px) */}
+          <nav className="hidden lg:flex items-center gap-6 xl:gap-8 font-semibold text-sm text-slate-600 dark:text-slate-300 shrink-0">
+            <a href="#about" className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors rounded-md px-1 py-0.5 whitespace-nowrap">
               मिशन (About)
             </a>
-            <a
-              href="#features"
-              className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-md px-1 py-0.5"
-            >
+            <a href="#features" className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors rounded-md px-1 py-0.5 whitespace-nowrap">
               सुविधाएं (Features)
             </a>
-            <a
-              href="#testimonials"
-              className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-md px-1 py-0.5"
-            >
+            <a href="#testimonials" className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors rounded-md px-1 py-0.5 whitespace-nowrap">
               अनुभव (Stories)
             </a>
-            <a
-              href="#faq"
-              className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E] rounded-md px-1 py-0.5"
-            >
+            <a href="#faq" className="hover:text-[#165A3E] dark:hover:text-emerald-400 transition-colors rounded-md px-1 py-0.5 whitespace-nowrap">
               प्रश्नोत्तरी (FAQ)
             </a>
           </nav>
 
           {/* Right Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
-            {/* Theme Toggle Button */}
+          <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
             <button
               type="button"
               onClick={toggleTheme}
-              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E]"
-              aria-label={isDark ? "Switch to light theme" : "Switch to dark theme"}
-              title={isDark ? "लाइट थीम (Light Mode)" : "डार्क थीम (Dark Mode)"}
+              className="w-9 h-9 sm:w-10 sm:h-10 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 flex items-center justify-center shrink-0 transition-colors"
+              aria-label={isDark ? 'Switch to light theme' : 'Switch to dark theme'}
+              title={isDark ? 'लाइट थीम (Light Mode)' : 'डार्क थीम (Dark Mode)'}
             >
-              {isDark ? <Sun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" /> : <Moon className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />}
+              {isDark ? <IconSun className="w-4 h-4 sm:w-5 sm:h-5 text-amber-400" /> : <IconMoon className="w-4 h-4 sm:w-5 sm:h-5 text-slate-600" />}
             </button>
 
-            {/* Launch Browser Demo */}
             <button
               type="button"
               onClick={onPreviewApp}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors"
+              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap"
             >
-              <Smartphone className="w-4 h-4" />
+              <IconSmartphone className="w-4 h-4 shrink-0" />
               <span>डेमो (Demo)</span>
             </button>
 
-            {/* Direct APK Download CTA */}
             <button
               type="button"
               onClick={handleDirectApkDownload}
-              className="inline-flex items-center gap-1.5 px-3 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-[#165A3E] to-[#1a6646] hover:from-[#0E3F2B] hover:to-[#165A3E] text-white shadow-sm hover:shadow-md transition-all active:scale-95"
+              disabled={isCheckingApk}
+              className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-[#165A3E] to-[#1a6646] hover:from-[#0E3F2B] hover:to-[#165A3E] text-white shadow-sm hover:shadow-md transition-all active:scale-95 whitespace-nowrap shrink-0"
             >
-              <Download className="w-4 h-4" />
+              <IconDownload className="w-4 h-4 shrink-0" />
               <span>डाउनलोड APK</span>
             </button>
 
-            {/* Mobile Hamburger Menu Toggle (< 768px) */}
             <button
               type="button"
-              onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
-              className="md:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E]"
+              onClick={() => setIsMobileMenuOpen(prev => !prev)}
+              className="lg:hidden w-9 h-9 rounded-xl bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 flex items-center justify-center shrink-0"
               aria-expanded={isMobileMenuOpen}
               aria-label="Toggle navigation menu"
             >
-              {isMobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
+              {isMobileMenuOpen ? <IconClose className="w-5 h-5" /> : <IconMenu className="w-5 h-5" />}
             </button>
           </div>
         </div>
 
         {/* Mobile Navigation Drawer */}
-        <AnimatePresence>
-          {isMobileMenuOpen && (
-            <motion.div
-              initial={{ opacity: 0, height: 0 }}
-              animate={{ opacity: 1, height: 'auto' }}
-              exit={{ opacity: 0, height: 0 }}
-              transition={{ duration: 0.2 }}
-              className="md:hidden border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 pt-3 pb-6 space-y-3"
-            >
-              <div className="flex flex-col space-y-2 text-base font-semibold text-slate-700 dark:text-slate-200">
-                <a
-                  href="#about"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  मिशन व प्रभाव (Mission)
-                </a>
-                <a
-                  href="#features"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  सुविधाएं (Features)
-                </a>
-                <a
-                  href="#testimonials"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  सफलता की कहानियां (Stories)
-                </a>
-                <a
-                  href="#faq"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
-                >
-                  अक्सर पूछे जाने वाले सवाल (FAQ)
-                </a>
-              </div>
+        {isMobileMenuOpen && (
+          <div className="lg:hidden border-t border-slate-200 dark:border-slate-800 bg-white/95 dark:bg-slate-900/95 backdrop-blur-md px-4 pt-3 pb-6 space-y-3 animate-fade-in">
+            <div className="flex flex-col space-y-2 text-base font-semibold text-slate-700 dark:text-slate-200">
+              <a href="#about" onClick={() => setIsMobileMenuOpen(false)} className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                मिशन व प्रभाव (Mission)
+              </a>
+              <a href="#features" onClick={() => setIsMobileMenuOpen(false)} className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                सुविधाएं (Features)
+              </a>
+              <a href="#testimonials" onClick={() => setIsMobileMenuOpen(false)} className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                सफलता की कहानियां (Stories)
+              </a>
+              <a href="#faq" onClick={() => setIsMobileMenuOpen(false)} className="px-3 py-2 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                अक्सर पूछे जाने वाले सवाल (FAQ)
+              </a>
+            </div>
 
-              <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    onPreviewApp();
-                  }}
-                  className="w-full py-2.5 rounded-xl font-bold text-sm bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center gap-2"
-                >
-                  <Smartphone className="w-4 h-4" />
-                  <span>ब्राउज़र में डेमो चलाएं (Try Web Demo)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    handleDirectApkDownload();
-                  }}
-                  className="w-full py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white flex items-center justify-center gap-2 shadow-sm"
-                >
-                  <Download className="w-4 h-4" />
-                  <span>डाउनलोड एंड्रॉइड APK (Download APK)</span>
-                </button>
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
+            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  onPreviewApp();
+                }}
+                className="w-full py-2.5 rounded-xl font-bold text-sm bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center gap-2"
+              >
+                <IconSmartphone className="w-4 h-4" />
+                <span>ब्राउज़र में डेमो चलाएं (Try Web Demo)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setIsMobileMenuOpen(false);
+                  handleDirectApkDownload();
+                }}
+                className="w-full py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white flex items-center justify-center gap-2 shadow-sm"
+              >
+                <IconDownload className="w-4 h-4" />
+                <span>डाउनलोड एंड्रॉइड APK (Download APK)</span>
+              </button>
+            </div>
+          </div>
+        )}
       </header>
 
       {/* 2. HERO SECTION */}
-      <section className="relative pt-10 sm:pt-16 pb-16 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      <section className="relative pt-8 sm:pt-16 pb-14 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
           {/* Left Column: Headline & Value Proposition */}
-          <div className="lg:col-span-7 text-center lg:text-left space-y-5 sm:space-y-6">
+          <div className="lg:col-span-7 text-center lg:text-left space-y-5 sm:space-y-6 min-w-0">
             {/* Pill Badge */}
-            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/90 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-bold shadow-2xs">
-              <span className="w-2 h-2 rounded-full bg-[#E8892B] animate-pulse" />
+            <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/90 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-bold shadow-2xs">
+              <span className="w-2 h-2 rounded-full bg-[#E8892B] shrink-0" />
               <span>🇮🇳 Idea Tribe 2026 • Rural Women Financial Inclusion</span>
             </div>
 
@@ -301,24 +437,25 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                   Rural Women SHGs
                 </span>
               </h1>
-              <p className="text-xl sm:text-2xl font-bold text-[#E8892B] dark:text-amber-400">
+              <p className="text-lg sm:text-2xl font-bold text-[#E8892B] dark:text-amber-400">
                 ग्रामीण महिला सखी मंडलों का डिजिटल बहीखाता
               </p>
             </div>
 
             {/* Supporting Description */}
-            <p className="text-base sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
+            <p className="text-sm sm:text-lg text-slate-600 dark:text-slate-300 max-w-2xl mx-auto lg:mx-0 leading-relaxed">
               100% ऑफ़लाइन कार्यप्रणाली, 5 स्थानीय भाषाओं (संथाली ओल चिकी, हो, मुंडारी, हिंदी, अंग्रेजी) में आवाज सहायता, तथा नाबार्ड एवं बैंक क्रेडिट लिंकेज हेतु पारदर्शी स्वचालित बहीखाता प्रणाली। शून्य सर्वर लागत, शत-प्रतिशत वित्तीय स्वायत्तता।
             </p>
 
             {/* 2 Primary CTA Buttons */}
-            <div className="flex flex-col sm:flex-row items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2">
               <button
                 type="button"
                 onClick={handleDirectApkDownload}
+                disabled={isCheckingApk}
                 className="w-full sm:w-auto px-6 py-3.5 rounded-2xl text-base font-black bg-gradient-to-r from-[#E8892B] to-[#d97706] hover:from-[#d97706] hover:to-[#b45309] text-white shadow-lg shadow-amber-500/25 flex items-center justify-center gap-2.5 transition-all transform hover:-translate-y-0.5 active:translate-y-0"
               >
-                <Download className="w-5 h-5 stroke-[2.5]" />
+                <IconDownload className="w-5 h-5 shrink-0" />
                 <span>Download Android APK</span>
               </button>
               <button
@@ -326,53 +463,94 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 onClick={onPreviewApp}
                 className="w-full sm:w-auto px-6 py-3.5 rounded-2xl text-base font-bold bg-white dark:bg-slate-800 text-[#165A3E] dark:text-emerald-400 border-2 border-[#165A3E]/30 dark:border-emerald-700/50 hover:bg-emerald-50 dark:hover:bg-slate-700 shadow-sm flex items-center justify-center gap-2.5 transition-all"
               >
-                <Smartphone className="w-5 h-5" />
+                <IconSmartphone className="w-5 h-5 shrink-0" />
                 <span>Try Demo in Browser</span>
               </button>
             </div>
 
+            {/* In-Page Notice when /downloads/sakhinidhi.apk is not locally generated */}
+            {apkNoticeVisible && (
+              <div
+                id="apk-missing-notice"
+                role="alert"
+                data-testid="apk-missing-notice"
+                className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/60 border-2 border-amber-300 dark:border-amber-700 text-left shadow-md space-y-2.5 animate-fade-in"
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="font-extrabold text-sm text-amber-950 dark:text-amber-200">
+                    लोकल APK फ़ाइल अभी उपलब्ध नहीं है (APK Binary Not Generated Yet)
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setApkNoticeVisible(false)}
+                    aria-label="Dismiss APK notice"
+                    className="text-amber-800 dark:text-amber-300 hover:text-amber-950 font-bold text-xs px-1.5 py-0.5 rounded shrink-0"
+                  >
+                    ✕
+                  </button>
+                </div>
+                <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
+                  सीधे डाउनलोड पथ <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/70 font-mono">/downloads/sakhinidhi.apk</code> पर अभी APK बिल्ड मौजूद नहीं है। आप नीचे दिए बटन से तुरंत ब्राउज़र डेमो चला सकती हैं।
+                </p>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={onPreviewApp}
+                    className="px-3.5 py-2 rounded-xl bg-[#165A3E] hover:bg-[#0E3F2B] text-white text-xs font-bold transition-colors"
+                  >
+                    Try Demo in Browser
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setApkNoticeVisible(false)}
+                    className="px-3 py-2 rounded-xl bg-amber-200/70 dark:bg-amber-900/60 text-amber-950 dark:text-amber-200 text-xs font-bold"
+                  >
+                    बंद करें (Dismiss)
+                  </button>
+                </div>
+              </div>
+            )}
+
             {/* Trust Badges */}
-            <div className="pt-4 flex flex-wrap items-center justify-center lg:justify-start gap-4 sm:gap-6 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+            <div className="pt-3 flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-6 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-1.5">
-                <WifiOff className="w-4 h-4 text-[#165A3E] dark:text-emerald-400" />
+                <IconWifiOff className="w-4 h-4 text-[#165A3E] dark:text-emerald-400 shrink-0" />
                 <span>100% Offline Dexie</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Volume2 className="w-4 h-4 text-[#E8892B] dark:text-amber-400" />
+                <IconVolume className="w-4 h-4 text-[#E8892B] dark:text-amber-400 shrink-0" />
                 <span>5 Dialect Voice Assist</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <IconShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                 <span>Triple Confirmation</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <Landmark className="w-4 h-4 text-blue-600 dark:text-blue-400" />
+                <IconLandmark className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>NABARD Ready</span>
               </div>
             </div>
           </div>
 
-          {/* Right Column: Realistic Interactive Smartphone Mockup */}
+          {/* Right Column: Interactive Smartphone Mockup */}
           <div className="lg:col-span-5 flex justify-center w-full min-w-0">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={springTransition}
-              className="relative w-full max-w-[320px] sm:max-w-[360px] bg-slate-900 p-3 sm:p-3.5 rounded-[44px] shadow-2xl border-4 border-slate-800 ring-2 ring-slate-700/40 mx-auto"
-            >
+            <div className="relative w-full max-w-[320px] sm:max-w-[360px] bg-slate-900 p-3 sm:p-3.5 rounded-[40px] shadow-2xl border-4 border-slate-800 ring-2 ring-slate-700/40 mx-auto">
               {/* Phone Speaker & Notch */}
               <div className="w-24 h-4 bg-slate-800 rounded-full mx-auto mb-2 flex items-center justify-center">
                 <div className="w-10 h-1 bg-slate-700 rounded-full" />
               </div>
 
               {/* Phone Screen Container */}
-              <div className="bg-[#F8F9FA] dark:bg-slate-950 rounded-[32px] overflow-hidden border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-left pt-3 pb-3">
+              <div className="bg-[#F8F9FA] dark:bg-slate-950 rounded-[28px] overflow-hidden border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-left pt-3 pb-3">
                 {/* Phone Header Bar with Official Logo */}
-                <div className="bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white px-3.5 py-2.5 flex items-center justify-between">
+                <div className="bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <img
                       src="/logo.png"
                       alt="Logo"
+                      width="28"
+                      height="28"
+                      decoding="async"
                       className="w-7 h-7 rounded-full object-contain shrink-0 bg-white p-0.5 shadow-xs"
                     />
                     <div className="min-w-0">
@@ -380,7 +558,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                       <div className="text-[9px] text-emerald-200 mt-0.5 truncate">सुंदरनगर • 12 सदस्य</div>
                     </div>
                   </div>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse shrink-0" title="Offline Active" />
+                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Offline Active" />
                 </div>
 
                 {/* Mockup Interactive Tab Switcher */}
@@ -389,29 +567,31 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                     <button
                       type="button"
                       onClick={() => setActivePreviewTab('meeting')}
-                      className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
                         activePreviewTab === 'meeting'
                           ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
                           : 'hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      बैठक (Meeting)
+                      <span className="sm:hidden">बैठक</span>
+                      <span className="hidden sm:inline">बैठक (Meeting)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActivePreviewTab('loans')}
-                      className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
                         activePreviewTab === 'loans'
                           ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
                           : 'hover:text-slate-900 dark:hover:text-white'
                       }`}
                     >
-                      ऋण (Loans)
+                      <span className="sm:hidden">ऋण</span>
+                      <span className="hidden sm:inline">ऋण (Loans)</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setActivePreviewTab('ckyc')}
-                      className={`flex-1 py-1.5 rounded-lg text-center transition-all ${
+                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
                         activePreviewTab === 'ckyc'
                           ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
                           : 'hover:text-slate-900 dark:hover:text-white'
@@ -424,14 +604,13 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                   {/* Tab 1: Meeting Preview */}
                   {activePreviewTab === 'meeting' && (
                     <div className="space-y-2.5 animate-fade-in">
-                      {/* Fund Balance Card */}
                       <div className="bg-gradient-to-br from-[#165A3E] to-[#0E3F2B] text-white p-3 rounded-2xl shadow-sm">
-                        <div className="flex justify-between items-start">
-                          <div>
+                        <div className="flex justify-between items-start gap-2">
+                          <div className="min-w-0">
                             <span className="text-[10px] text-emerald-200 font-bold uppercase tracking-wider">समूह बचत कोष (Fund)</span>
                             <div className="text-xl font-black mt-0.5">₹48,500</div>
                           </div>
-                          <span className="text-[9px] bg-emerald-700/80 px-2 py-0.5 rounded-full font-bold">100% ऑडिटेड</span>
+                          <span className="text-[9px] bg-emerald-700/80 px-2 py-0.5 rounded-full font-bold shrink-0">100% ऑडिटेड</span>
                         </div>
                         <div className="mt-2 pt-2 border-t border-emerald-600/50 flex justify-between text-[10px] text-emerald-100">
                           <span>आज की वसूली: ₹{totalCollected}</span>
@@ -439,32 +618,31 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                         </div>
                       </div>
 
-                      {/* Interactive Member Attendance Roll Call */}
                       <div className="space-y-1.5">
-                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex justify-between">
-                          <span>हाजिरी व ₹100 साप्ताहिक बचत</span>
-                          <span className="text-emerald-600 dark:text-emerald-400">टैप कर हाजिरी बदलें</span>
+                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex justify-between gap-2">
+                          <span className="truncate">हाजिरी व ₹100 बचत</span>
+                          <span className="text-emerald-600 dark:text-emerald-400 shrink-0">टैप कर बदलें</span>
                         </div>
                         {mockAttendance.map(member => (
                           <button
                             key={member.id}
                             type="button"
                             onClick={() => toggleAttendance(member.id)}
-                            className={`w-full flex items-center justify-between p-2 rounded-xl text-left border transition-all ${
+                            className={`w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left border transition-all ${
                               member.present
                                 ? 'bg-white dark:bg-slate-900 border-emerald-300 dark:border-emerald-700 shadow-2xs'
                                 : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 opacity-60'
                             }`}
                           >
-                            <div className="flex items-center gap-2">
-                              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold ${
+                            <div className="flex items-center gap-2 min-w-0">
+                              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
                                 member.present ? 'bg-emerald-100 text-[#165A3E]' : 'bg-slate-200 text-slate-500'
                               }`}>
                                 {member.name.charAt(0)}
                               </div>
-                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200">{member.name}</span>
+                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{member.name}</span>
                             </div>
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
                               member.present ? 'bg-emerald-100 text-[#165A3E]' : 'bg-slate-200 text-slate-600'
                             }`}>
                               {member.present ? `+₹${member.savings} जमा` : 'अनुपस्थित'}
@@ -479,19 +657,18 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                   {activePreviewTab === 'loans' && (
                     <div className="space-y-2.5 animate-fade-in">
                       <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2">
-                        <div className="flex justify-between items-start">
+                        <div className="flex justify-between items-start gap-2">
                           <div>
                             <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">सक्रिय ऋण (Active Loan)</span>
                             <div className="text-lg font-black text-[#165A3E] dark:text-emerald-400">₹12,000</div>
                           </div>
-                          <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full">
+                          <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full shrink-0">
                             2% ब्याज
                           </span>
                         </div>
                         <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
                           उद्देश्य: <span className="font-bold">मुर्गी पालन व्यवसाय (पार्वती हेम्ब्रम)</span>
                         </div>
-                        {/* Progress Bar */}
                         <div className="space-y-1">
                           <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
                             <span>8/10 किश्तें चुकता</span>
@@ -503,12 +680,12 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                         </div>
                       </div>
 
-                      <div className="bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center justify-between text-xs">
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-                          <span className="font-bold text-[#165A3E] dark:text-emerald-300">अगली किश्त: ₹1,240</span>
+                      <div className="bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2 text-xs">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <IconCheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                          <span className="font-bold text-[#165A3E] dark:text-emerald-300 truncate">अगली किश्त: ₹1,240</span>
                         </div>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400">28 नवंबर</span>
+                        <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">28 नवंबर</span>
                       </div>
                     </div>
                   )}
@@ -518,7 +695,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                     <div className="space-y-2.5 animate-fade-in">
                       <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 text-center">
                         <div className="inline-flex p-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-400 mx-auto">
-                          <ShieldCheck className="w-8 h-8" />
+                          <IconShieldCheck className="w-8 h-8" />
                         </div>
                         <div>
                           <div className="text-sm font-black text-slate-900 dark:text-white">केन्द्रीय CKYC सत्यापित</div>
@@ -539,13 +716,13 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                   )}
                 </div>
               </div>
-            </motion.div>
+            </div>
           </div>
         </div>
       </section>
 
       {/* 3. IMPACT & MISSION STATS SECTION */}
-      <section id="about" className="py-12 sm:py-16 bg-white/70 dark:bg-slate-900/70 border-y border-slate-200/80 dark:border-slate-800 transition-colors duration-200">
+      <section id="about" className="py-12 sm:py-16 bg-white/75 dark:bg-slate-900/75 border-y border-slate-200/80 dark:border-slate-800 transition-colors duration-200">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-12">
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white">
@@ -556,27 +733,27 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-6">
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
-              <div className="text-2xl sm:text-4xl font-black text-[#165A3E] dark:text-emerald-400">3.2 Lakh+</div>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-6">
+            <div className="p-4 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
+              <div className="text-xl sm:text-4xl font-black text-[#165A3E] dark:text-emerald-400">3.2 Lakh+</div>
               <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">Tribal SHGs</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">झारखंड में सक्रिय स्वयं सहायता समूह</div>
             </div>
 
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
-              <div className="text-2xl sm:text-4xl font-black text-[#E8892B] dark:text-amber-400">35 Lakh+</div>
+            <div className="p-4 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
+              <div className="text-xl sm:text-4xl font-black text-[#E8892B] dark:text-amber-400">35 Lakh+</div>
               <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">Women Members</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">साप्ताहिक बचत व आजीविका से जुड़ी महिलाएं</div>
             </div>
 
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
-              <div className="text-2xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">₹0</div>
+            <div className="p-4 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
+              <div className="text-xl sm:text-4xl font-black text-emerald-600 dark:text-emerald-400">₹0</div>
               <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">Zero Server Cost</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">100% ऑन-डिवाइस ऑफ़लाइन इंडेक्स्डडीबी</div>
             </div>
 
-            <div className="p-5 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
-              <div className="text-2xl sm:text-4xl font-black text-blue-600 dark:text-blue-400">100 / 100</div>
+            <div className="p-4 sm:p-6 rounded-2xl bg-[#F8FAFC] dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700/60 text-center space-y-1 card-shadow">
+              <div className="text-xl sm:text-4xl font-black text-blue-600 dark:text-blue-400">100 / 100</div>
               <div className="text-xs sm:text-sm font-bold text-slate-800 dark:text-slate-200">NABARD Credit Score</div>
               <div className="text-[11px] text-slate-500 dark:text-slate-400">6-पैरामीटर बैंक लिंकेज स्कोरिंग</div>
             </div>
@@ -585,25 +762,23 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
       </section>
 
       {/* 4. FEATURES SECTION (6 Responsive Capability Cards) */}
-      <section id="features" className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
+      <section id="features" className="py-14 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-300 text-xs font-bold mb-3">
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>सशक्त तकनीक</span>
+            <span>✨ सशक्त तकनीक</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+          <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             ग्रामीण महिला सखी मंडलों के लिए 6 प्रमुख सुविधाएं
           </h2>
-          <p className="text-slate-600 dark:text-slate-300 text-base mt-3">
+          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base mt-3">
             Every feature is designed from first principles for zero-connectivity rural environments
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 sm:gap-8">
-          {/* Card 1: Group Savings */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <Users className="w-6 h-6" />
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 sm:gap-8">
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-100 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-400 flex items-center justify-center mb-5">
+              <IconUsers className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               साप्ताहिक समूह बचत (Group Savings)
@@ -613,10 +788,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          {/* Card 2: Transparent Digital Ledger */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/80 text-[#E8892B] dark:text-amber-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <FileText className="w-6 h-6" />
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-amber-100 dark:bg-amber-950/80 text-[#E8892B] dark:text-amber-400 flex items-center justify-center mb-5">
+              <IconFileText className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               पारदर्शी डिजिटल बहीखाता (Digital Ledger)
@@ -626,10 +800,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          {/* Card 3: Voice-Guided Assist */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <Volume2 className="w-6 h-6" />
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-blue-100 dark:bg-blue-950/80 text-blue-600 dark:text-blue-400 flex items-center justify-center mb-5">
+              <IconVolume className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               5 भाषाओं में आवाज सहायता (Voice Assist)
@@ -639,10 +812,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          {/* Card 4: Instant Micro-loans */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-purple-100 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <CreditCard className="w-6 h-6" />
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-purple-100 dark:bg-purple-950/80 text-purple-600 dark:text-purple-400 flex items-center justify-center mb-5">
+              <IconCreditCard className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               त्वरित सूक्ष्म ऋण व किश्तें (Micro-Loans & EMI)
@@ -652,10 +824,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          {/* Card 5: Offline CKYC */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-teal-100 dark:bg-teal-950/80 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <Landmark className="w-6 h-6" />
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-teal-100 dark:bg-teal-950/80 text-teal-600 dark:text-teal-400 flex items-center justify-center mb-5">
+              <IconLandmark className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               ऑफलाइन CKYC व बैंक लिंकेज (CKYC Portal)
@@ -665,10 +836,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             </p>
           </div>
 
-          {/* Card 6: Tamper-Evident Security */}
-          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all group">
-            <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-5 group-hover:scale-110 transition-transform">
-              <Lock className="w-6 h-6" />
+          <div className="p-6 sm:p-8 rounded-3xl bg-white dark:bg-slate-800/90 border border-slate-200/90 dark:border-slate-700/80 card-shadow hover:card-elevated transition-all">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 dark:bg-rose-950/80 text-rose-600 dark:text-rose-400 flex items-center justify-center mb-5">
+              <IconLock className="w-6 h-6" />
             </div>
             <h3 className="text-xl font-bold text-slate-900 dark:text-white mb-2">
               छेड़छाड़-मुक्त सुरक्षा (Tamper-Evident Audit)
@@ -680,19 +850,15 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
         </div>
       </section>
 
-      {/* 5. TESTIMONIALS SECTION (3 Authentic Rural Women Entrepreneurs) */}
-      <section id="testimonials" className="py-16 sm:py-24 bg-emerald-950 text-white relative overflow-hidden">
-        {/* Subtle decorative glow */}
-        <div className="absolute top-0 right-0 w-96 h-96 bg-emerald-600/10 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute bottom-0 left-0 w-96 h-96 bg-amber-500/10 rounded-full blur-3xl pointer-events-none" />
-
+      {/* 5. TESTIMONIALS SECTION */}
+      <section id="testimonials" className="py-14 sm:py-24 bg-emerald-950 text-white relative overflow-hidden">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
-          <div className="text-center max-w-3xl mx-auto mb-12 sm:mb-16">
+          <div className="text-center max-w-3xl mx-auto mb-10 sm:mb-16">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-800/70 text-emerald-200 text-xs font-bold mb-3 border border-emerald-700">
-              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
+              <IconStar className="w-3.5 h-3.5 text-amber-400" />
               <span>सच्ची सफलता की कहानियां</span>
             </div>
-            <h2 className="text-3xl sm:text-4xl font-black tracking-tight">
+            <h2 className="text-2xl sm:text-4xl font-black tracking-tight">
               ग्रामीण दीदियों की जुबानी, सखीनिधि की कहानी
             </h2>
             <p className="text-emerald-200 text-sm sm:text-base mt-2">
@@ -701,15 +867,13 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 sm:gap-8">
-            {/* Testimonial 1: Meena Devi */}
             <div className="bg-emerald-900/60 border border-emerald-700/60 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="flex items-center gap-1 text-amber-400 mb-4">
                   {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
+                    <IconStar key={i} className="w-4 h-4 text-amber-400" />
                   ))}
                 </div>
-                <Quote className="w-8 h-8 text-emerald-600 mb-3 opacity-60" />
                 <p className="text-emerald-100 text-sm sm:text-base leading-relaxed italic mb-6">
                   "पहले कागजी बहीखाते में गलतियों के कारण समूह में बहस होती थी। सखीनिधि के ऑडियो बोलने और पारदर्शी रजिस्टर से अब हर दीदी का विश्वास पक्का हो गया है।"
                 </p>
@@ -724,15 +888,13 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               </div>
             </div>
 
-            {/* Testimonial 2: Sunita Patel */}
             <div className="bg-emerald-900/60 border border-emerald-700/60 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="flex items-center gap-1 text-amber-400 mb-4">
                   {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
+                    <IconStar key={i} className="w-4 h-4 text-amber-400" />
                   ))}
                 </div>
-                <Quote className="w-8 h-8 text-emerald-600 mb-3 opacity-60" />
                 <p className="text-emerald-100 text-sm sm:text-base leading-relaxed italic mb-6">
                   "बिना इंटरनेट के भी हमारे तोले में बैठक आसानी से हो जाती है। जब बैंक मैनेजर ने हमारा डिजिटल CKYC और क्रेडिट स्कोर देखा, तो 2 लाख का लोन 48 घंटे में मिल गया।"
                 </p>
@@ -747,15 +909,13 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               </div>
             </div>
 
-            {/* Testimonial 3: Lakshmi Bai */}
             <div className="bg-emerald-900/60 border border-emerald-700/60 rounded-3xl p-6 sm:p-8 flex flex-col justify-between shadow-xl">
               <div>
                 <div className="flex items-center gap-1 text-amber-400 mb-4">
                   {[...Array(5)].map((_, i) => (
-                    <Star key={i} className="w-4 h-4 fill-amber-400" />
+                    <IconStar key={i} className="w-4 h-4 text-amber-400" />
                   ))}
                 </div>
-                <Quote className="w-8 h-8 text-emerald-600 mb-3 opacity-60" />
                 <p className="text-emerald-100 text-sm sm:text-base leading-relaxed italic mb-6">
                   "संथाली (ओल चिकी) में आवाज सुनकर हमारी उन दीदियों को भी सब समझ आता है जो पढ़ना-लिखना नहीं जानतीं। अब हमें किसी बाहरी मुंशी की जरूरत नहीं है।"
                 </p>
@@ -774,15 +934,15 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
       </section>
 
       {/* 6. FAQ ACCORDION SECTION */}
-      <section id="faq" className="py-16 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
-        <div className="text-center mb-12 sm:mb-16">
+      <section id="faq" className="py-14 sm:py-24 px-4 sm:px-6 lg:px-8 max-w-4xl mx-auto">
+        <div className="text-center mb-10 sm:mb-16">
           <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-300 text-xs font-bold mb-3">
             <span>प्रश्नोत्तरी</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
+          <h2 className="text-2xl sm:text-4xl font-black text-slate-900 dark:text-white tracking-tight">
             अक्सर पूछे जाने वाले सवाल (FAQ)
           </h2>
-          <p className="text-slate-600 dark:text-slate-300 text-base mt-2">
+          <p className="text-slate-600 dark:text-slate-300 text-sm sm:text-base mt-2">
             Common questions answered for SHG leaders, bookkeepers, and bank officers
           </p>
         </div>
@@ -790,24 +950,24 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
         <div className="space-y-4">
           {[
             {
-              q: "क्या सखीनिधि चलाने के लिए इंटरनेट की आवश्यकता है? (Does SakhiNidhi require internet?)",
-              a: "नहीं, सखीनिधि 100% ऑफ़लाइन काम करती है। साप्ताहिक बैठक, बचत जमा, हाजिरी, और ऋण वितरण जैसी सभी गतिविधियां बिना इंटरनेट के सीधे फोन के लोकल डेटाबेस (Dexie IndexedDB / SQLite) में दर्ज होती हैं। इंटरनेट मिलने पर ऐप ऑटो-बैकअप सुरक्षित कर लेता है।"
+              q: 'क्या सखीनिधि चलाने के लिए इंटरनेट की आवश्यकता है? (Does SakhiNidhi require internet?)',
+              a: 'नहीं, सखीनिधि 100% ऑफ़लाइन काम करती है। साप्ताहिक बैठक, बचत जमा, हाजिरी, और ऋण वितरण जैसी सभी गतिविधियां बिना इंटरनेट के सीधे फोन के लोकल डेटाबेस (Dexie IndexedDB / SQLite) में दर्ज होती हैं। इंटरनेट मिलने पर ऐप ऑटो-बैकअप सुरक्षित कर लेता है।'
             },
             {
-              q: "आवाज (Audio Guidance) किन-किन भाषाओं में उपलब्ध है? (Supported languages?)",
-              a: "सखीनिधि 5 स्थानीय भाषाओं में पूर्ण ऑडियो सहायता प्रदान करती है: संथाली (ओल चिकी), हो, मुंडारी, हिंदी, और अंग्रेजी। स्क्रीन पर हर टैप पर स्पष्ट आवाज में राशि और नाम बोलकर सुनाया जाता है।"
+              q: 'आवाज (Audio Guidance) किन-किन भाषाओं में उपलब्ध है? (Supported languages?)',
+              a: 'सखीनिधि 5 स्थानीय भाषाओं में पूर्ण ऑडियो सहायता प्रदान करती है: संथाली (ओल चिकी), हो, मुंडारी, हिंदी, और अंग्रेजी। स्क्रीन पर हर टैप पर स्पष्ट आवाज में राशि और नाम बोलकर सुनाया जाता है।'
             },
             {
-              q: "क्या हमारा वित्तीय डेटा पूरी तरह सुरक्षित है? (Is data safe?)",
-              a: "हाँ, पूरी तरह। आपका डेटा किसी भी असुरक्षित सर्वर पर नहीं जाता। सभी रिकॉर्ड्स एन्क्रिप्टेड रहते हैं और प्रत्येक प्रविष्टि का क्रिप्टोग्राफिक ऑडिट ट्रेल बनता है, जिससे कोई भी व्यक्ति पुराने आंकड़ों में छेड़छाड़ नहीं कर सकता।"
+              q: 'क्या हमारा वित्तीय डेटा पूरी तरह सुरक्षित है? (Is data safe?)',
+              a: 'हाँ, पूरी तरह। आपका डेटा किसी भी असुरक्षित सर्वर पर नहीं जाता। सभी रिकॉर्ड्स एन्क्रिप्टेड रहते हैं और प्रत्येक प्रविष्टि का क्रिप्टोग्राफिक ऑडिट ट्रेल बनता है, जिससे कोई भी व्यक्ति पुराने आंकड़ों में छेड़छाड़ नहीं कर सकता।'
             },
             {
-              q: "बैंक क्रेडिट लिंकेज और NABARD स्कोर कैसे काम करता है? (Credit scoring?)",
-              a: "ऐप नियमित बैठकों, 100% उपस्थिति, समय पर बचत और ऋण चुकाने के आधार पर 6-पैरामीटर नाबार्ड क्रेडिट स्कोर (0 से 100) तैयार करता है। बैंक शाखा प्रबंधक इस डिजिटल स्कोर को देखकर तुरंत सीसीएल (Cash Credit Limit) स्वीकृत करते हैं।"
+              q: 'बैंक क्रेडिट लिंकेज और NABARD स्कोर कैसे काम करता है? (Credit scoring?)',
+              a: 'ऐप नियमित बैठकों, 100% उपस्थिति, समय पर बचत और ऋण चुकाने के आधार पर 6-पैरामीटर नाबार्ड क्रेडिट स्कोर (0 से 100) तैयार करता है। बैंक शाखा प्रबंधक इस डिजिटल स्कोर को देखकर तुरंत सीसीएल (Cash Credit Limit) स्वीकृत करते हैं।'
             },
             {
-              q: "क्या हम पासबुक और रिपोर्ट प्रिंट या शेयर कर सकते हैं? (Passbook exports?)",
-              a: "हाँ, मात्र एक क्लिक में सम्पूर्ण पासबुक, त्रैमासिक ऑडिट शीट, और ऋण विवरण का पीडीएफ तैयार किया जा सकता है। प्रत्येक रिपोर्ट पर एक सत्यापन क्यूआर कोड होता है जिसे बैंक या पंचायत में प्रस्तुत किया जा सकता है।"
+              q: 'क्या हम पासबुक और रिपोर्ट प्रिंट या शेयर कर सकते हैं? (Passbook exports?)',
+              a: 'हाँ, मात्र एक क्लिक में सम्पूर्ण पासबुक, त्रैमासिक ऑडिट शीट, और ऋण विवरण का पीडीएफ तैयार किया जा सकता है। प्रत्येक रिपोर्ट पर एक सत्यापन क्यूआर कोड होता है जिसे बैंक या पंचायत में प्रस्तुत किया जा सकता है।'
             }
           ].map((faq, index) => {
             const isOpen = openFaqIndex === index;
@@ -819,69 +979,62 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 <button
                   type="button"
                   onClick={() => setOpenFaqIndex(isOpen ? null : index)}
-                  className="w-full px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between text-left font-bold text-slate-900 dark:text-white text-base sm:text-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E]"
+                  className="w-full px-4 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-3 text-left font-bold text-slate-900 dark:text-white text-sm sm:text-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-[#165A3E]"
                   aria-expanded={isOpen}
                 >
-                  <span className="pr-4">{faq.q}</span>
-                  <ChevronDown
+                  <span className="min-w-0">{faq.q}</span>
+                  <IconChevronDown
                     className={`w-5 h-5 text-slate-500 transition-transform duration-200 shrink-0 ${
-                      isOpen ? 'transform rotate-180 text-[#165A3E] dark:text-emerald-400' : ''
+                      isOpen ? 'rotate-180 text-[#165A3E] dark:text-emerald-400' : ''
                     }`}
                   />
                 </button>
-                <AnimatePresence>
-                  {isOpen && (
-                    <motion.div
-                      initial={{ opacity: 0, height: 0 }}
-                      animate={{ opacity: 1, height: 'auto' }}
-                      exit={{ opacity: 0, height: 0 }}
-                      transition={{ duration: 0.2 }}
-                      className="px-5 sm:px-6 pb-5 text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3"
-                    >
-                      {faq.a}
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {isOpen && (
+                  <div className="px-4 sm:px-6 pb-5 text-slate-600 dark:text-slate-300 text-sm sm:text-base leading-relaxed border-t border-slate-100 dark:border-slate-800 pt-3 animate-fade-in">
+                    {faq.a}
+                  </div>
+                )}
               </div>
             );
           })}
         </div>
       </section>
 
-      {/* 7. HIGH-CONVERSION CTA BANNER */}
-      <section className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="bg-gradient-to-r from-[#165A3E] via-[#124831] to-[#0E3F2B] rounded-3xl p-8 sm:p-12 lg:p-16 text-white text-center shadow-xl relative overflow-hidden">
+      {/* 7. TRY DEMO IN BROWSER & DIRECT DOWNLOAD BANNER */}
+      <section id="try-demo" className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+        <div className="bg-gradient-to-r from-[#165A3E] via-[#124831] to-[#0E3F2B] rounded-3xl p-6 sm:p-12 lg:p-16 text-white text-center shadow-xl relative overflow-hidden">
           <div className="relative z-10 max-w-3xl mx-auto space-y-6">
             <span className="inline-block px-3.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30">
               100% Free & Open Source
             </span>
-            <h2 className="text-3xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
+            <h2 className="text-2xl sm:text-4xl md:text-5xl font-black tracking-tight leading-tight">
               अपने सखी मंडल को आज ही डिजिटल और आत्मनिर्भर बनाएं
             </h2>
-            <p className="text-emerald-100 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
+            <p className="text-emerald-100 text-sm sm:text-lg max-w-2xl mx-auto leading-relaxed">
               Join thousands of rural women across Jharkhand who manage their SHG finances with transparency, pride, and zero internet dependency.
             </p>
 
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-4 pt-2">
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 pt-2">
               <button
                 type="button"
                 onClick={handleDirectApkDownload}
-                className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base font-black bg-[#E8892B] hover:bg-[#d97706] text-white shadow-lg flex items-center justify-center gap-2.5 transition-all transform hover:-translate-y-0.5 active:translate-y-0"
+                disabled={isCheckingApk}
+                className="w-full sm:w-auto px-7 py-4 rounded-2xl text-base font-black bg-[#E8892B] hover:bg-[#d97706] text-white shadow-lg flex items-center justify-center gap-2.5 transition-all"
               >
-                <Download className="w-5 h-5 stroke-[2.5]" />
+                <IconDownload className="w-5 h-5 shrink-0" />
                 <span>डाउनलोड एंड्रॉइड APK</span>
               </button>
               <button
                 type="button"
                 onClick={onPreviewApp}
-                className="w-full sm:w-auto px-8 py-4 rounded-2xl text-base font-bold bg-white/10 hover:bg-white/20 text-white border border-white/25 flex items-center justify-center gap-2.5 transition-all"
+                className="w-full sm:w-auto px-7 py-4 rounded-2xl text-base font-bold bg-white/15 hover:bg-white/25 text-white border border-white/30 flex items-center justify-center gap-2.5 transition-all"
               >
-                <Smartphone className="w-5 h-5" />
-                <span>ब्राउज़र में डेमो देखें (Try Demo)</span>
+                <IconSmartphone className="w-5 h-5 shrink-0" />
+                <span>Try Demo in Browser (ब्राउज़र में डेमो देखें)</span>
               </button>
             </div>
 
-            <div className="pt-2 text-xs text-emerald-200/80 flex flex-wrap items-center justify-center gap-4 font-semibold">
+            <div className="pt-2 text-xs text-emerald-200/80 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 font-semibold">
               <span>✓ 100% नि:शुल्क</span>
               <span>✓ शून्य मासिक शुल्क</span>
               <span>✓ शून्य सर्वर लागत</span>
@@ -892,18 +1045,22 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
       </section>
 
       {/* 8. MULTI-COLUMN COMPREHENSIVE FOOTER */}
-      <footer className="bg-slate-900 text-slate-400 text-sm border-t border-slate-800 pt-16 pb-12 transition-colors">
+      <footer className="bg-slate-900 text-slate-400 text-sm border-t border-slate-800 pt-14 pb-10 transition-colors">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-10 pb-12 border-b border-slate-800">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-8 sm:gap-10 pb-10 border-b border-slate-800">
             {/* Col 1 & 2: Brand & Mission */}
-            <div className="lg:col-span-2 space-y-4">
+            <div className="lg:col-span-2 space-y-4 min-w-0">
               <div className="flex items-center gap-3">
                 <img
                   src="/logo.png"
                   alt="सखीनिधि लोगो"
-                  className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shadow-sm"
+                  width="40"
+                  height="40"
+                  loading="lazy"
+                  decoding="async"
+                  className="w-10 h-10 rounded-full object-contain bg-white p-0.5 shadow-sm shrink-0"
                 />
-                <div>
+                <div className="min-w-0">
                   <span className="font-black text-xl text-white">सखीनिधि (SakhiNidhi)</span>
                   <div className="text-[11px] text-amber-400 font-semibold">Idea Tribe 2026 Winner</div>
                 </div>
@@ -937,7 +1094,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 </li>
                 <li>
                   <button type="button" onClick={onOpenBankSecret} className="hover:text-amber-400 transition-colors text-left flex items-center gap-1">
-                    <Landmark className="w-3.5 h-3.5" />
+                    <IconLandmark className="w-3.5 h-3.5 shrink-0" />
                     <span>बैंक अधिकारी पोर्टल</span>
                   </button>
                 </li>
@@ -987,14 +1144,15 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                       value={newsletterEmail}
                       onChange={(e) => setNewsletterEmail(e.target.value)}
                       placeholder="आपका ईमेल पता"
-                      className="w-full bg-transparent px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
+                      className="w-full min-w-0 bg-transparent px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none"
                     />
                     <button
                       type="submit"
-                      className="px-3 bg-[#165A3E] hover:bg-emerald-700 text-white flex items-center justify-center transition-colors"
+                      className="px-3 bg-[#165A3E] hover:bg-emerald-700 text-white flex items-center justify-center transition-colors shrink-0"
                       title="सबमिट करें"
+                      aria-label="Submit email"
                     >
-                      <Send className="w-3.5 h-3.5" />
+                      <IconSend className="w-3.5 h-3.5" />
                     </button>
                   </div>
                 </form>
@@ -1004,17 +1162,17 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
 
           {/* Bottom Bar: Copyright & Social */}
           <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-            <div>
+            <div className="text-center sm:text-left">
               © 2026 सखीनिधि (SakhiNidhi) • Idea Tribe 2026. सर्वाधिकार सुरक्षित (MIT License).
             </div>
 
-            <div className="flex items-center gap-6">
+            <div className="flex flex-wrap items-center justify-center gap-5 sm:gap-6">
               <button
                 type="button"
                 onClick={onOpenBankSecret}
                 className="text-slate-400 hover:text-white transition-colors flex items-center gap-1"
               >
-                <Landmark className="w-3.5 h-3.5" />
+                <IconLandmark className="w-3.5 h-3.5" />
                 <span>Bank Portal</span>
               </button>
               <button
@@ -1022,7 +1180,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 onClick={onPreviewApp}
                 className="text-slate-400 hover:text-white transition-colors flex items-center gap-1"
               >
-                <Smartphone className="w-3.5 h-3.5" />
+                <IconSmartphone className="w-3.5 h-3.5" />
                 <span>Launch Demo</span>
               </button>
               <button
@@ -1030,7 +1188,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 onClick={toggleTheme}
                 className="text-slate-400 hover:text-white transition-colors flex items-center gap-1"
               >
-                {isDark ? <Sun className="w-3.5 h-3.5 text-amber-400" /> : <Moon className="w-3.5 h-3.5" />}
+                {isDark ? <IconSun className="w-3.5 h-3.5 text-amber-400" /> : <IconMoon className="w-3.5 h-3.5" />}
                 <span>{isDark ? 'Light' : 'Dark'}</span>
               </button>
             </div>

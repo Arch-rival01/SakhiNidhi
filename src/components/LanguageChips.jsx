@@ -3,11 +3,11 @@ import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import { triggerHaptic } from '../lib/voice';
 
-const LANGUAGES = [
+export const LANGUAGES = [
   { code: 'hi', label: 'हिन्दी', fontClass: 'lang-hi' },
   { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ', fontClass: 'lang-sat' },
-  { code: 'ho', label: 'ᱦᱳ (Ho)', fontClass: 'lang-ho' },
-  { code: 'mun', label: 'ᱢᱩᱱᱰᱟᱨᱤ', fontClass: 'lang-mun' },
+  { code: 'ho', label: 'हो (Ho)', fontClass: 'lang-ho' },
+  { code: 'unr', label: 'मुंडारी (Mundari)', fontClass: 'lang-unr' },
   { code: 'en', label: 'EN', fontClass: 'lang-en' }
 ];
 
@@ -16,7 +16,7 @@ const LANGUAGES = [
  */
 export default function LanguageChips() {
   const { i18n } = useTranslation();
-  const currentLang = i18n.language || 'hi';
+  const currentLang = i18n.language === 'mun' ? 'unr' : (i18n.language || 'hi');
 
   const handleSelect = (code) => {
     triggerHaptic('tap');

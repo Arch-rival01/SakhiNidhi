@@ -3,6 +3,57 @@ import { getSecret } from './secureStorage';
 
 const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhinidhi-backend.onrender.com';
 
+function normalizeMemberForSync(member) {
+  return {
+    ...member,
+    dob: member.dob ?? null,
+    address: member.address ?? null,
+    village: member.village ?? null,
+    aadhaar_number: member.aadhaar_number ?? null,
+    pan_number: member.pan_number ?? null,
+    has_no_pan: member.has_no_pan ? 1 : 0,
+    bank_name: member.bank_name ?? null,
+    account_number: member.account_number ?? null,
+    ifsc_code: member.ifsc_code ?? null,
+    ckyc_number: member.ckyc_number ?? null,
+    ckyc_status: member.ckyc_status || 'pending',
+    photo_doc: member.photo_doc ?? null,
+    aadhaar_doc: member.aadhaar_doc ?? null,
+    pan_doc: member.pan_doc ?? null,
+    signature_doc: member.signature_doc ?? null,
+    bank_passbook_doc: member.bank_passbook_doc ?? null,
+    is_sachiv_verified: member.is_sachiv_verified ? 1 : 0,
+    verified_by: member.verified_by ?? null,
+    verified_at: member.verified_at ?? null
+  };
+}
+
+function normalizeLoanForSync(loan) {
+  return {
+    ...loan,
+    purpose: loan.purpose ?? 'other',
+    due_date: loan.due_date ?? null
+  };
+}
+
+export async function getPendingSyncCount() {
+  const db = await getDatabase();
+  const [m, s, l, r, mem] = await Promise.all([
+    db.getFirstAsync('SELECT COUNT(*) as count FROM meetings WHERE synced = 0;'),
+    db.getFirstAsync('SELECT COUNT(*) as count FROM savings WHERE synced = 0;'),
+    db.getFirstAsync('SELECT COUNT(*) as count FROM loans WHERE synced = 0;'),
+    db.getFirstAsync('SELECT COUNT(*) as count FROM repayments WHERE synced = 0;'),
+    db.getFirstAsync('SELECT COUNT(*) as count FROM members WHERE synced = 0;')
+  ]);
+  return (
+    (m?.count || 0) +
+    (s?.count || 0) +
+    (l?.count || 0) +
+    (r?.count || 0) +
+    (mem?.count || 0)
+  );
+}
+
 export async function syncMobileWithCloud() {
   const db = await getDatabase();
 
@@ -46,9 +97,9 @@ export async function syncMobileWithCloud() {
       records: {
         meetings: unsyncedMeetings,
         savings: unsyncedSavings,
-        loans: unsyncedLoans,
+        loans: unsyncedLoans.map(normalizeLoanForSync),
         repayments: unsyncedRepayments,
-        members: unsyncedMembers
+        members: unsyncedMembers.map(normalizeMemberForSync)
       }
     };
 

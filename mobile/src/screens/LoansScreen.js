@@ -1,22 +1,39 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
-  Text,
   StyleSheet,
   FlatList,
   Platform,
   TouchableOpacity,
-  Alert
+  Modal,
+  TextInput,
+  ScrollView,
+  Alert,
+  ActivityIndicator
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
-import { Plus, Clock } from 'lucide-react-native';
-import { getDatabase } from '../services/db';
+import { useTranslation } from 'react-i18next';
+import { Plus, Clock, X, CheckCircle2, AlertCircle } from 'lucide-react-native';
+import {
+  getDatabase,
+  getGroupSummary,
+  getLoansWithRemaining,
+  disburseLoan
+} from '../services/db';
 import { calculateMonthlyInterest } from '../services/finance';
 import { colors } from '../theme/colors';
+import Text from '../components/LocalizedText';
 
-const LoanCardItem = React.memo(({ item }) => {
-  const interest = calculateMonthlyInterest(item.principal, item.interest_rate || 2);
-  const monthlyEmi = Math.round(item.principal / (item.tenure_months || 4)) + interest;
+const GROUP_ID = 1;
+const PURPOSE_KEYS = ['farming', 'livestock', 'shop', 'tools', 'school', 'other'];
+
+const LoanCardItem = React.memo(({ item, t }) => {
+  const remaining = Number(item.remaining_principal ?? item.principal) || 0;
+  const interest = calculateMonthlyInterest(remaining, item.interest_rate || 2);
+  const monthlyEmi = Math.round(remaining / (item.tenure_months || 4)) + interest;
+  const status = item.status || 'active';
+  const badgeKey = status === 'overdue' ? 'loans.overdue_badge' : status === 'paid' || status === 'closed' ? 'loans.paid_badge' : 'loans.active_badge';
 
   return (
     <View style={styles.loanCard}>
@@ -27,29 +44,31 @@ const LoanCardItem = React.memo(({ item }) => {
           </View>
           <View>
             <Text style={styles.borrowerName}>{item.borrower_name}</Text>
-            <Text style={styles.tenureText}>{item.tenure_months} महीने की अवधि</Text>
+            <Text style={styles.tenureText}>{item.tenure_months} {t('loans.months')}</Text>
           </View>
         </View>
 
         <View style={styles.badge}>
           <Clock size={12} color="#165A3E" />
-          <Text style={styles.badgeText}>सक्रिय (Active)</Text>
+          <Text style={styles.badgeText}>{t(badgeKey)}</Text>
         </View>
       </View>
 
       <View style={styles.detailsRow}>
         <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>बकाया मूलधन</Text>
-          <Text style={styles.detailValue}>₹{item.principal?.toLocaleString('en-IN')}</Text>
+          <Text style={styles.detailLabel}>{t('loans.balance_principal')}</Text>
+          <Text style={styles.detailValue}>₹{remaining.toLocaleString('en-IN')}</Text>
         </View>
 
         <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>मासिक ब्याज (2%)</Text>
+          <Text style={styles.detailLabel}>
+            {t('loans.monthly_interest')} ({item.interest_rate || 2}%)
+          </Text>
           <Text style={styles.detailValue}>₹{interest}</Text>
         </View>
 
         <View style={styles.detailItem}>
-          <Text style={styles.detailLabel}>सुझाई गई EMI</Text>
+          <Text style={styles.detailLabel}>{t('loans.emi_label')}</Text>
           <Text style={[styles.detailValue, { color: '#165A3E' }]}>₹{monthlyEmi}</Text>
         </View>
       </View>
@@ -58,74 +77,127 @@ const LoanCardItem = React.memo(({ item }) => {
 });
 
 export default function LoansScreen() {
+  const { t } = useTranslation();
   const [loans, setLoans] = useState([]);
+  const [members, setMembers] = useState([]);
+  const [fundBalance, setFundBalance] = useState(0);
+  const [showForm, setShowForm] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [form, setForm] = useState({
+    memberId: null,
+    principal: '',
+    tenureMonths: '4',
+    purpose: 'farming'
+  });
 
   const loadLoans = useCallback(async () => {
     try {
-      const db = await getDatabase();
-      const allLoans = await db.getAllAsync(`
-        SELECT l.*, m.name as borrower_name, m.avatar_color
-        FROM loans l
-        JOIN members m ON l.member_id = m.id
-        ORDER BY l.id DESC;
-      `);
+      const allLoans = await getLoansWithRemaining(GROUP_ID);
       setLoans(allLoans);
     } catch (e) {
       console.warn('Loans load error:', e);
     }
   }, []);
 
-  useEffect(() => {
-    let ignore = false;
-    async function init() {
+  const loadMembers = useCallback(async () => {
+    try {
       const db = await getDatabase();
-      const allLoans = await db.getAllAsync(`
-        SELECT l.*, m.name as borrower_name, m.avatar_color
-        FROM loans l
-        JOIN members m ON l.member_id = m.id
-        ORDER BY l.id DESC;
-      `);
-      if (!ignore) {
-        setLoans(allLoans);
-      }
+      const all = await db.getAllAsync(
+        'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+        [GROUP_ID]
+      );
+      const savingRows = await db.getAllAsync('SELECT member_id, amount FROM savings;');
+      const savingMap = {};
+      savingRows.forEach((s) => {
+        savingMap[s.member_id] = (savingMap[s.member_id] || 0) + (Number(s.amount) || 0);
+      });
+      setMembers(all.map((m) => ({ ...m, total_savings: savingMap[m.id] || 0 })));
+    } catch (e) {
+      console.warn('Members load error:', e);
     }
-    init();
-    return () => {
-      ignore = true;
-    };
   }, []);
 
+  const loadFund = useCallback(async () => {
+    try {
+      const summary = await getGroupSummary(GROUP_ID);
+      setFundBalance(Number(summary.fundBalance) || 0);
+    } catch (e) {
+      console.warn('Fund load error:', e);
+    }
+  }, []);
+
+  useFocusEffect(useCallback(() => {
+    loadLoans();
+    loadMembers();
+    loadFund();
+  }, [loadFund, loadLoans, loadMembers]));
+
+  const selectedMember = useMemo(
+    () => members.find((m) => m.id === form.memberId) || null,
+    [form.memberId, members]
+  );
+
+  const maxEligible = selectedMember
+    ? Math.floor((Number(selectedMember.total_savings) || 0) * 3)
+    : 0;
+  const principalValue = Number(form.principal) || 0;
+  const amountValid = principalValue > 0 && principalValue <= maxEligible && principalValue <= fundBalance;
+
+  const resetForm = () => {
+    setForm({ memberId: null, principal: '', tenureMonths: '4', purpose: 'farming' });
+  };
+
+  const openForm = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    resetForm();
+    setShowForm(true);
+  };
+
   const handleDisburseLoan = async () => {
-    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    Alert.alert(
-      'नया ऋण वितरण (Disburse Loan)',
-      'सीता सोरेन को ₹10,000 (2% मासिक ब्याज, 4 महीने) का नया ऋण स्वीकृत करें?',
-      [
-        { text: 'रद्द करें (Cancel)', style: 'cancel' },
-        {
-          text: 'स्वीकृत करें (Approve)',
-          onPress: async () => {
-            try {
-              const db = await getDatabase();
-              const todayStr = new Date().toISOString().split('T')[0];
-              await db.runAsync(`
-                INSERT INTO loans (group_id, member_id, principal, interest_rate, tenure_months, disbursed_date, status, synced)
-                VALUES (1, 1, 10000, 2.0, 4, ?, 'active', 0);
-              `, [todayStr]);
-              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-              Alert.alert('सफलता', 'ऋण सफलतापूर्वक स्वीकृत व दर्ज हो गया!');
-              loadLoans();
-            } catch (err) {
-              console.warn(err);
-            }
-          }
-        }
-      ]
-    );
+    const memberId = form.memberId;
+    const principal = Number(form.principal);
+    const tenureMonths = Math.max(1, Math.round(Number(form.tenureMonths) || 4));
+
+    if (!memberId) {
+      Alert.alert(t('loans.no_eligible_members'));
+      return;
+    }
+    if (!Number.isFinite(principal) || principal <= 0) {
+      Alert.alert(t('loans.invalid_amount_error'));
+      return;
+    }
+    if (principal > maxEligible) {
+      Alert.alert(t('loans.max_limit_error'), t('loans.eligibility_error'));
+      return;
+    }
+    if (principal > fundBalance) {
+      Alert.alert(t('loans.insufficient_fund_error'));
+      return;
+    }
+
+    setSaving(true);
+    try {
+      await disburseLoan({
+        group_id: GROUP_ID,
+        member_id: memberId,
+        principal,
+        tenure_months: tenureMonths,
+        purpose: form.purpose
+      });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setShowForm(false);
+      resetForm();
+      await Promise.all([loadLoans(), loadFund()]);
+      Alert.alert(t('loans.disburse_success'));
+    } catch (e) {
+      Alert.alert(t('loans.issue_error'), e?.message || String(e));
+    } finally {
+      setSaving(false);
+    }
   };
 
   const keyExtractor = useCallback((item) => String(item.id), []);
-  const renderItem = useCallback(({ item }) => <LoanCardItem item={item} />, []);
+  const renderItem = useCallback(({ item }) => <LoanCardItem item={item} t={t} />, [t]);
   const getItemLayout = useCallback((data, index) => ({
     length: 142,
     offset: 142 * index,
@@ -133,38 +205,159 @@ export default function LoansScreen() {
   }), []);
 
   return (
-    <FlatList
-      style={styles.container}
-      contentContainerStyle={styles.content}
-      data={loans}
-      keyExtractor={keyExtractor}
-      renderItem={renderItem}
-      windowSize={5}
-      removeClippedSubviews={Platform.OS === 'android'}
-      maxToRenderPerBatch={10}
-      initialNumToRender={8}
-      getItemLayout={getItemLayout}
-      showsVerticalScrollIndicator={false}
-      overScrollMode="never"
-      ListHeaderComponent={
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.title}>ऋण व किस्त प्रबंधन</Text>
-            <Text style={styles.sub}>चालू ऋण व 2% मासिक ब्याज दर</Text>
-          </View>
+    <View style={styles.container}>
+      <FlatList
+        style={styles.container}
+        contentContainerStyle={styles.content}
+        data={loans}
+        keyExtractor={keyExtractor}
+        renderItem={renderItem}
+        windowSize={5}
+        removeClippedSubviews={Platform.OS === 'android'}
+        maxToRenderPerBatch={10}
+        initialNumToRender={8}
+        getItemLayout={getItemLayout}
+        showsVerticalScrollIndicator={false}
+        overScrollMode="never"
+        ListHeaderComponent={
+          <View style={styles.header}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.title}>{t('loans.active_loans')}</Text>
+              <Text style={styles.sub}>
+                {t('home.group_balance')}: ₹{fundBalance.toLocaleString('en-IN')}
+              </Text>
+            </View>
 
-          <TouchableOpacity style={styles.addBtn} onPress={handleDisburseLoan}>
-            <Plus size={16} color="#FFFFFF" strokeWidth={3} />
-            <Text style={styles.addBtnText}>नया ऋण</Text>
-          </TouchableOpacity>
+            <TouchableOpacity style={styles.addBtn} onPress={openForm}>
+              <Plus size={16} color="#FFFFFF" strokeWidth={3} />
+              <Text style={styles.addBtnText}>{t('loans.new_loan')}</Text>
+            </TouchableOpacity>
+          </View>
+        }
+        ListEmptyComponent={
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>{t('meeting.no_active_loans')}</Text>
+          </View>
+        }
+      />
+
+      <Modal
+        visible={showForm}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowForm(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalSheet}
+            keyboardShouldPersistTaps="handled"
+          >
+            <View style={styles.modalHeader}>
+              <Text style={styles.modalTitle}>{t('loans.give_new_loan')}</Text>
+              <TouchableOpacity onPress={() => setShowForm(false)} hitSlop={8}>
+                <X size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+
+            <Text style={styles.inputLabel}>{t('loans.select_borrower')}</Text>
+            {members.length === 0 ? (
+              <Text style={styles.helperText}>{t('loans.no_eligible_members')}</Text>
+            ) : (
+              <View style={styles.memberChips}>
+                {members.map((m) => {
+                  const active = form.memberId === m.id;
+                  return (
+                    <TouchableOpacity
+                      key={m.id}
+                      onPress={() => setForm((p) => ({ ...p, memberId: m.id }))}
+                      style={[styles.memberChip, active && styles.memberChipActive]}
+                    >
+                      <Text style={[styles.memberChipText, active && styles.memberChipTextActive]}>
+                        {m.name}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+
+            <Text style={styles.inputLabel}>{t('loans.loan_amount')}</Text>
+            <TextInput
+              style={styles.input}
+              value={form.principal}
+              onChangeText={(v) => setForm((p) => ({ ...p, principal: v.replace(/[^0-9]/g, '') }))}
+              placeholder="5000"
+              placeholderTextColor="#94A3B8"
+              keyboardType="number-pad"
+            />
+
+            {selectedMember ? (
+              <View style={styles.eligibilityRow}>
+                {amountValid ? (
+                  <CheckCircle2 size={14} color="#059669" />
+                ) : (
+                  <AlertCircle size={14} color="#DC2626" />
+                )}
+                <Text style={[styles.helperText, { color: amountValid ? '#059669' : '#DC2626' }]}>
+                  {t('loans.max_allowed')}: ₹{maxEligible.toLocaleString('en-IN')}
+                  {'  •  '}
+                  {t('loans.savings_badge')}: ₹{Number(selectedMember.total_savings || 0).toLocaleString('en-IN')}
+                </Text>
+              </View>
+            ) : null}
+
+            <Text style={styles.inputLabel}>{t('loans.tenure_months')}</Text>
+            <View style={styles.tenureRow}>
+              {[2, 4, 6, 12].map((months) => {
+                const active = Number(form.tenureMonths) === months;
+                return (
+                  <TouchableOpacity
+                    key={months}
+                    onPress={() => setForm((p) => ({ ...p, tenureMonths: String(months) }))}
+                    style={[styles.tenureChip, active && styles.tenureChipActive]}
+                  >
+                    <Text style={[styles.tenureChipText, active && styles.tenureChipTextActive]}>
+                      {months} {t('loans.months')}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <Text style={styles.inputLabel}>{t('loans.purpose')}</Text>
+            <View style={styles.purposeChips}>
+              {PURPOSE_KEYS.map((key) => {
+                const active = form.purpose === key;
+                return (
+                  <TouchableOpacity
+                    key={key}
+                    onPress={() => setForm((p) => ({ ...p, purpose: key }))}
+                    style={[styles.purposeChip, active && styles.purposeChipActive]}
+                  >
+                    <Text style={[styles.purposeChipText, active && styles.purposeChipTextActive]}>
+                      {t(`loans.${key}`)}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            <TouchableOpacity
+              style={[styles.saveBtn, (!amountValid || saving) && { opacity: 0.6 }]}
+              onPress={handleDisburseLoan}
+              disabled={!amountValid || saving}
+            >
+              {saving ? (
+                <ActivityIndicator color="#FFFFFF" />
+              ) : (
+                <Text style={styles.saveBtnText}>{t('loans.give_new_loan')}</Text>
+              )}
+            </TouchableOpacity>
+          </ScrollView>
         </View>
-      }
-      ListEmptyComponent={
-        <View style={styles.emptyCard}>
-          <Text style={styles.emptyText}>कोई सक्रिय ऋण नहीं है।</Text>
-        </View>
-      }
-    />
+      </Modal>
+    </View>
   );
 }
 
@@ -244,5 +437,83 @@ const styles = StyleSheet.create({
     borderRadius: 24,
     alignItems: 'center'
   },
-  emptyText: { fontSize: 13, color: '#94A3B8', fontWeight: '600' }
+  emptyText: { fontSize: 13, color: '#94A3B8', fontWeight: '600', textAlign: 'center' },
+  modalBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.45)',
+    justifyContent: 'flex-end'
+  },
+  modalScroll: { maxHeight: '90%' },
+  modalSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    padding: 22,
+    paddingBottom: 36
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: 8
+  },
+  modalTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A', flex: 1 },
+  inputLabel: { fontSize: 12, fontWeight: '800', color: '#475569', marginBottom: 6, marginTop: 12 },
+  input: {
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    fontSize: 15,
+    color: '#0F172A',
+    backgroundColor: '#F8FAFC'
+  },
+  helperText: { fontSize: 11, color: '#64748B', fontWeight: '600', flexShrink: 1 },
+  eligibilityRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
+  memberChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  memberChip: {
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: '#F8FAFC'
+  },
+  memberChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySurface },
+  memberChipText: { fontSize: 12, fontWeight: '800', color: '#475569' },
+  memberChipTextActive: { color: colors.primary },
+  tenureRow: { flexDirection: 'row', gap: 8 },
+  tenureChip: {
+    flex: 1,
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingVertical: 8,
+    alignItems: 'center',
+    backgroundColor: '#F8FAFC'
+  },
+  tenureChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySurface },
+  tenureChipText: { fontSize: 11, fontWeight: '800', color: '#475569' },
+  tenureChipTextActive: { color: colors.primary },
+  purposeChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  purposeChip: {
+    borderWidth: 1.5,
+    borderColor: '#E2E8F0',
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    backgroundColor: '#F8FAFC'
+  },
+  purposeChipActive: { borderColor: colors.primary, backgroundColor: colors.primarySurface },
+  purposeChipText: { fontSize: 11, fontWeight: '800', color: '#475569' },
+  purposeChipTextActive: { color: colors.primary },
+  saveBtn: {
+    marginTop: 20,
+    backgroundColor: colors.primary,
+    borderRadius: 16,
+    paddingVertical: 14,
+    alignItems: 'center'
+  },
+  saveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' }
 });

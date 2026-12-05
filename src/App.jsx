@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { LoadingFallback, TabLoadingFallback } from './components/LoadingFallback';
+import { showToast } from './lib/toast';
 
 // Lazy-loaded route and page components for optimal code splitting
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -15,10 +16,7 @@ const Loans = lazy(() => import('./pages/Loans'));
 const CKYC = lazy(() => import('./pages/CKYC'));
 const Reports = lazy(() => import('./pages/Reports'));
 const Onboarding = lazy(() => import('./pages/Onboarding'));
-
-import { db } from './lib/db';
-import { syncNow } from './lib/sync';
-import { showToast } from './lib/toast';
+const Toast = lazy(() => import('./components/Toast'));
 
 export function getInitialRoute() {
   if (typeof window === 'undefined') return 'landing';
@@ -42,9 +40,10 @@ export default function App() {
   const { t } = useTranslation();
   const [currentRoute, setCurrentRoute] = useState(getInitialRoute);
   const [appTab, setAppTab] = useState('home');
+  const [meetingInitialStep, setMeetingInitialStep] = useState(1);
   const [tabHistory, setTabHistory] = useState(['home']);
   const [group, setGroup] = useState(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [dbInitialized, setDbInitialized] = useState(false);
 
   const navigateTo = useCallback((route) => {
     setCurrentRoute(route);
@@ -60,13 +59,26 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'instant' });
   }, [group?.id]);
 
-  const switchTab = useCallback((newTab, explicitDir = null) => {
+  const switchTab = useCallback((newTab, stepOrDir = null) => {
+    if (newTab === 'bank') {
+      navigateTo('bank');
+      return;
+    }
+
+    const nextStep = newTab === 'meeting' && typeof stepOrDir === 'number' && stepOrDir > 1
+      ? stepOrDir
+      : 1;
+    setMeetingInitialStep(nextStep);
+
     if (newTab === appTab) return;
-    const dir = explicitDir !== null ? explicitDir : (newTab === 'home' ? -1 : 1);
+
+    const dir = typeof stepOrDir === 'number' && stepOrDir < 0
+      ? -1
+      : (newTab === 'home' && stepOrDir === null ? -1 : 1);
     setTabHistory(prev => dir > 0 ? [...prev, newTab] : (prev.length > 1 ? prev.slice(0, -1) : ['home']));
     setAppTab(newTab);
     window.scrollTo({ top: 0, behavior: 'instant' });
-  }, [appTab]);
+  }, [appTab, navigateTo]);
 
   const goBackTab = useCallback(() => {
     if (tabHistory.length > 1) {
@@ -85,6 +97,34 @@ export default function App() {
     return false;
   }, [tabHistory, appTab]);
 
+  const handlePreviewApp = useCallback(async () => {
+    if (group) {
+      navigateTo('app');
+      return;
+    }
+    try {
+      const { db } = await import('./lib/db');
+      let groups = await db.groups.toArray();
+      if (groups.length === 0) {
+        const { loadDemoData } = await import('./lib/demoData');
+        await loadDemoData();
+        groups = await db.groups.toArray();
+      }
+      if (groups.length > 0) {
+        const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
+        const selected = groups.find(g => String(g.id) === String(savedId)) || groups[0];
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem('sakhinidhi_selected_group_id', String(selected.id));
+        }
+        setGroup(selected);
+      }
+      setDbInitialized(true);
+    } catch (err) {
+      console.warn('Preview demo auto-seed failed, opening onboarding:', err);
+    }
+    navigateTo('app');
+  }, [group, navigateTo]);
+
   // Detect route changes on browser popstate (back/forward)
   useEffect(() => {
     const handlePopState = () => {
@@ -95,10 +135,11 @@ export default function App() {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Lock body scroll and reset viewport when in App mode so header and sidebar remain 100% static
+  // Lock body scroll only when AppShell (app route with an active group) is rendered
   useEffect(() => {
     window.scrollTo(0, 0);
-    if (currentRoute === 'app') {
+    const shouldLockShell = currentRoute === 'app' && Boolean(group);
+    if (shouldLockShell) {
       document.documentElement.style.overflow = 'hidden';
       document.documentElement.style.height = '100dvh';
       document.body.style.overflow = 'hidden';
@@ -109,7 +150,13 @@ export default function App() {
       document.body.style.overflow = '';
       document.body.style.height = '';
     }
-  }, [currentRoute]);
+    return () => {
+      document.documentElement.style.overflow = '';
+      document.documentElement.style.height = '';
+      document.body.style.overflow = '';
+      document.body.style.height = '';
+    };
+  }, [currentRoute, group]);
 
   // Hardware Back Button Handler (Capacitor Android back button & gesture)
   useEffect(() => {
@@ -159,162 +206,211 @@ export default function App() {
     };
   }, [currentRoute, appTab, tabHistory, navigateTo, goBackTab]);
 
-  // Initialize DB - Clean offline-first with immediate cloud sync & selected group recovery
+  // Initialize DB only when entering app/bank routes; never block landing or download on cloud sync
   useEffect(() => {
+    if ((currentRoute !== 'app' && currentRoute !== 'bank') || group) {
+      return;
+    }
+
+    let cancelled = false;
+
     async function initDb() {
       try {
-        // Trigger background sync with Supabase so groups formed on any phone are synced
-        await syncNow().catch(() => {});
-
-        const groups = await db.groups.toArray();
-        if (groups.length > 0) {
-          const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
-          const match = groups.find(g => String(g.id) === String(savedId));
-          setGroup(match || groups[0]);
-        } else {
-          setGroup(null);
+        const { db } = await import('./lib/db');
+        const localGroups = await db.groups.toArray();
+        if (!cancelled) {
+          if (localGroups.length > 0) {
+            const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
+            const match = localGroups.find(g => String(g.id) === String(savedId));
+            setGroup(match || localGroups[0]);
+          } else {
+            setGroup(null);
+          }
+          setDbInitialized(true);
         }
+
+        // Trigger non-blocking background sync so groups formed on other phones appear when available
+        import('./lib/sync')
+          .then(({ syncNow }) => syncNow())
+          .then(async () => {
+            if (cancelled) return;
+            const syncedGroups = await db.groups.toArray();
+            if (!cancelled && syncedGroups.length > 0) {
+              setGroup(prev => {
+                if (prev) return prev;
+                const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
+                return syncedGroups.find(g => String(g.id) === String(savedId)) || syncedGroups[0];
+              });
+            }
+          })
+          .catch(() => {});
       } catch (err) {
         console.error('DB Init error:', err);
-      } finally {
-        setIsLoading(false);
+        if (!cancelled) {
+          setDbInitialized(true);
+        }
       }
     }
+
     initDb();
-  }, []);
+    return () => {
+      cancelled = true;
+    };
+  }, [currentRoute, group]);
 
-  if (isLoading) {
-    return (
-      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F8F9FA] p-6 text-center">
-        <img
-          src="/logo.png"
-          alt="सखीनिधि लोगो"
-          className="w-16 h-16 rounded-full object-contain shadow-lg animate-pulse mb-3 bg-white p-1"
-        />
-        <h2 className="font-bold text-lg text-[#165A3E]">सखीनिधि (SakhiNidhi)</h2>
-      </div>
-    );
-  }
+  const handleResetGroup = () => {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem('sakhinidhi_selected_group_id');
+    }
+    setGroup(null);
+  };
 
-  // 1. HIDDEN BANK OFFICER DASHBOARD (Direct link /bank/:groupId only)
-  if (currentRoute === 'bank') {
-    return (
-      <Suspense fallback={<LoadingFallback message="बैंक पोर्टल लोड हो रहा है..." />}>
-        <BankDashboard
-          groupId={group?.id || 1}
-          onBack={() => navigateTo('landing')}
-        />
-      </Suspense>
-    );
-  }
+  const getTabNarration = () => {
+    const localized = t(`narration.${appTab}`, '');
+    if (localized) return localized;
+    if (appTab === 'meeting') return 'साप्ताहिक बैठक स्क्रीन। उपस्थिति मार्क करें और सदस्यों की बचत दर्ज करें।';
+    if (appTab === 'loans') return 'ऋण और किस्त स्क्रीन। सदस्यों के चालू ऋण और मासिक किस्तें देखें।';
+    if (appTab === 'ckyc') return 'सचिव CKYC केंद्र। सदस्यों का केंद्रीय केवाईसी, आधार, पैन व बैंक खाता दस्तावेज़ सत्यापन करें।';
+    if (appTab === 'reports') return 'रिपोर्ट और पासबुक स्क्रीन। सदस्य पासबुक, रोकड़ बही और उपस्थिति रजिस्टर डाउनलोड करें।';
+    return `सखीनिधि। ${group?.name || 'सखी मंडल'} का डिजिटल खाता। बैठक शुरू करने के लिए बैठक बटन दबाएं।`;
+  };
 
-  // 2. DOWNLOAD PAGE (Standalone webpage for downloading APK)
-  if (currentRoute === 'download') {
-    return (
-      <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
-        <header className="bg-white border-b border-slate-200 py-3 px-4">
-          <div className="max-w-4xl mx-auto flex items-center justify-between">
-            <button
-              type="button"
-              onClick={() => navigateTo('landing')}
-              className="font-bold text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1"
-            >
-              ← Back to Project Website
-            </button>
-            <span className="font-bold text-xs text-[#165A3E]">SakhiNidhi APK</span>
-          </div>
-        </header>
-
-        <main className="flex-1 px-4 py-8">
-          <Suspense fallback={<LoadingFallback />}>
-            <DownloadPage />
-          </Suspense>
-        </main>
-
-        <footer className="py-4 text-center text-xs text-slate-400 border-t border-slate-200">
-          SakhiNidhi • Idea Tribe 2026 Hackathon
-        </footer>
-      </div>
-    );
-  }
-
-  // 3. ANDROID APK APP UI (Loaded when user opens APK or visits /app)
-  if (currentRoute === 'app') {
-    if (!group) {
+  const renderRouteContent = () => {
+    if (!dbInitialized && (currentRoute === 'app' || currentRoute === 'bank') && !group) {
       return (
-        <Suspense fallback={<LoadingFallback />}>
-          <Onboarding
-            onComplete={async (selectedGrp) => {
-              if (selectedGrp) {
-                setGroup(selectedGrp);
-                return;
-              }
-              const groups = await db.groups.toArray();
-              if (groups.length > 0) {
-                setGroup(groups[0]);
-              }
-            }}
+        <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-[#F8F9FA] p-6 text-center">
+          <img
+            src="/logo.png"
+            alt="सखीनिधि लोगो"
+            width="64"
+            height="64"
+            className="w-16 h-16 rounded-full object-contain shadow-lg animate-pulse mb-3 bg-white p-1"
+          />
+          <h2 className="font-bold text-lg text-[#165A3E]">सखीनिधि (SakhiNidhi)</h2>
+        </div>
+      );
+    }
+
+    // 1. HIDDEN BANK OFFICER DASHBOARD (Direct link /bank/:groupId only)
+    if (currentRoute === 'bank') {
+      return (
+        <Suspense fallback={<LoadingFallback message="बैंक पोर्टल लोड हो रहा है..." />}>
+          <BankDashboard
+            groupId={group?.id || 1}
+            onBack={() => navigateTo('landing')}
           />
         </Suspense>
       );
     }
 
-    const handleResetGroup = () => {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.removeItem('sakhinidhi_selected_group_id');
+    // 2. DOWNLOAD PAGE (Standalone webpage for downloading APK)
+    if (currentRoute === 'download') {
+      return (
+        <div className="min-h-screen bg-slate-50 flex flex-col justify-between">
+          <header className="bg-white border-b border-slate-200 py-3 px-4">
+            <div className="max-w-4xl mx-auto flex items-center justify-between gap-2">
+              <button
+                type="button"
+                onClick={() => navigateTo('landing')}
+                className="font-bold text-xs text-slate-500 hover:text-slate-800 flex items-center gap-1 whitespace-nowrap"
+              >
+                ← Back to Project Website
+              </button>
+              <span className="font-bold text-xs text-[#165A3E] whitespace-nowrap">SakhiNidhi APK</span>
+            </div>
+          </header>
+
+          <main className="flex-1 px-4 py-8">
+            <Suspense fallback={<LoadingFallback />}>
+              <DownloadPage onPreviewApp={handlePreviewApp} />
+            </Suspense>
+          </main>
+
+          <footer className="py-4 text-center text-xs text-slate-400 border-t border-slate-200">
+            SakhiNidhi • Idea Tribe 2026 Hackathon
+          </footer>
+        </div>
+      );
+    }
+
+    // 3. ANDROID APK APP UI (Loaded when user opens APK or visits /app)
+    if (currentRoute === 'app') {
+      if (!group) {
+        return (
+          <Suspense fallback={<LoadingFallback />}>
+            <Onboarding
+              onComplete={async (selectedGrp) => {
+                if (selectedGrp) {
+                  setGroup(selectedGrp);
+                  return;
+                }
+                const { db } = await import('./lib/db');
+                const groups = await db.groups.toArray();
+                if (groups.length > 0) {
+                  setGroup(groups[0]);
+                }
+              }}
+            />
+          </Suspense>
+        );
       }
-      setGroup(null);
-    };
 
-    const getTabNarration = () => {
-      const localized = t(`narration.${appTab}`, '');
-      if (localized) return localized;
-      if (appTab === 'meeting') return 'साप्ताहिक बैठक स्क्रीन। उपस्थिति मार्क करें और सदस्यों की बचत दर्ज करें।';
-      if (appTab === 'loans') return 'ऋण और किस्त स्क्रीन। सदस्यों के चालू ऋण और मासिक किस्तें देखें।';
-      if (appTab === 'ckyc') return 'सचिव CKYC केंद्र। सदस्यों का केंद्रीय केवाईसी, आधार, पैन व बैंक खाता दस्तावेज़ सत्यापन करें।';
-      if (appTab === 'reports') return 'रिपोर्ट और पासबुक स्क्रीन। सदस्य पासबुक, रोकड़ बही और उपस्थिति रजिस्टर डाउनलोड करें।';
-      return `सखीनिधि। ${group?.name || 'सखी मंडल'} का डिजिटल खाता। बैठक शुरू करने के लिए बैठक बटन दबाएं।`;
-    };
+      return (
+        <Suspense fallback={<LoadingFallback />}>
+          <AppShell
+            currentTab={appTab}
+            onTabChange={(tab) => switchTab(tab)}
+            group={group}
+            onResetGroup={handleResetGroup}
+            screenNarration={getTabNarration()}
+            onBack={goBackTab}
+            canGoBack={tabHistory.length > 1 || appTab !== 'home'}
+          >
+            <div key={appTab} className="w-full transform-gpu animate-fade-in">
+              <Suspense fallback={<TabLoadingFallback />}>
+                {appTab === 'home' && <Home group={group} onNavigate={(tab, opts) => switchTab(tab, opts?.step || 1)} />}
+                {appTab === 'meeting' && (
+                  <Meeting
+                    key={`meeting-${meetingInitialStep}`}
+                    group={group}
+                    initialStep={meetingInitialStep}
+                    onFinish={() => switchTab('home', -1)}
+                  />
+                )}
+                {appTab === 'loans' && <Loans group={group} />}
+                {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab, opts) => switchTab(tab, opts?.step || 1)} />}
+                {appTab === 'reports' && (
+                  <Reports
+                    group={group}
+                    onNavigate={(tab, opts) => switchTab(tab, opts?.step || 1)}
+                    onResetGroup={handleResetGroup}
+                  />
+                )}
+              </Suspense>
+            </div>
+          </AppShell>
+        </Suspense>
+      );
+    }
 
+    // 4. PUBLIC WEBSITE (LANDING PAGE WITH ABOUT & DOWNLOAD SECTION - DEFAULT)
     return (
       <Suspense fallback={<LoadingFallback />}>
-        <AppShell
-          currentTab={appTab}
-          onTabChange={(tab) => switchTab(tab)}
-          group={group}
-          onResetGroup={handleResetGroup}
-          screenNarration={getTabNarration()}
-          onBack={goBackTab}
-          canGoBack={tabHistory.length > 1 || appTab !== 'home'}
-        >
-          <div key={appTab} className="w-full transform-gpu animate-fade-in">
-            <Suspense fallback={<TabLoadingFallback />}>
-              {appTab === 'home' && <Home group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-              {appTab === 'meeting' && <Meeting group={group} onFinish={() => switchTab('home', -1)} />}
-              {appTab === 'loans' && <Loans group={group} />}
-              {appTab === 'ckyc' && <CKYC group={group} onNavigate={(tab) => switchTab(tab, 1)} />}
-              {appTab === 'reports' && (
-                <Reports
-                  group={group}
-                  onNavigate={(tab) => switchTab(tab, 1)}
-                  onResetGroup={handleResetGroup}
-                />
-              )}
-            </Suspense>
-          </div>
-        </AppShell>
+        <LandingPage
+          onDownload={() => navigateTo('download')}
+          onOpenBankSecret={() => navigateTo('bank')}
+          onPreviewApp={handlePreviewApp}
+        />
       </Suspense>
     );
-  }
+  };
 
-  // 4. PUBLIC WEBSITE (LANDING PAGE WITH ABOUT & DOWNLOAD SECTION - DEFAULT)
   return (
-    <Suspense fallback={<LoadingFallback />}>
-      <LandingPage
-        onDownload={() => navigateTo('download')}
-        onOpenBankSecret={() => navigateTo('bank')}
-        onPreviewApp={() => navigateTo('app')}
-      />
-    </Suspense>
+    <>
+      {renderRouteContent()}
+      <Suspense fallback={null}>
+        <Toast />
+      </Suspense>
+    </>
   );
 }

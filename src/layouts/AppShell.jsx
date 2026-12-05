@@ -1,23 +1,29 @@
 import React, { useState, useEffect } from 'react';
 import { motion } from 'framer-motion';
-import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X, ArrowLeft } from 'lucide-react';
+import { Home, Calendar, HandCoins, UserCheck, FileText, Landmark, Globe, Volume2, WifiOff, Check, X, ArrowLeft, Mic } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { changeAppLanguage } from '../i18n/i18n';
 import SpeakButton from '../components/SpeakButton';
 import Toast from '../components/Toast';
 import { subscribeSyncStatus } from '../lib/sync';
-import { db } from '../lib/db';
+import { db, subscribeDbChanges } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
-import { triggerHaptic, playChime, speak } from '../lib/voice';
+import { triggerHaptic, playChime, speak, startVoiceRecognition, parseAppVoiceCommand } from '../lib/voice';
 import { requestDevicePermissions, isDevicePermissionsGranted } from '../lib/permissions';
 
 export const LANGUAGES = [
   { code: 'hi', label: 'हिन्दी' },
   { code: 'sat', label: 'ᱥᱟᱱᱛᱟᱲᱤ' },
-  { code: 'ho', label: 'ᱦᱳ (Ho)' },
-  { code: 'mun', label: 'ᱢᱩᱱᱰᱟᱨᱤ' },
-  { code: 'en', label: 'EN' }
+  { code: 'ho', label: 'हो (Ho)' },
+  { code: 'unr', label: 'मुंडारी' },
+  { code: 'en', label: 'EN' },
+  // Legacy alias kept for backwards compatibility with previously persisted
+  // 'mun' selections and callers that introspect the language list. It is not
+  // rendered as a separate selector option.
+  { code: 'mun', label: 'मुंडारी (Mundari)', legacy: true }
 ];
+
+const VISIBLE_LANGUAGES = LANGUAGES.filter((l) => !l.legacy);
 
 export default function AppShell({
   currentTab,
@@ -31,8 +37,10 @@ export default function AppShell({
 }) {
   const { t, i18n } = useTranslation();
   const [fundBalance, setFundBalance] = useState(0);
+  const [balanceReady, setBalanceReady] = useState(false);
   const [syncState, setSyncState] = useState({ isOnline: true, status: 'unconfigured' });
   const [showLangMenu, setShowLangMenu] = useState(false);
+  const [isListening, setIsListening] = useState(false);
   const [showPermissionPrompt, setShowPermissionPrompt] = useState(() => !isDevicePermissionsGranted());
 
   const handleGrantPermissions = async () => {
@@ -89,6 +97,7 @@ export default function AppShell({
 
           const calc = calculateFundBalance({ savings, repayments, loans: groupLoans, fines });
           setFundBalance(calc.fundBalance);
+          setBalanceReady(true);
         } else {
           const [savings, repayments, loans, fines] = await Promise.all([
             db.savings.toArray(),
@@ -98,14 +107,29 @@ export default function AppShell({
           ]);
           const calc = calculateFundBalance({ savings, repayments, loans, fines });
           setFundBalance(calc.fundBalance);
+          setBalanceReady(true);
         }
       } catch (err) {
         console.error('Balance error:', err);
+        setBalanceReady(true);
       }
     }
     loadBalance();
     const interval = setInterval(loadBalance, 3000);
-    return () => clearInterval(interval);
+
+    // React immediately to committed DB mutations (savings, repayments, etc.)
+    // instead of waiting for the 3s polling tick.
+    let refreshTimer = null;
+    const unsub = subscribeDbChanges(() => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(loadBalance, 80);
+    });
+
+    return () => {
+      clearInterval(interval);
+      if (refreshTimer) clearTimeout(refreshTimer);
+      unsub();
+    };
   }, [currentTab, group?.id]);
 
   const navItems = [
@@ -133,14 +157,55 @@ export default function AppShell({
       hi: 'हिन्दी भाषा चुनी गई',
       sat: 'ᱥᱟᱱᱛᱟᱲᱤ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
       ho: 'ᱦᱳ ᱡᱟᱜᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
-      mun: 'ᱢᱩᱱᱰᱟᱨᱤ ᱡᱟᱜᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
+      unr: 'ᱢᱩᱱᱰᱟᱨᱤ ᱡᱟᱜᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ',
       en: 'Language changed to English'
     };
     speak(voiceConfirmations[code] || 'भाषा बदल दी गई', { lang: code });
   };
 
+  // Global voice assistant: navigate tabs, quick-add savings, confirm/cancel
+  const handleGlobalVoice = () => {
+    if (isListening) return;
+    triggerHaptic('tap');
+    setIsListening(true);
+    startVoiceRecognition({
+      lang: i18n.language || 'hi',
+      onResult: ({ transcript }) => {
+        setIsListening(false);
+        const command = parseAppVoiceCommand(transcript);
+        if (command.type === 'NAVIGATE' && command.target) {
+          playChime('tap');
+          onTabChange(command.target);
+          if (command.spokenFeedback) speak(command.spokenFeedback);
+          return;
+        }
+        if (command.spokenFeedback) {
+          speak(command.spokenFeedback);
+        } else {
+          speak(t('voice.not_understood', { text: transcript, defaultValue: `समझ नहीं आया: ${transcript}` }));
+        }
+      },
+      onError: () => {
+        setIsListening(false);
+        speak(t('voice.mic_error', 'माइक त्रुटि, कृपया बटन का उपयोग करें'));
+      },
+      onEnd: () => setIsListening(false)
+    });
+  };
+
   // Derive narration live from current active language
   const activeNarration = t(`narration.${currentTab}`, { defaultValue: screenNarration });
+
+  // Wait for the first balance computation before painting the shell. This avoids
+  // a flash of ₹0 and guarantees consumers read an accurate, group-scoped balance.
+  if (!balanceReady) {
+    return (
+      <div className="fixed inset-0 flex flex-col items-center justify-center gap-3 bg-[#F8F9FA] text-[#165A3E]" aria-busy="true">
+        <div className="w-10 h-10 rounded-full border-4 border-emerald-200 border-t-[#165A3E] animate-spin" />
+        <span className="font-black text-sm">{t('common.loading', 'लोड हो रहा है...')}</span>
+      </div>
+    );
+  }
 
   return (
     <div className="fixed inset-0 w-full h-[100dvh] max-h-[100dvh] overflow-hidden flex flex-col lg:flex-row bg-[#F8F9FA] text-[#0F172A] z-10">
@@ -163,7 +228,7 @@ export default function AppShell({
         <div className="bg-[#0E3D2A] rounded-2xl p-4 mb-4 border border-emerald-700/50 shrink-0">
           <div className="flex items-center justify-between">
             <div className="text-[10px] font-black text-amber-300 uppercase tracking-wider">
-              समूह (SHG)
+              {t('nav.shg_label')}
             </div>
             {onResetGroup && (
               <button
@@ -171,7 +236,7 @@ export default function AppShell({
                 onClick={onResetGroup}
                 className="text-[10px] text-emerald-200 hover:text-white bg-emerald-800/80 hover:bg-emerald-700 px-2 py-0.5 rounded font-bold transition-all"
               >
-                समूह बदलें
+                {t('nav.switch_group')}
               </button>
             )}
           </div>
@@ -182,7 +247,7 @@ export default function AppShell({
             {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
           </div>
           <div className="mt-3 pt-3 border-t border-emerald-800 flex items-center justify-between">
-            <span className="text-xs text-emerald-300">कोष (Balance):</span>
+            <span className="text-xs text-emerald-300">{t('nav.balance_label')}</span>
             <span className="font-black text-amber-300 text-base">₹{fundBalance.toLocaleString('en-IN')}</span>
           </div>
         </div>
@@ -190,10 +255,10 @@ export default function AppShell({
         {/* Language Select */}
         <div className="mb-4 shrink-0">
           <div className="text-[11px] font-black text-emerald-200 uppercase tracking-wider mb-2">
-            भाषा (Language)
+            {t('nav.language_label')}
           </div>
           <div className="grid grid-cols-2 gap-1.5">
-            {LANGUAGES.map((l) => (
+            {VISIBLE_LANGUAGES.map((l) => (
               <button
                 key={l.code}
                 type="button"
@@ -297,7 +362,7 @@ export default function AppShell({
                       onClick={onResetGroup}
                       className="text-[8px] sm:text-[9px] font-bold text-emerald-800 bg-emerald-100 hover:bg-emerald-200 px-1 sm:px-1.5 py-0.5 rounded transition-all flex-shrink-0"
                     >
-                      बदलें
+                      {t('nav.change_short')}
                     </button>
                   )}
                 </div>
@@ -325,7 +390,7 @@ export default function AppShell({
                   <>
                     <div className="fixed inset-0 z-40" onClick={() => setShowLangMenu(false)} />
                     <div className="absolute right-0 top-10 w-36 bg-white rounded-2xl shadow-xl border border-slate-200 py-1.5 z-50">
-                      {LANGUAGES.map((l) => (
+                      {VISIBLE_LANGUAGES.map((l) => (
                         <button
                           key={l.code}
                           type="button"
@@ -342,6 +407,20 @@ export default function AppShell({
                   </>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={handleGlobalVoice}
+                aria-label={`${t('voice.assistant_title', 'वॉइस सहायक')} (Voice / Mic)`}
+                title={`${t('voice.assistant_title', 'वॉइस सहायक')} (Voice / Mic)`}
+                className={`h-8 w-8 rounded-full flex items-center justify-center transition-all select-none border ${
+                  isListening
+                    ? 'bg-[#E8892B] text-white shadow-md animate-pulse ring-2 ring-[#E8892B]/40 border-transparent'
+                    : 'bg-slate-100 hover:bg-slate-200 text-[#165A3E] border-slate-200'
+                }`}
+              >
+                <Mic className="w-4 h-4 stroke-[2.2]" />
+              </button>
 
               <SpeakButton text={activeNarration} />
             </div>

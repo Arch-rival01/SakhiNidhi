@@ -211,3 +211,57 @@ export function generateRepaymentSchedule(principal, monthlyRatePercent = 2, ten
   return schedule;
 }
 
+/**
+ * Computes remaining principal for a single loan from its immutable original
+ * principal minus valid (non-reversed) principal repayments.
+ */
+export function getLoanRemainingPrincipal(loan, repayments = []) {
+  if (!loan || loan.status === 'cancelled' || loan.status === 'paid') {
+    return 0;
+  }
+
+  const originalPrincipal = Math.max(0, Number(loan.principal) || 0);
+  if (loan.id == null) {
+    return loan.remainingPrincipal != null
+      ? Math.round(Math.max(0, Number(loan.remainingPrincipal) || 0))
+      : Math.round(originalPrincipal);
+  }
+
+  const totalRepaid = (repayments || [])
+    .filter((r) => r && !r.reversed && r.loanId === loan.id)
+    .reduce((sum, r) => sum + Math.max(0, Number(r.principalPaid) || 0), 0);
+
+  return Math.round(Math.max(0, originalPrincipal - totalRepaid));
+}
+
+/**
+ * Annotates a list of loans with `originalPrincipal`, `principalPaid`, and
+ * `remainingPrincipal` in O(R + L) without mutating `loan.principal`.
+ */
+export function getLoansWithRemainingPrincipal(loans = [], repayments = []) {
+  const repaidByLoan = new Map();
+  for (const r of repayments || []) {
+    if (!r || r.reversed || r.loanId == null) continue;
+    const prev = repaidByLoan.get(r.loanId) || 0;
+    repaidByLoan.set(r.loanId, prev + Math.max(0, Number(r.principalPaid) || 0));
+  }
+
+  return (loans || []).map((loan) => {
+    const originalPrincipal = Math.max(0, Number(loan?.principal) || 0);
+    const principalPaid = loan?.id != null ? (repaidByLoan.get(loan.id) || 0) : 0;
+    const isClosed = !loan || loan.status === 'cancelled' || loan.status === 'paid';
+    const remainingPrincipal = isClosed
+      ? 0
+      : (loan.id == null && loan.remainingPrincipal != null
+          ? Math.max(0, Number(loan.remainingPrincipal) || 0)
+          : Math.max(0, originalPrincipal - principalPaid));
+
+    return {
+      ...loan,
+      originalPrincipal: Math.round(originalPrincipal),
+      principalPaid: Math.round(principalPaid),
+      remainingPrincipal: Math.round(remainingPrincipal)
+    };
+  });
+}
+
