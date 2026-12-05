@@ -35,13 +35,6 @@ const IconDownload = ({ className = 'w-4 h-4' }) => (
   </svg>
 );
 
-const IconSmartphone = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
-    <path d="M12 18h.01" />
-  </svg>
-);
-
 const IconSun = ({ className = 'w-4 h-4' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
     <circle cx="12" cy="12" r="4" />
@@ -108,13 +101,6 @@ const IconLandmark = ({ className = 'w-4 h-4' }) => (
   </svg>
 );
 
-const IconCheckCircle = ({ className = 'w-4 h-4' }) => (
-  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-    <circle cx="12" cy="12" r="10" />
-    <path d="m9 12 2 2 4-4" />
-  </svg>
-);
-
 const IconUsers = ({ className = 'w-6 h-6' }) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
     <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
@@ -167,8 +153,7 @@ const IconSend = ({ className = 'w-3.5 h-3.5' }) => (
   </svg>
 );
 
-export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret, onPreviewApp }) {
-  const [activePreviewTab, setActivePreviewTab] = useState('meeting');
+export default function LandingPage({ onOpenBankSecret }) {
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   const [openFaqIndex, setOpenFaqIndex] = useState(0);
   const [newsletterEmail, setNewsletterEmail] = useState('');
@@ -259,27 +244,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
     setNewsletterEmail('');
   };
 
-  // Meeting Roll Call interactive mockup state
-  const [mockAttendance, setMockAttendance] = useState([
-    { id: 1, name: 'सीता मुर्मू', present: true, savings: 100 },
-    { id: 2, name: 'पार्वती हेम्ब्रम', present: true, savings: 100 },
-    { id: 3, name: 'सुनीता पटेल', present: true, savings: 100 },
-    { id: 4, name: 'मालोती बेसरा', present: true, savings: 100 },
-  ]);
-
-  const toggleAttendance = (id) => {
-    tapVibrate(10);
-    setMockAttendance(prev =>
-      prev.map(m => (m.id === id ? { ...m, present: !m.present } : m))
-    );
-  };
-
-  const totalCollected = mockAttendance.reduce(
-    (sum, m) => sum + (m.present ? m.savings : 0),
-    0
-  );
-  const presentCount = mockAttendance.filter(m => m.present).length;
-
   return (
     <div className="min-h-screen aquamorphic-bg text-slate-800 dark:text-slate-100 font-sans selection:bg-[#165A3E] selection:text-white relative overflow-x-clip transition-colors duration-200">
       {/* 1. STICKY NAVBAR */}
@@ -343,15 +307,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
 
             <button
               type="button"
-              onClick={onPreviewApp}
-              className="hidden sm:inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100 dark:hover:bg-emerald-900/60 transition-colors whitespace-nowrap"
-            >
-              <IconSmartphone className="w-4 h-4 shrink-0" />
-              <span>डेमो (Demo)</span>
-            </button>
-
-            <button
-              type="button"
               onClick={handleDirectApkDownload}
               disabled={isCheckingApk}
               className="inline-flex items-center gap-1.5 px-2.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs sm:text-sm font-bold bg-gradient-to-r from-[#165A3E] to-[#1a6646] hover:from-[#0E3F2B] hover:to-[#165A3E] text-white shadow-sm hover:shadow-md transition-all active:scale-95 whitespace-nowrap shrink-0"
@@ -395,17 +350,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                 type="button"
                 onClick={() => {
                   setIsMobileMenuOpen(false);
-                  onPreviewApp();
-                }}
-                className="w-full py-2.5 rounded-xl font-bold text-sm bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 flex items-center justify-center gap-2"
-              >
-                <IconSmartphone className="w-4 h-4" />
-                <span>ब्राउज़र में डेमो चलाएं (Try Web Demo)</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setIsMobileMenuOpen(false);
                   handleDirectApkDownload();
                 }}
                 className="w-full py-2.5 rounded-xl font-bold text-sm bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white flex items-center justify-center gap-2 shadow-sm"
@@ -420,9 +364,8 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
 
       {/* 2. HERO SECTION */}
       <section className="relative pt-8 sm:pt-16 pb-14 sm:pb-24 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
-          {/* Left Column: Headline & Value Proposition */}
-          <div className="lg:col-span-7 text-center lg:text-left space-y-5 sm:space-y-6 min-w-0">
+        <div className="max-w-4xl mx-auto">
+          <div className="text-center space-y-5 sm:space-y-6 min-w-0">
             {/* Pill Badge */}
             <div className="inline-flex max-w-full flex-wrap items-center justify-center gap-2 px-3.5 py-1.5 rounded-full bg-emerald-100/90 dark:bg-emerald-950/80 text-[#165A3E] dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 text-xs sm:text-sm font-bold shadow-2xs">
               <span className="w-2 h-2 rounded-full bg-[#E8892B] shrink-0" />
@@ -447,8 +390,8 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               100% ऑफ़लाइन कार्यप्रणाली, 5 स्थानीय भाषाओं (संथाली ओल चिकी, हो, मुंडारी, हिंदी, अंग्रेजी) में आवाज सहायता, तथा नाबार्ड एवं बैंक क्रेडिट लिंकेज हेतु पारदर्शी स्वचालित बहीखाता प्रणाली। शून्य सर्वर लागत, शत-प्रतिशत वित्तीय स्वायत्तता।
             </p>
 
-            {/* 2 Primary CTA Buttons */}
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center lg:justify-start gap-3 sm:gap-4 pt-2">
+            {/* Primary APK download action */}
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 sm:gap-4 pt-2">
               <button
                 type="button"
                 onClick={handleDirectApkDownload}
@@ -457,14 +400,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               >
                 <IconDownload className="w-5 h-5 shrink-0" />
                 <span>Download Android APK</span>
-              </button>
-              <button
-                type="button"
-                onClick={onPreviewApp}
-                className="w-full sm:w-auto px-6 py-3.5 rounded-2xl text-base font-bold bg-white dark:bg-slate-800 text-[#165A3E] dark:text-emerald-400 border-2 border-[#165A3E]/30 dark:border-emerald-700/50 hover:bg-emerald-50 dark:hover:bg-slate-700 shadow-sm flex items-center justify-center gap-2.5 transition-all"
-              >
-                <IconSmartphone className="w-5 h-5 shrink-0" />
-                <span>Try Demo in Browser</span>
               </button>
             </div>
 
@@ -490,16 +425,9 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
                   </button>
                 </div>
                 <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
-                  सीधे डाउनलोड पथ <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/70 font-mono">/downloads/sakhinidhi.apk</code> पर अभी APK बिल्ड मौजूद नहीं है। आप नीचे दिए बटन से तुरंत ब्राउज़र डेमो चला सकती हैं।
+                  सीधे डाउनलोड पथ <code className="px-1.5 py-0.5 rounded bg-amber-100 dark:bg-amber-900/70 font-mono">/downloads/sakhinidhi.apk</code> पर अभी APK बिल्ड मौजूद नहीं है। Android Gradle या GitHub Actions से APK बनाएं और फिर पुनः प्रयास करें।
                 </p>
                 <div className="flex flex-wrap items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={onPreviewApp}
-                    className="px-3.5 py-2 rounded-xl bg-[#165A3E] hover:bg-[#0E3F2B] text-white text-xs font-bold transition-colors"
-                  >
-                    Try Demo in Browser
-                  </button>
                   <button
                     type="button"
                     onClick={() => setApkNoticeVisible(false)}
@@ -512,7 +440,7 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             )}
 
             {/* Trust Badges */}
-            <div className="pt-3 flex flex-wrap items-center justify-center lg:justify-start gap-3 sm:gap-6 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
+            <div className="pt-3 flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-xs sm:text-sm font-semibold text-slate-500 dark:text-slate-400">
               <div className="flex items-center gap-1.5">
                 <IconWifiOff className="w-4 h-4 text-[#165A3E] dark:text-emerald-400 shrink-0" />
                 <span>100% Offline Dexie</span>
@@ -528,193 +456,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               <div className="flex items-center gap-1.5">
                 <IconLandmark className="w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0" />
                 <span>NABARD Ready</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Right Column: Interactive Smartphone Mockup */}
-          <div className="lg:col-span-5 flex justify-center w-full min-w-0">
-            <div className="relative w-full max-w-[320px] sm:max-w-[360px] bg-slate-900 p-3 sm:p-3.5 rounded-[40px] shadow-2xl border-4 border-slate-800 ring-2 ring-slate-700/40 mx-auto">
-              {/* Phone Speaker & Notch */}
-              <div className="w-24 h-4 bg-slate-800 rounded-full mx-auto mb-2 flex items-center justify-center">
-                <div className="w-10 h-1 bg-slate-700 rounded-full" />
-              </div>
-
-              {/* Phone Screen Container */}
-              <div className="bg-[#F8F9FA] dark:bg-slate-950 rounded-[28px] overflow-hidden border border-slate-300 dark:border-slate-800 text-slate-900 dark:text-slate-100 text-left pt-3 pb-3">
-                {/* Phone Header Bar with Official Logo */}
-                <div className="bg-gradient-to-r from-[#165A3E] to-[#1a6646] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <img
-                      src="/logo.png"
-                      alt="Logo"
-                      width="28"
-                      height="28"
-                      decoding="async"
-                      className="w-7 h-7 rounded-full object-contain shrink-0 bg-white p-0.5 shadow-xs"
-                    />
-                    <div className="min-w-0">
-                      <div className="font-black text-xs leading-none truncate">सखी मंडल, जमशेदपुर</div>
-                      <div className="text-[9px] text-emerald-200 mt-0.5 truncate">सुंदरनगर • 12 सदस्य</div>
-                    </div>
-                  </div>
-                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="Offline Active" />
-                </div>
-
-                {/* Mockup Interactive Tab Switcher */}
-                <div className="p-3 space-y-3">
-                  <div className="flex items-center gap-1 p-1 bg-slate-200/90 dark:bg-slate-800 rounded-xl text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                    <button
-                      type="button"
-                      onClick={() => setActivePreviewTab('meeting')}
-                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
-                        activePreviewTab === 'meeting'
-                          ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
-                          : 'hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <span className="sm:hidden">बैठक</span>
-                      <span className="hidden sm:inline">बैठक (Meeting)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActivePreviewTab('loans')}
-                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
-                        activePreviewTab === 'loans'
-                          ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
-                          : 'hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      <span className="sm:hidden">ऋण</span>
-                      <span className="hidden sm:inline">ऋण (Loans)</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setActivePreviewTab('ckyc')}
-                      className={`flex-1 py-1.5 px-1 rounded-lg text-center whitespace-nowrap transition-all ${
-                        activePreviewTab === 'ckyc'
-                          ? 'bg-white dark:bg-slate-700 text-[#165A3E] dark:text-emerald-300 shadow-xs'
-                          : 'hover:text-slate-900 dark:hover:text-white'
-                      }`}
-                    >
-                      CKYC
-                    </button>
-                  </div>
-
-                  {/* Tab 1: Meeting Preview */}
-                  {activePreviewTab === 'meeting' && (
-                    <div className="space-y-2.5 animate-fade-in">
-                      <div className="bg-gradient-to-br from-[#165A3E] to-[#0E3F2B] text-white p-3 rounded-2xl shadow-sm">
-                        <div className="flex justify-between items-start gap-2">
-                          <div className="min-w-0">
-                            <span className="text-[10px] text-emerald-200 font-bold uppercase tracking-wider">समूह बचत कोष (Fund)</span>
-                            <div className="text-xl font-black mt-0.5">₹48,500</div>
-                          </div>
-                          <span className="text-[9px] bg-emerald-700/80 px-2 py-0.5 rounded-full font-bold shrink-0">100% ऑडिटेड</span>
-                        </div>
-                        <div className="mt-2 pt-2 border-t border-emerald-600/50 flex justify-between text-[10px] text-emerald-100">
-                          <span>आज की वसूली: ₹{totalCollected}</span>
-                          <span>उपस्थिति: {presentCount}/4</span>
-                        </div>
-                      </div>
-
-                      <div className="space-y-1.5">
-                        <div className="text-[10px] font-bold text-slate-500 dark:text-slate-400 flex justify-between gap-2">
-                          <span className="truncate">हाजिरी व ₹100 बचत</span>
-                          <span className="text-emerald-600 dark:text-emerald-400 shrink-0">टैप कर बदलें</span>
-                        </div>
-                        {mockAttendance.map(member => (
-                          <button
-                            key={member.id}
-                            type="button"
-                            onClick={() => toggleAttendance(member.id)}
-                            className={`w-full flex items-center justify-between gap-2 p-2 rounded-xl text-left border transition-all ${
-                              member.present
-                                ? 'bg-white dark:bg-slate-900 border-emerald-300 dark:border-emerald-700 shadow-2xs'
-                                : 'bg-slate-100 dark:bg-slate-800/60 border-slate-200 dark:border-slate-800 opacity-60'
-                            }`}
-                          >
-                            <div className="flex items-center gap-2 min-w-0">
-                              <div className={`w-6 h-6 rounded-full flex items-center justify-center text-[10px] font-bold shrink-0 ${
-                                member.present ? 'bg-emerald-100 text-[#165A3E]' : 'bg-slate-200 text-slate-500'
-                              }`}>
-                                {member.name.charAt(0)}
-                              </div>
-                              <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">{member.name}</span>
-                            </div>
-                            <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded shrink-0 ${
-                              member.present ? 'bg-emerald-100 text-[#165A3E]' : 'bg-slate-200 text-slate-600'
-                            }`}>
-                              {member.present ? `+₹${member.savings} जमा` : 'अनुपस्थित'}
-                            </span>
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tab 2: Loans Preview */}
-                  {activePreviewTab === 'loans' && (
-                    <div className="space-y-2.5 animate-fade-in">
-                      <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2">
-                        <div className="flex justify-between items-start gap-2">
-                          <div>
-                            <span className="text-[10px] text-slate-500 dark:text-slate-400 font-bold uppercase">सक्रिय ऋण (Active Loan)</span>
-                            <div className="text-lg font-black text-[#165A3E] dark:text-emerald-400">₹12,000</div>
-                          </div>
-                          <span className="text-[9px] bg-amber-100 text-amber-800 font-bold px-2 py-0.5 rounded-full shrink-0">
-                            2% ब्याज
-                          </span>
-                        </div>
-                        <div className="text-[11px] font-medium text-slate-700 dark:text-slate-300">
-                          उद्देश्य: <span className="font-bold">मुर्गी पालन व्यवसाय (पार्वती हेम्ब्रम)</span>
-                        </div>
-                        <div className="space-y-1">
-                          <div className="flex justify-between text-[10px] text-slate-500 dark:text-slate-400 font-semibold">
-                            <span>8/10 किश्तें चुकता</span>
-                            <span>80% पूर्ण</span>
-                          </div>
-                          <div className="w-full bg-slate-200 dark:bg-slate-800 h-2 rounded-full overflow-hidden">
-                            <div className="bg-[#E8892B] h-full rounded-full w-[80%]" />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="bg-emerald-50 dark:bg-emerald-950/40 p-2.5 rounded-xl border border-emerald-200 dark:border-emerald-800 flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <IconCheckCircle className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
-                          <span className="font-bold text-[#165A3E] dark:text-emerald-300 truncate">अगली किश्त: ₹1,240</span>
-                        </div>
-                        <span className="text-[10px] text-slate-500 dark:text-slate-400 shrink-0">28 नवंबर</span>
-                      </div>
-                    </div>
-                  )}
-
-                  {/* Tab 3: CKYC Preview */}
-                  {activePreviewTab === 'ckyc' && (
-                    <div className="space-y-2.5 animate-fade-in">
-                      <div className="bg-white dark:bg-slate-900 p-3 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-2xs space-y-2 text-center">
-                        <div className="inline-flex p-2 rounded-2xl bg-emerald-50 dark:bg-emerald-950/60 text-[#165A3E] dark:text-emerald-400 mx-auto">
-                          <IconShieldCheck className="w-8 h-8" />
-                        </div>
-                        <div>
-                          <div className="text-sm font-black text-slate-900 dark:text-white">केन्द्रीय CKYC सत्यापित</div>
-                          <p className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5">आधार QR व बैंक पासबुक लिंकेज पूर्ण</p>
-                        </div>
-                        <div className="p-2 bg-slate-50 dark:bg-slate-800 rounded-xl flex items-center justify-between text-xs font-bold">
-                          <span className="text-slate-600 dark:text-slate-400">NABARD स्कोर:</span>
-                          <span className="text-[#165A3E] dark:text-emerald-400 font-black">100 / 100 (A+)</span>
-                        </div>
-                      </div>
-
-                      <div className="bg-blue-50 dark:bg-blue-950/40 p-2 rounded-xl border border-blue-200 dark:border-blue-800 text-center">
-                        <span className="text-[10px] font-bold text-blue-800 dark:text-blue-300">
-                          ₹2.5 लाख बैंक क्रेडिट लिंकेज हेतु योग्य
-                        </span>
-                      </div>
-                    </div>
-                  )}
-                </div>
               </div>
             </div>
           </div>
@@ -1000,8 +741,8 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
         </div>
       </section>
 
-      {/* 7. TRY DEMO IN BROWSER & DIRECT DOWNLOAD BANNER */}
-      <section id="try-demo" className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
+      {/* 7. DIRECT APK DOWNLOAD BANNER */}
+      <section id="download-app" className="py-12 sm:py-16 px-4 sm:px-6 lg:px-8 max-w-7xl mx-auto">
         <div className="bg-gradient-to-r from-[#165A3E] via-[#124831] to-[#0E3F2B] rounded-3xl p-6 sm:p-12 lg:p-16 text-white text-center shadow-xl relative overflow-hidden">
           <div className="relative z-10 max-w-3xl mx-auto space-y-6">
             <span className="inline-block px-3.5 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-bold border border-amber-500/30">
@@ -1023,14 +764,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               >
                 <IconDownload className="w-5 h-5 shrink-0" />
                 <span>डाउनलोड एंड्रॉइड APK</span>
-              </button>
-              <button
-                type="button"
-                onClick={onPreviewApp}
-                className="w-full sm:w-auto px-7 py-4 rounded-2xl text-base font-bold bg-white/15 hover:bg-white/25 text-white border border-white/30 flex items-center justify-center gap-2.5 transition-all"
-              >
-                <IconSmartphone className="w-5 h-5 shrink-0" />
-                <span>Try Demo in Browser (ब्राउज़र में डेमो देखें)</span>
               </button>
             </div>
 
@@ -1077,11 +810,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
             <div className="space-y-3">
               <h4 className="font-bold text-white text-base">उत्पाद (Product)</h4>
               <ul className="space-y-2 text-sm">
-                <li>
-                  <button type="button" onClick={onPreviewApp} className="hover:text-emerald-400 transition-colors text-left">
-                    ऑफ़लाइन बहीखाता (Web App)
-                  </button>
-                </li>
                 <li>
                   <button type="button" onClick={handleDirectApkDownload} className="hover:text-emerald-400 transition-colors text-left">
                     एंड्रॉइड APK डाउनलोड
@@ -1174,14 +902,6 @@ export default function LandingPage({ onDownload: _onDownload, onOpenBankSecret,
               >
                 <IconLandmark className="w-3.5 h-3.5" />
                 <span>Bank Portal</span>
-              </button>
-              <button
-                type="button"
-                onClick={onPreviewApp}
-                className="text-slate-400 hover:text-white transition-colors flex items-center gap-1"
-              >
-                <IconSmartphone className="w-3.5 h-3.5" />
-                <span>Launch Demo</span>
               </button>
               <button
                 type="button"

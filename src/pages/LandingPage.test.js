@@ -118,6 +118,22 @@ describe('M1: Web Landing Page, Mobile Scroll, Bundle & Direct APK Download', ()
     }
   });
 
+  it('removes the landing browser demo while retaining APK download and direct /app routing', () => {
+    const landingSrc = fs.readFileSync(path.join(rootDir, 'src/pages/LandingPage.jsx'), 'utf8');
+    const downloadSrc = fs.readFileSync(path.join(rootDir, 'src/pages/Download.jsx'), 'utf8');
+    const appSrc = fs.readFileSync(path.join(rootDir, 'src/App.jsx'), 'utf8');
+
+    expect(landingSrc).not.toContain('Try Demo in Browser');
+    expect(landingSrc).not.toContain('activePreviewTab');
+    expect(landingSrc).not.toContain('mockAttendance');
+    expect(landingSrc).not.toContain('onPreviewApp');
+    expect(landingSrc).toContain('id="download-app"');
+    expect(landingSrc).toContain('/downloads/sakhinidhi.apk');
+    expect(downloadSrc).not.toContain('onPreviewApp');
+    expect(appSrc).not.toContain('handlePreviewApp');
+    expect(appSrc).toContain("path === '/app'");
+  });
+
   it('DownloadPage triggers at most 1 download per click when apkAvailable === true and gates on click-time HEAD check', async () => {
     const { doc, win, container, anchorClicks, restore } = installMinimalDom();
     let headAvailable = true;
@@ -152,7 +168,7 @@ describe('M1: Web Landing Page, Mobile Scroll, Bundle & Direct APK Download', ()
     const root = createRoot(container);
     try {
       await flushRender(() => {
-        root.render(React.createElement(DownloadPage, { onPreviewApp: vi.fn() }));
+        root.render(React.createElement(DownloadPage));
       });
       // Wait for mount HEAD check to resolve and settle state
       await flushMicrotasks();
@@ -218,7 +234,7 @@ describe('M1: Web Landing Page, Mobile Scroll, Bundle & Direct APK Download', ()
     const root = createRoot(container);
     try {
       await flushRender(() => {
-        root.render(React.createElement(LandingPage, { onPreviewApp: vi.fn(), onOpenBankSecret: vi.fn() }));
+        root.render(React.createElement(LandingPage, { onOpenBankSecret: vi.fn() }));
       });
       await flushMicrotasks();
 

@@ -87,6 +87,18 @@ describe('Tier 1: Mobile APK & AAB Packaging & Release Resolution', () => {
     expect(content).toContain('exit 1');
   });
 
+  it('publishes the verified APK into the static site source on main', () => {
+    const content = fs.readFileSync(workflowPath, 'utf8');
+    const verifyIndex = content.indexOf('      - name: Verify Standalone Offline Bundle & Architecture in APK & AAB');
+    const publishIndex = content.indexOf('      - name: Publish APK to the Vercel landing page');
+
+    expect(verifyIndex).toBeGreaterThanOrEqual(0);
+    expect(publishIndex).toBeGreaterThan(verifyIndex);
+    expect(content).toContain("if: github.ref == 'refs/heads/main'");
+    expect(content).toContain('git add -f public/downloads/sakhinidhi.apk');
+    expect(content).toContain('git push origin HEAD:main');
+  });
+
   it('TC16.7 - Mobile app.json specifies Hermes engine, R8 flags, architecture filters, and security hardening', () => {
     expect(fs.existsSync(appJsonPath)).toBe(true);
     const appJson = JSON.parse(fs.readFileSync(appJsonPath, 'utf8'));

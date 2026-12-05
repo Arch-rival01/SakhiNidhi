@@ -283,7 +283,7 @@
     "works_offline": "100% ᱵᱤᱱᱟᱹ ᱱᱮᱴ ᱛᱮ ᱪᱟᱞᱟᱜ-ᱟ",
     "free_license": "Tribe 2026 ᱛᱤᱨᱞᱟᱹ ᱫᱟᱲᱮ",
     "apk_not_ready_title": "APK ᱯᱷᱟᱭᱤᱞ ᱱᱤᱛᱚᱜ ᱵᱟᱝ ᱛᱮᱭᱟᱨ ᱟᱠᱟᱱᱟ",
-    "apk_not_ready_desc": "/downloads/sakhinidhi.apk ᱱᱤᱛᱚᱜ ᱵᱟᱹᱱᱩᱜ-ᱟ ᱾ ᱵᱨᱟᱣᱩᱡᱟᱨ ᱰᱮᱢᱳ ᱵᱮᱵᱷᱟᱨ ᱢᱮ ᱥᱮ APK ᱛᱮᱭᱟᱨ ᱢᱮ ᱾"
+    "apk_not_ready_desc": "/downloads/sakhinidhi.apk ᱱᱤᱛᱚᱜ ᱵᱟᱹᱱᱩᱜ-ᱟ ᱾ Android Gradle ᱥᱮ GitHub Actions ᱛᱮ APK ᱛᱮᱭᱟᱨ ᱢᱮ, ᱛᱟᱭᱚᱢ ᱫᱚᱦᱲᱟ ᱪᱮᱥᱴᱟ ᱢᱮ ᱾"
   },
   "tutorial": {
     "skip": "ᱵᱟᱹᱜᱤ",

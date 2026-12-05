@@ -173,7 +173,7 @@ describe('Tier 1 Web E2E — F1–F4: Landing, Scroll, Optimization & Direct APK
   // =========================================================================
   // F2: Web Responsive Landing & Demo Section (5 tests)
   // =========================================================================
-  describe('F2: Web Responsive Landing & Demo Section', () => {
+  describe('F2: Web Responsive Landing Page', () => {
     it('E2E-F2.1: Landing page has zero horizontal overflow at 375x812 mobile viewport', async () => {
       const page = await createAppPage(browser, { viewport: { width: 375, height: 812 } });
       try {
@@ -232,7 +232,7 @@ describe('Tier 1 Web E2E — F1–F4: Landing, Scroll, Optimization & Direct APK
       }
     }, 40000);
 
-    it('E2E-F2.4: "Try Demo in Browser" CTA is visible, non-overlapping, and navigates to /app without overflow', async () => {
+    it('E2E-F2.4: browser demo UI is removed while the APK CTA remains responsive', async () => {
       for (const vp of [
         { width: 375, height: 812, isMobile: true, hasTouch: true },
         { width: 1280, height: 800, isMobile: false, hasTouch: false }
@@ -244,39 +244,23 @@ describe('Tier 1 Web E2E — F1–F4: Landing, Scroll, Optimization & Direct APK
           await page.waitForSelector('h1', { timeout: 8000 });
           await assertNoOverlappingElements(page, 'section button, section a');
 
-          await findAndClickByText(page, ['Try Demo in Browser'], { timeout: 5000 });
-          await page.waitForFunction(() => window.location.pathname === '/app' && Boolean(document.querySelector('main')), {
-            timeout: 10000
-          });
+          const landingState = await page.evaluate(() => ({
+            text: document.body.innerText,
+            hasApkCta: Array.from(document.querySelectorAll('button')).some(
+              button => button.innerText.trim() === 'Download Android APK'
+            ),
+            hasDemoSection: Boolean(document.querySelector('#try-demo'))
+          }));
+          expect(landingState.text).not.toMatch(/Try Demo in Browser|Try Web Demo|Launch Demo|ब्राउज़र में डेमो/);
+          expect(landingState.text).not.toContain('₹48,500');
+          expect(landingState.hasApkCta).toBe(true);
+          expect(landingState.hasDemoSection).toBe(false);
           await assertNoHorizontalOverflow(page);
         } finally {
           await page.close();
         }
       }
     }, 45000);
-
-    it('E2E-F2.5: Smartphone preview mockup tabs (Meeting, Loans, CKYC) and attendance toggles work without overflow', async () => {
-      const page = await createAppPage(browser, { viewport: { width: 375, height: 812 } });
-      try {
-        await page.goto(`${APP_ORIGIN}/`, { waitUntil: 'domcontentloaded' });
-        await page.waitForSelector('h1', { timeout: 8000 });
-
-        await findAndClickByText(page, ['सीता मुर्मू'], { selector: 'button', timeout: 5000 });
-        const afterToggleText = await page.evaluate(() => document.body.innerText);
-        expect(afterToggleText).toContain('3/4');
-        expect(afterToggleText).toContain('₹300');
-
-        await findAndClickByText(page, ['ऋण', 'Loans'], { selector: 'button', timeout: 5000 });
-        await page.waitForFunction(() => document.body.innerText.includes('₹12,000'), { timeout: 3000 });
-
-        await findAndClickByText(page, ['CKYC'], { selector: 'button', timeout: 5000 });
-        await page.waitForFunction(() => document.body.innerText.includes('100 / 100'), { timeout: 3000 });
-
-        await assertNoHorizontalOverflow(page);
-      } finally {
-        await page.close();
-      }
-    }, 35000);
   });
 
   // =========================================================================

@@ -97,34 +97,6 @@ export default function App() {
     return false;
   }, [tabHistory, appTab]);
 
-  const handlePreviewApp = useCallback(async () => {
-    if (group) {
-      navigateTo('app');
-      return;
-    }
-    try {
-      const { db } = await import('./lib/db');
-      let groups = await db.groups.toArray();
-      if (groups.length === 0) {
-        const { loadDemoData } = await import('./lib/demoData');
-        await loadDemoData();
-        groups = await db.groups.toArray();
-      }
-      if (groups.length > 0) {
-        const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
-        const selected = groups.find(g => String(g.id) === String(savedId)) || groups[0];
-        if (typeof localStorage !== 'undefined') {
-          localStorage.setItem('sakhinidhi_selected_group_id', String(selected.id));
-        }
-        setGroup(selected);
-      }
-      setDbInitialized(true);
-    } catch (err) {
-      console.warn('Preview demo auto-seed failed, opening onboarding:', err);
-    }
-    navigateTo('app');
-  }, [group, navigateTo]);
-
   // Detect route changes on browser popstate (back/forward)
   useEffect(() => {
     const handlePopState = () => {
@@ -322,7 +294,7 @@ export default function App() {
 
           <main className="flex-1 px-4 py-8">
             <Suspense fallback={<LoadingFallback />}>
-              <DownloadPage onPreviewApp={handlePreviewApp} />
+              <DownloadPage />
             </Suspense>
           </main>
 
@@ -397,9 +369,7 @@ export default function App() {
     return (
       <Suspense fallback={<LoadingFallback />}>
         <LandingPage
-          onDownload={() => navigateTo('download')}
           onOpenBankSecret={() => navigateTo('bank')}
-          onPreviewApp={handlePreviewApp}
         />
       </Suspense>
     );

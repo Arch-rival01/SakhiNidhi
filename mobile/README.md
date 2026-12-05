@@ -39,11 +39,11 @@ When the cloud build finishes (usually 3-5 minutes), EAS will print a direct dow
 ---
 
 ## 3. Host APK on Landing Page
-Download your generated `.apk` and place it in:
+Successful GitHub Actions builds on `main` publish the verified APK to `public/downloads/sakhinidhi.apk`. With the repository connected to Vercel for production deployments, the bot commit triggers a deployment that serves it at `/downloads/sakhinidhi.apk`. For a local build, copy the generated `.apk` to:
 ```bash
 public/downloads/sakhinidhi.apk
 ```
-When visitors click **"डाउनलोड Android APK"** on your landing page, they will receive this pure React Native APK directly!
+The landing page downloads this static file directly and shows a notice until the file is deployed.
 
 ## 4. Set the Android APK version
 The default version name is `1.0.0` in `app.json`. GitHub Actions assigns each build a unique Android version code from its workflow run number. When starting the workflow with **Actions → Build React Native Android APK & AAB → Run workflow**, you can optionally enter `version_name` and `version_code`. Leave `version_code` empty to use the automatic run number. Android requires a higher version code when installing an update over an existing app.

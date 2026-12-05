@@ -179,7 +179,7 @@ describe('Tier 2 Web E2E — Boundary & Corner Cases (F1–F12, 60 Tests)', () =
           timeout: 8000
         });
 
-        await findAndClickByText(page, ['Try Demo in Browser'], { timeout: 5000 });
+        await page.goto(`${APP_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('nav button', { timeout: 8000 });
         await page.evaluate(() => window.history.back());
         await page.waitForFunction(() => window.location.pathname === '/' && Boolean(document.querySelector('h1')), {
@@ -371,12 +371,18 @@ describe('Tier 2 Web E2E — Boundary & Corner Cases (F1–F12, 60 Tests)', () =
       }
     }, 35000);
 
-    it('B-F3.5: Rapidly cycling smartphone preview tabs causes zero pageerror or console.error', async () => {
+    it('B-F3.5: Rapidly toggling landing FAQs causes zero pageerror or console.error', async () => {
       const page = await createAppPage(browser, { viewport: { width: 375, height: 812 } });
       try {
         await page.goto(`${APP_ORIGIN}/`, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('h1', { timeout: 8000 });
-        for (const label of ['ऋण', 'CKYC', 'बैठक', 'ऋण', 'CKYC']) {
+        for (const label of [
+          'क्या सखीनिधि चलाने के लिए इंटरनेट की आवश्यकता है?',
+          'आवाज (Audio Guidance) किन-किन भाषाओं में उपलब्ध है?',
+          'क्या हमारा वित्तीय डेटा पूरी तरह सुरक्षित है?',
+          'बैंक क्रेडिट लिंकेज और NABARD स्कोर कैसे काम करता है?',
+          'क्या सखीनिधि चलाने के लिए इंटरनेट की आवश्यकता है?'
+        ]) {
           await findAndClickByText(page, [label], { selector: 'button', timeout: 4000 });
         }
         const diag = getPageDiagnostics(page);
@@ -1328,11 +1334,12 @@ describe('Tier 2 Web E2E — Boundary & Corner Cases (F1–F12, 60 Tests)', () =
 
         await findAndClickByText(page, ['बोलकर बताएं', 'Tap & Speak'], { selector: 'main button', timeout: 4000 });
         await new Promise((r) => setTimeout(r, 80));
+        const utteranceCountBeforeEcho = await page.evaluate(() => (window.__spokenUtterances || []).length);
         await page.evaluate(() => window.__triggerVoiceTranscript('सीता की बचत 100 रुपये दर्ज हो गई'));
         await new Promise((r) => setTimeout(r, 200));
 
         const spoken = await page.evaluate(() => window.__spokenUtterances || []);
-        expect(spoken.length).toBe(0);
+        expect(spoken.length).toBe(utteranceCountBeforeEcho);
       } finally {
         await page.close();
       }

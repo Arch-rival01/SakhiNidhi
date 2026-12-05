@@ -283,7 +283,7 @@
     "works_offline": "100% बिना नेट ते चालावोःआ",
     "free_license": "Tribe 2026 महिला शक्ति",
     "apk_not_ready_title": "APK फाइल अभी तयार बानूःआ",
-    "apk_not_ready_desc": "/downloads/sakhinidhi.apk अभी बानूःआ। ब्राउज़र डेमो बेभार मे चा APK बनाव मे।"
+    "apk_not_ready_desc": "/downloads/sakhinidhi.apk अभी बानूःआ। Android Gradle या GitHub Actions ते APK बनाव मे, तायोम दोबारा प्रयास मे।"
   },
   "tutorial": {
     "skip": "बागी",

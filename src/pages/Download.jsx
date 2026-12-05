@@ -22,7 +22,7 @@ export async function checkLocalApkAvailable(fetchImpl = fetch) {
   }
 }
 
-export default function DownloadPage({ onPreviewApp }) {
+export default function DownloadPage() {
   const { t } = useTranslation();
   const [qrCodeUrl, setQrCodeUrl] = useState('');
   const [apkAvailable, setApkAvailable] = useState(null);
@@ -232,18 +232,9 @@ export default function DownloadPage({ onPreviewApp }) {
               </button>
             </div>
             <p className="text-xs text-slate-700 leading-relaxed">
-              इस सर्वर पर <code className="px-1 py-0.5 rounded bg-amber-100 text-amber-950 font-mono">/downloads/sakhinidhi.apk</code> अभी जनरेट नहीं किया गया है। आप तुरंत ब्राउज़र डेमो में पूरा ऑफ़लाइन ऐप चला सकती हैं।
+              इस सर्वर पर <code className="px-1 py-0.5 rounded bg-amber-100 text-amber-950 font-mono">/downloads/sakhinidhi.apk</code> अभी जनरेट नहीं किया गया है। APK को Android Gradle या GitHub Actions से बनाएं और फिर पुनः प्रयास करें।
             </p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
-              {onPreviewApp && (
-                <button
-                  type="button"
-                  onClick={onPreviewApp}
-                  className="px-3.5 py-2 rounded-xl bg-[#165A3E] hover:bg-[#0E3F2B] text-white text-xs font-bold transition-colors"
-                >
-                  Try Demo in Browser
-                </button>
-              )}
               <button
                 type="button"
                 onClick={handleDownloadApk}

@@ -204,18 +204,10 @@ export async function enterDemoOrOnboard(page, options = {}) {
     await page.goto(`${APP_ORIGIN}/`, { waitUntil: 'domcontentloaded' });
   }
 
-  // If on LandingPage, click "Try Demo in Browser" / "डेमो"
+  // Open the app route directly; the public landing page has no demo entry point.
   const currentPath = await page.evaluate(() => window.location.pathname);
   if (currentPath === '/' || currentPath === '') {
-    try {
-      await findAndClickByText(
-        page,
-        ['Try Demo in Browser', 'ब्राउज़र में डेमो', 'डेमो (Demo)', 'Demo'],
-        { timeout: 5000 }
-      );
-    } catch {
-      await page.goto(`${APP_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
-    }
+    await page.goto(`${APP_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
   }
 
   await delay(300);

@@ -283,7 +283,7 @@
     "works_offline": "100% बिना इंटरनेट चलेगा",
     "free_license": "Tribe 2026 महिला सशक्तीकरण",
     "apk_not_ready_title": "स्थानीय APK फ़ाइल अभी तैयार नहीं है",
-    "apk_not_ready_desc": "/downloads/sakhinidhi.apk अभी स्थानीय रूप से उपलब्ध नहीं है। ब्राउज़र डेमो का उपयोग करें या Gradle / GitHub Actions से APK बिल्ड करें।"
+    "apk_not_ready_desc": "/downloads/sakhinidhi.apk अभी स्थानीय रूप से उपलब्ध नहीं है। Android Gradle या GitHub Actions से APK बनाएं, फिर पुनः प्रयास करें।"
   },
   "tutorial": {
     "skip": "छोड़ें",

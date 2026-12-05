@@ -147,6 +147,19 @@ jobs:
             echo "SUCCESS: index.android.bundle verified in SakhiNidhi.aab"
           fi
 
+      - name: Publish APK to the Vercel landing page
+        if: github.ref == 'refs/heads/main'
+        run: |
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -f public/downloads/sakhinidhi.apk
+            if git diff --cached --quiet; then
+              echo "APK is unchanged; no website asset commit is needed."
+            else
+              git commit -m "chore: publish Android APK for landing page"
+              git push origin HEAD:main
+            fi
+
       - name: Upload APK and AAB Artifacts
         uses: actions/upload-artifact@v4
         with:

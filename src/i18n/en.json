@@ -283,7 +283,7 @@
     "works_offline": "100% Offline Compatible",
     "free_license": "Tribe 2026 Women Empowerment",
     "apk_not_ready_title": "Local APK not yet built",
-    "apk_not_ready_desc": "/downloads/sakhinidhi.apk has not been generated locally yet. Use 'Try Demo in Browser' or build the APK via Android Gradle / GitHub Actions."
+    "apk_not_ready_desc": "/downloads/sakhinidhi.apk has not been generated locally yet. Build it with Android Gradle or GitHub Actions, then try again."
   },
   "tutorial": {
     "skip": "Skip",
