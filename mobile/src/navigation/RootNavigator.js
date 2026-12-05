@@ -1,5 +1,15 @@
 import React, { useCallback, useState } from 'react';
-import { Platform, Image, Modal, View, TouchableOpacity, StyleSheet } from 'react-native';
+import {
+  Platform,
+  Image,
+  Modal,
+  View,
+  Pressable,
+  ScrollView,
+  TouchableOpacity,
+  StyleSheet,
+  Alert
+} from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -28,18 +38,34 @@ const Tab = createBottomTabNavigator();
 function LanguageMenu() {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(false);
+  const [isChanging, setIsChanging] = useState(false);
   const current = normalizeLanguageCode(i18n.language);
 
   const handleSelect = useCallback(async (code) => {
+    if (isChanging) return;
     setOpen(false);
-    await changeAppLanguage(code);
-  }, []);
+    if (code === current) return;
+
+    setIsChanging(true);
+    try {
+      await changeAppLanguage(code);
+    } catch (error) {
+      console.error('Unable to change the app language.', error);
+      Alert.alert(
+        'Language change failed',
+        'भाषा बदलने में समस्या हुई। कृपया फिर से प्रयास करें। (Please try again.)'
+      );
+    } finally {
+      setIsChanging(false);
+    }
+  }, [current, isChanging]);
 
   return (
     <View>
       <TouchableOpacity
         accessibilityLabel={t('nav.language_label')}
         onPress={() => setOpen(true)}
+        disabled={isChanging}
         style={styles.headerLangBtn}
       >
         <Languages size={18} color={colors.primary} strokeWidth={2.4} />
@@ -54,34 +80,46 @@ function LanguageMenu() {
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
-        <TouchableOpacity
-          style={styles.modalBackdrop}
-          activeOpacity={1}
-          onPress={() => setOpen(false)}
-        >
+        <View style={styles.modalBackdrop}>
+          <Pressable
+            style={StyleSheet.absoluteFill}
+            accessibilityRole="button"
+            accessibilityLabel={t('common.close', { defaultValue: 'Close language menu' })}
+            onPress={() => setOpen(false)}
+          />
           <View style={styles.modalSheet}>
             <Text style={styles.modalTitle}>{t('onboarding.select_lang_title')}</Text>
             <Text style={styles.modalSub}>{t('onboarding.select_lang_desc')}</Text>
-            {LANGUAGE_OPTIONS.map((lang) => {
-              const active = lang.code === current;
-              return (
-                <TouchableOpacity
-                  key={lang.code}
-                  onPress={() => handleSelect(lang.code)}
-                  style={[styles.langOption, active && styles.langOptionActive]}
-                >
-                  <View>
-                    <Text style={[styles.langLabel, active && styles.langLabelActive]}>
-                      {lang.nativeLabel || lang.label}
-                    </Text>
-                    <Text style={styles.langEnglish}>{lang.englishName}</Text>
-                  </View>
-                  {active ? <Check size={18} color={colors.primary} strokeWidth={3} /> : null}
-                </TouchableOpacity>
-              );
-            })}
+            <ScrollView
+              style={styles.languageOptions}
+              contentContainerStyle={styles.languageOptionsContent}
+              keyboardShouldPersistTaps="handled"
+              showsVerticalScrollIndicator
+            >
+              {LANGUAGE_OPTIONS.map((lang) => {
+                const active = lang.code === current;
+                return (
+                  <TouchableOpacity
+                    key={lang.code}
+                    onPress={() => handleSelect(lang.code)}
+                    disabled={isChanging}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: active, disabled: isChanging }}
+                    style={[styles.langOption, active && styles.langOptionActive]}
+                  >
+                    <View style={styles.languageLabels}>
+                      <Text style={[styles.langLabel, active && styles.langLabelActive]}>
+                        {lang.nativeLabel || lang.label}
+                      </Text>
+                      <Text style={styles.langEnglish}>{lang.englishName}</Text>
+                    </View>
+                    {active ? <Check size={18} color={colors.primary} strokeWidth={3} /> : null}
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
           </View>
-        </TouchableOpacity>
+        </View>
       </Modal>
     </View>
   );
@@ -194,15 +232,24 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.45)',
     justifyContent: 'center',
-    paddingHorizontal: 24
+    alignItems: 'center',
+    paddingHorizontal: 24,
+    paddingVertical: 24
   },
   modalSheet: {
     backgroundColor: '#FFFFFF',
     borderRadius: 24,
-    padding: 20
+    padding: 20,
+    width: '100%',
+    maxWidth: 420,
+    maxHeight: '85%',
+    overflow: 'hidden'
   },
   modalTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A' },
   modalSub: { fontSize: 12, color: '#64748B', fontWeight: '600', marginTop: 4, marginBottom: 14 },
+  languageOptions: { flexShrink: 1 },
+  languageOptionsContent: { paddingBottom: 2 },
+  languageLabels: { flex: 1, minWidth: 0 },
   langOption: {
     flexDirection: 'row',
     alignItems: 'center',

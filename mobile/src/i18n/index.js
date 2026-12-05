@@ -40,6 +40,8 @@ export const OL_CHIKI_FONT_MAP = olChikiFontAsset
   ? { [OL_CHIKI_FONT_FAMILY]: olChikiFontAsset }
   : null;
 
+let languageChangeQueue = Promise.resolve();
+
 export function normalizeLanguageCode(lang) {
   if (!lang) return 'hi';
   const lower = String(lang).trim().toLowerCase();
@@ -89,27 +91,36 @@ export async function initAppLanguage() {
   }
 
   const normalized = normalizeLanguageCode(saved || 'hi');
-  await i18n.changeLanguage(normalized);
-  return normalized;
+  return queueLanguageChange(normalized);
 }
 
-export async function changeAppLanguage(lang) {
-  const normalized = normalizeLanguageCode(lang);
-  await i18n.changeLanguage(normalized);
+function queueLanguageChange(normalized, persist = false) {
+  const change = languageChangeQueue.catch(() => {}).then(async () => {
+    await i18n.changeLanguage(normalized);
 
-  try {
-    await setAppSetting('language', normalized);
-  } catch {
-    // Ignore SQLite errors if DB is unavailable
-  }
+    if (persist) {
+      try {
+        await setAppSetting('language', normalized);
+      } catch {
+        // SQLite may not be ready in isolated test harnesses.
+      }
 
-  try {
-    await saveSecret('sakhinidhi_lang', normalized);
-  } catch {
-    // Ignore secure store errors
-  }
+      try {
+        await saveSecret('sakhinidhi_lang', normalized);
+      } catch {
+        // Secure storage may be unavailable on some platforms.
+      }
+    }
 
-  return normalized;
+    return normalized;
+  });
+
+  languageChangeQueue = change.catch(() => {});
+  return change;
+}
+
+export function changeAppLanguage(lang) {
+  return queueLanguageChange(normalizeLanguageCode(lang), true);
 }
 
 export default i18n;

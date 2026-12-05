@@ -67,6 +67,13 @@ describe('Tier 1: Mobile five-language UI and voice workflows', () => {
     }
   });
 
+  it('keeps the most recently requested language after rapid repeated selections', async () => {
+    await Promise.all(['en', 'sat', 'ho', 'unr', 'hi'].map(changeAppLanguage));
+
+    expect(i18n.language).toBe('hi');
+    expect(i18n.t('nav.home')).toBe(hi.nav.home);
+  });
+
   it('parses voice savings, navigation, and transaction confirmation commands', async () => {
     const members = [
       { id: 7, name: 'Sita Hansda' },
