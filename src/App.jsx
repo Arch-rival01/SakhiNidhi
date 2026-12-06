@@ -4,6 +4,7 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { LoadingFallback, TabLoadingFallback } from './components/LoadingFallback';
 import { showToast } from './lib/toast';
+import { clearGroupAuthorization, restoreAuthorizedGroup, startAutoSync, stopAutoSync, subscribeSyncStatus } from './lib/sync';
 
 // Lazy-loaded route and page components for optimal code splitting
 const LandingPage = lazy(() => import('./pages/LandingPage'));
@@ -15,7 +16,7 @@ const Meeting = lazy(() => import('./pages/Meeting'));
 const Loans = lazy(() => import('./pages/Loans'));
 const CKYC = lazy(() => import('./pages/CKYC'));
 const Reports = lazy(() => import('./pages/Reports'));
-const Onboarding = lazy(() => import('./pages/Onboarding'));
+const JoinGroup = lazy(() => import('./pages/JoinGroup'));
 const Toast = lazy(() => import('./components/Toast'));
 
 export function getInitialRoute() {
@@ -189,33 +190,15 @@ export default function App() {
     async function initDb() {
       try {
         const { db } = await import('./lib/db');
-        const localGroups = await db.groups.toArray();
         if (!cancelled) {
-          if (localGroups.length > 0) {
-            const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
-            const match = localGroups.find(g => String(g.id) === String(savedId));
-            setGroup(match || localGroups[0]);
+          if (currentRoute === 'bank') {
+            const localGroups = await db.groups.toArray();
+            setGroup(localGroups[0] || null);
           } else {
-            setGroup(null);
+            setGroup(await restoreAuthorizedGroup());
           }
           setDbInitialized(true);
         }
-
-        // Trigger non-blocking background sync so groups formed on other phones appear when available
-        import('./lib/sync')
-          .then(({ syncNow }) => syncNow())
-          .then(async () => {
-            if (cancelled) return;
-            const syncedGroups = await db.groups.toArray();
-            if (!cancelled && syncedGroups.length > 0) {
-              setGroup(prev => {
-                if (prev) return prev;
-                const savedId = typeof localStorage !== 'undefined' ? localStorage.getItem('sakhinidhi_selected_group_id') : null;
-                return syncedGroups.find(g => String(g.id) === String(savedId)) || syncedGroups[0];
-              });
-            }
-          })
-          .catch(() => {});
       } catch (err) {
         console.error('DB Init error:', err);
         if (!cancelled) {
@@ -230,10 +213,20 @@ export default function App() {
     };
   }, [currentRoute, group]);
 
+  useEffect(() => {
+    if (currentRoute !== 'app' || !group) return undefined;
+    const unsubscribe = subscribeSyncStatus((state) => {
+      if (state.status === 'unauthorized') setGroup(null);
+    });
+    startAutoSync();
+    return () => {
+      unsubscribe();
+      stopAutoSync();
+    };
+  }, [currentRoute, group]);
+
   const handleResetGroup = () => {
-    if (typeof localStorage !== 'undefined') {
-      localStorage.removeItem('sakhinidhi_selected_group_id');
-    }
+    clearGroupAuthorization();
     setGroup(null);
   };
 
@@ -310,19 +303,7 @@ export default function App() {
       if (!group) {
         return (
           <Suspense fallback={<LoadingFallback />}>
-            <Onboarding
-              onComplete={async (selectedGrp) => {
-                if (selectedGrp) {
-                  setGroup(selectedGrp);
-                  return;
-                }
-                const { db } = await import('./lib/db');
-                const groups = await db.groups.toArray();
-                if (groups.length > 0) {
-                  setGroup(groups[0]);
-                }
-              }}
-            />
+            <JoinGroup onComplete={(selectedGroup) => setGroup(selectedGroup)} />
           </Suspense>
         );
       }

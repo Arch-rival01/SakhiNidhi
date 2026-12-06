@@ -4,12 +4,11 @@
  * Handles automatic bi-directional mapping between Dexie (camelCase) and Postgres (snake_case).
  * 
  * SECURITY ARCHITECTURE:
- * Zero API keys, JWT tokens, or database credentials exist on the client side.
- * Requests are securely proxied via the backend (/api/sync) so credentials can never
- * be intercepted or inspected in the browser Developer Tools.
+ * Supabase credentials remain server-only. Clients receive a short-lived,
+ * group-scoped access token after presenting the SHG ID and shared PIN.
  */
 
-import { db } from './db';
+import { db, subscribeDbChanges } from './db';
 
 function getSyncApiEndpoint() {
   if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_BACKEND_URL) {
@@ -110,7 +109,9 @@ const tableMappers = {
       if (row.phone !== undefined && row.phone !== null) mapped.phone = row.phone;
       if (row.role !== undefined && row.role !== null) mapped.role = row.role;
       if (row.avatar_color !== undefined && row.avatar_color !== null) mapped.avatarColor = row.avatar_color;
-      if (row.active !== undefined && row.active !== null) mapped.active = row.active !== false;
+      if (row.active !== undefined && row.active !== null) {
+        mapped.active = typeof row.active === 'boolean' ? row.active : Number(row.active) !== 0;
+      }
       if (row.joined_date !== undefined && row.joined_date !== null) mapped.joinedDate = row.joined_date;
       if (row.guardian_name !== undefined && row.guardian_name !== null) mapped.guardianName = row.guardian_name;
       if (row.dob !== undefined && row.dob !== null) mapped.dob = row.dob;
@@ -287,7 +288,51 @@ const tableMappers = {
       actor: row.actor || 'Treasurer',
       timestamp: row.timestamp || new Date().toISOString()
     })
+  },
+  fines: {
+    toRemote: (row) => ({
+      id: Number(row.id),
+      group_id: Number(row.groupId),
+      meeting_id: Number(row.meetingId),
+      member_id: Number(row.memberId),
+      amount: Number(row.amount) || 0,
+      reason: row.reason || '',
+      date: row.date,
+      synced_at: new Date().toISOString()
+    }),
+    toLocal: (row) => ({
+      id: Number(row.id),
+      groupId: Number(row.group_id),
+      meetingId: Number(row.meeting_id),
+      memberId: Number(row.member_id),
+      amount: Number(row.amount) || 0,
+      reason: row.reason || '',
+      date: row.date,
+      synced: true,
+      syncedAt: row.synced_at || new Date().toISOString()
+    })
   }
+};
+
+const SYNC_TABLES = ['groups', 'members', 'meetings', 'loans', 'attendance', 'savings', 'repayments', 'fines', 'audit_log'];
+const SYNC_ORDER = ['groups', 'members', 'meetings', 'loans', 'attendance', 'savings', 'repayments', 'fines', 'audit_log'];
+const GROUP_SYNC_ID = 'group:123456';
+const AUTH_TOKEN_KEY = 'sakhinidhi_sync_token';
+const GROUP_ID_KEY = 'sakhinidhi_sync_group_id';
+const CURSOR_PREFIX = 'sakhinidhi_sync_cursor:';
+let syncInFlight = null;
+let syncRequested = false;
+let autoSyncTimer = null;
+let autoSyncUnsubscribe = null;
+let localSyncTimer = null;
+let autoSyncRunning = false;
+let realtimeSocket = null;
+let realtimeReconnectTimer = null;
+let realtimeRetryDelay = 1000;
+let realtimeConnected = false;
+const handleOffline = () => {
+  currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
+  notifySyncState();
 };
 
 let syncStatusListeners = [];
@@ -313,130 +358,381 @@ function notifySyncState() {
   });
 }
 
-/**
- * Pushes unsynced local records to backend API & pulls all latest records to Dexie.
- * Guarantees cross-device synchronization without exposing database keys to client inspection.
- */
+function getStorage() {
+  try {
+    return typeof window !== 'undefined' ? window.localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+function getDeviceId() {
+  const storage = getStorage();
+  if (!storage) return `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  let deviceId = storage.getItem('sakhinidhi_sync_device_id');
+  if (!deviceId) {
+    deviceId = globalThis.crypto?.randomUUID?.() || `web-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    storage.setItem('sakhinidhi_sync_device_id', deviceId);
+  }
+  return deviceId;
+}
+
+function getAuthToken() {
+  return getStorage()?.getItem(AUTH_TOKEN_KEY) || null;
+}
+
+function getSelectedGroupId() {
+  const storage = getStorage();
+  const rawId = storage?.getItem(GROUP_ID_KEY) || storage?.getItem('sakhinidhi_selected_group_id');
+  const groupId = Number(rawId);
+  return Number.isSafeInteger(groupId) && groupId > 0 ? groupId : null;
+}
+
+function groupApiBase() {
+  return getSyncApiEndpoint().replace(/\/api\/sync\/?$/, '');
+}
+
+function setAutoSyncInterval(intervalMs) {
+  if (!autoSyncRunning) return;
+  if (autoSyncTimer) clearInterval(autoSyncTimer);
+  autoSyncTimer = setInterval(() => syncNow(), intervalMs);
+}
+
+function scheduleRealtimeReconnect() {
+  if (!autoSyncRunning || realtimeReconnectTimer) return;
+  realtimeReconnectTimer = setTimeout(() => {
+    realtimeReconnectTimer = null;
+    connectRealtimeSocket();
+  }, realtimeRetryDelay);
+  realtimeRetryDelay = Math.min(realtimeRetryDelay * 2, 30000);
+}
+
+function connectRealtimeSocket() {
+  if (!autoSyncRunning || typeof window === 'undefined' || typeof window.WebSocket !== 'function') return;
+  if (
+    realtimeSocket &&
+    [window.WebSocket.CONNECTING, window.WebSocket.OPEN].includes(realtimeSocket.readyState)
+  ) return;
+  const token = getAuthToken();
+  if (!token) return;
+
+  try {
+    const url = new URL(`${groupApiBase()}/api/sync/realtime`);
+    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new window.WebSocket(url.toString());
+    realtimeSocket = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'auth', token }));
+    socket.onmessage = (event) => {
+      let message;
+      try {
+        message = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      if (message.type === 'authenticated') {
+        realtimeConnected = Boolean(message.realtime);
+        realtimeRetryDelay = 1000;
+        setAutoSyncInterval(realtimeConnected ? 30000 : 5000);
+        syncNow();
+      } else if (message.type === 'realtime_status') {
+        realtimeConnected = Boolean(message.available);
+        setAutoSyncInterval(realtimeConnected ? 30000 : 5000);
+      } else if (message.type === 'sync_records_changed') {
+        syncNow();
+      }
+    };
+    socket.onerror = () => socket.close();
+    socket.onclose = () => {
+      if (realtimeSocket === socket) realtimeSocket = null;
+      realtimeConnected = false;
+      setAutoSyncInterval(5000);
+      scheduleRealtimeReconnect();
+    };
+  } catch (error) {
+    console.warn('Unable to connect to SHG Realtime.', error);
+    scheduleRealtimeReconnect();
+  }
+}
+
+function handleOnline() {
+  syncNow();
+  connectRealtimeSocket();
+}
+
+export async function authorizeGroup(shgCode, pin) {
+  const response = await fetch(`${groupApiBase()}/api/groups/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shgCode: String(shgCode).trim(), pin: String(pin) })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.token || !result.group) {
+    throw new Error(result.error || 'Unable to join this SHG.');
+  }
+
+  const group = {
+    ...result.group,
+    syncId: GROUP_SYNC_ID,
+    synced: true,
+    syncedAt: new Date().toISOString()
+  };
+  await db.groups.put(group);
+  const storage = getStorage();
+  storage?.setItem(AUTH_TOKEN_KEY, result.token);
+  storage?.setItem(GROUP_ID_KEY, String(group.id));
+  storage?.setItem('sakhinidhi_selected_group_id', String(group.id));
+  return group;
+}
+
+export function clearGroupAuthorization() {
+  const storage = getStorage();
+  if (!storage) return;
+  storage.removeItem(AUTH_TOKEN_KEY);
+  storage.removeItem(GROUP_ID_KEY);
+  storage.removeItem('sakhinidhi_selected_group_id');
+}
+
+export async function restoreAuthorizedGroup() {
+  const groupId = getSelectedGroupId();
+  if (!getAuthToken() || !groupId) return null;
+  return (await db.groups.get(groupId)) || null;
+}
+
+function relationshipDefinitions(table) {
+  return {
+    members: { groupId: ['groups', 'groupId'] },
+    meetings: { groupId: ['groups', 'groupId'] },
+    attendance: { meetingId: ['meetings', 'meetingId'], memberId: ['members', 'memberId'] },
+    savings: { groupId: ['groups', 'groupId'], meetingId: ['meetings', 'meetingId'], memberId: ['members', 'memberId'] },
+    loans: { groupId: ['groups', 'groupId'], memberId: ['members', 'memberId'] },
+    repayments: { groupId: ['groups', 'groupId'], loanId: ['loans', 'loanId'], memberId: ['members', 'memberId'], meetingId: ['meetings', 'meetingId'] },
+    fines: { groupId: ['groups', 'groupId'], meetingId: ['meetings', 'meetingId'], memberId: ['members', 'memberId'] },
+    audit_log: { groupId: ['groups', 'groupId'] }
+  }[table] || {};
+}
+
+async function getGroupRows(groupId) {
+  const rows = {};
+  for (const table of SYNC_TABLES) rows[table] = await db[table].toArray();
+
+  const groupIds = new Set(rows.groups.filter((row) => Number(row.id) === groupId).map((row) => Number(row.id)));
+  rows.groups = rows.groups.filter((row) => groupIds.has(Number(row.id)));
+  const memberIds = new Set(rows.members.filter((row) => groupIds.has(Number(row.groupId))).map((row) => Number(row.id)));
+  const meetingIds = new Set(rows.meetings.filter((row) => groupIds.has(Number(row.groupId))).map((row) => Number(row.id)));
+  const loanIds = new Set(rows.loans.filter((row) => groupIds.has(Number(row.groupId))).map((row) => Number(row.id)));
+
+  rows.members = rows.members.filter((row) => groupIds.has(Number(row.groupId)));
+  rows.meetings = rows.meetings.filter((row) => groupIds.has(Number(row.groupId)));
+  rows.loans = rows.loans.filter((row) => groupIds.has(Number(row.groupId)));
+  rows.attendance = rows.attendance.filter((row) => meetingIds.has(Number(row.meetingId)) || memberIds.has(Number(row.memberId)));
+  rows.savings = rows.savings.filter((row) => meetingIds.has(Number(row.meetingId)) || memberIds.has(Number(row.memberId)));
+  rows.repayments = rows.repayments.filter((row) => loanIds.has(Number(row.loanId)) || memberIds.has(Number(row.memberId)));
+  rows.fines = rows.fines.filter((row) => meetingIds.has(Number(row.meetingId)) || memberIds.has(Number(row.memberId)));
+  rows.audit_log = rows.audit_log.filter((row) => groupIds.has(Number(row.groupId)));
+  return rows;
+}
+
+async function assignSyncIds(rows, groupId, deviceId) {
+  const idMaps = {};
+  for (const table of SYNC_TABLES) {
+    idMaps[table] = new Map();
+    for (const row of rows[table]) {
+      let syncId = row.syncId;
+      if (table === 'groups') {
+        syncId = GROUP_SYNC_ID;
+      } else if (!syncId) {
+        syncId = row.synced
+          ? `legacy:${table}:${row.id}`
+          : `${deviceId}:${table}:${row.id}`;
+        await db[table].update(row.id, { syncId });
+      }
+      idMaps[table].set(String(row.id), syncId);
+      row.syncId = syncId;
+    }
+  }
+  idMaps.groups.set(String(groupId), GROUP_SYNC_ID);
+  return idMaps;
+}
+
+async function makeSyncRecord(table, row, idMaps, groupId) {
+  const payload = tableMappers[table].toRemote(row);
+  delete payload.id;
+  const refs = {};
+  for (const [field, [targetTable, localField]] of Object.entries(relationshipDefinitions(table))) {
+    const localId = row[localField];
+    if (field === 'groupId') {
+      refs[field] = GROUP_SYNC_ID;
+    } else if (localId == null || Number(localId) === 0) {
+      refs[field] = null;
+    } else {
+      const relatedSyncId = idMaps[targetTable].get(String(localId));
+      if (!relatedSyncId) throw new Error(`Missing ${targetTable} sync link for ${table} record ${row.id}.`);
+      refs[field] = relatedSyncId;
+    }
+  }
+  if (table !== 'groups') payload.group_id = groupId;
+  return { tableName: table, syncId: row.syncId, payload, refs };
+}
+
+async function findLocalRef(table, syncId) {
+  if (!syncId) return null;
+  return db[table].where('syncId').equals(syncId).first();
+}
+
+async function applyRemoteRecord(record, groupId) {
+  const table = record.table_name;
+  if (!tableMappers[table] || !db[table]) return;
+
+  const existing = await findLocalRef(table, record.sync_id);
+  if (
+    existing?.syncUpdatedAt &&
+    record.updated_at &&
+    existing.syncUpdatedAt >= record.updated_at
+  ) return;
+  if (existing && existing.synced === false) return;
+  const remoteRow = { ...record.payload, id: existing?.id || 0 };
+  for (const [field, [targetTable, localField]] of Object.entries(relationshipDefinitions(table))) {
+    if (!(field in (record.refs || {}))) continue;
+    const remoteKey = localField.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
+    if (field === 'groupId') {
+      remoteRow[remoteKey] = groupId;
+    } else if (!record.refs[field]) {
+      remoteRow[remoteKey] = 0;
+    } else {
+      const related = await findLocalRef(targetTable, record.refs[field]);
+      if (!related) throw new Error(`Missing ${targetTable} parent for remote ${table} record.`);
+      remoteRow[remoteKey] = related.id;
+    }
+  }
+  if (table !== 'groups') remoteRow.group_id = groupId;
+
+  const mapped = tableMappers[table].toLocal(remoteRow);
+  const { id: _sourceId, ...withoutId } = mapped;
+  const next = {
+    ...(existing || {}),
+    ...withoutId,
+    ...(existing ? { id: existing.id } : {}),
+    syncId: record.sync_id,
+    syncUpdatedAt: record.updated_at,
+    synced: true,
+    syncedAt: record.updated_at
+  };
+  if (existing) await db[table].put(next);
+  else await db[table].add(next);
+}
+
+function authHeaders(token) {
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+}
+
+function splitSyncBatches(records) {
+  const maxBytes = 6 * 1024 * 1024;
+  const batches = [];
+  let batch = [];
+  let bytes = 2;
+  for (const record of records) {
+    const recordBytes = JSON.stringify(record).length + 1;
+    if (recordBytes > 8 * 1024 * 1024) {
+      throw new Error('An attached document is too large to sync. Please choose a smaller image.');
+    }
+    if (batch.length && (batch.length >= 100 || bytes + recordBytes > maxBytes)) {
+      batches.push(batch);
+      batch = [];
+      bytes = 2;
+    }
+    batch.push(record);
+    bytes += recordBytes;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
 export async function syncNow() {
+  if (syncInFlight) {
+    syncRequested = true;
+    return syncInFlight;
+  }
+  syncInFlight = performSync();
+  try {
+    return await syncInFlight;
+  } finally {
+    const shouldRetry = syncRequested && autoSyncRunning;
+    syncRequested = false;
+    syncInFlight = null;
+    if (shouldRetry) queueMicrotask(() => syncNow());
+  }
+}
+
+async function performSync() {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
     notifySyncState();
     return { success: false, reason: 'Device is offline' };
   }
 
-  const endpoint = getSyncApiEndpoint();
+  const token = getAuthToken();
+  const groupId = getSelectedGroupId();
+  if (!token || !groupId) {
+    currentSyncState = { ...currentSyncState, status: 'unauthorized' };
+    notifySyncState();
+    return { success: false, reason: 'Join the SHG before syncing.' };
+  }
 
   try {
-    currentSyncState = { ...currentSyncState, status: 'syncing' };
+    currentSyncState = { ...currentSyncState, isOnline: true, status: 'syncing' };
     notifySyncState();
-
-    const tables = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'audit_log'];
-    let syncedTotal = 0;
-
-    // 1. PUSH: Send unsynced local records to secure backend proxy
-    for (const table of tables) {
-      if (!db[table] || !tableMappers[table]) continue;
-
-      const allLocal = await db[table].toArray();
-      const unsynced = allLocal.filter(r => !r.synced);
-
-      if (unsynced.length > 0) {
-        const payload = unsynced.map(r => tableMappers[table].toRemote(r));
-
-        const response = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            action: 'push',
-            table,
-            payload
-          })
-        });
-
-        if (response.ok) {
-          for (const item of unsynced) {
-            await db[table].update(item.id, { synced: true, syncedAt: new Date().toISOString() });
-          }
-          syncedTotal += unsynced.length;
-        } else {
-          console.warn(`Sync push notice for ${table}:`, response.status);
-        }
+    const rows = await getGroupRows(groupId);
+    const idMaps = await assignSyncIds(rows, groupId, getDeviceId());
+    const pending = [];
+    for (const table of SYNC_TABLES) {
+      for (const row of rows[table]) {
+        if (!row.synced) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
       }
     }
 
-    // 2. PULL: Fetch remote cloud records through backend proxy and update Dexie
-    for (const table of tables) {
-      if (!db[table] || !tableMappers[table]) continue;
-
-      try {
-        const resp = await fetch(endpoint, {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json'
-          },
-          body: JSON.stringify({
-            action: 'pull',
-            table
-          })
-        });
-
-        if (resp.ok) {
-          const resJson = await resp.json();
-          const remoteRows = resJson.rows || [];
-          if (Array.isArray(remoteRows) && remoteRows.length > 0) {
-            for (const remoteRow of remoteRows) {
-              const localRow = tableMappers[table].toLocal(remoteRow);
-              const existingLocal = localRow.id != null ? await db[table].get(localRow.id) : null;
-              const cleanIncoming = Object.fromEntries(
-                Object.entries(localRow).filter(([, v]) => v !== undefined && v !== null)
-              );
-
-              if (
-                (table === 'savings' || table === 'repayments' || table === 'fines') &&
-                localRow.groupId == null &&
-                existingLocal?.groupId == null
-              ) {
-                const meeting = localRow.meetingId != null && !Number.isNaN(localRow.meetingId)
-                  ? await db.meetings.get(localRow.meetingId)
-                  : null;
-                const member = meeting?.groupId == null && localRow.memberId != null && !Number.isNaN(localRow.memberId)
-                  ? await db.members.get(localRow.memberId)
-                  : null;
-                const inferredGroupId = meeting?.groupId ?? member?.groupId;
-                if (inferredGroupId != null) {
-                  localRow.groupId = inferredGroupId;
-                  cleanIncoming.groupId = inferredGroupId;
-                }
-              }
-
-              if (existingLocal && existingLocal.synced === false) {
-                await db[table].put({
-                  ...cleanIncoming,
-                  ...existingLocal,
-                  ...(existingLocal.groupId == null && cleanIncoming.groupId != null ? { groupId: cleanIncoming.groupId } : {}),
-                  synced: false
-                });
-              } else if (existingLocal) {
-                await db[table].put({
-                  ...existingLocal,
-                  ...cleanIncoming,
-                  ...(table !== 'audit_log' ? { synced: true } : {})
-                });
-              } else {
-                const baseDefaults = table === 'members'
-                  ? { phone: '', role: 'member', avatarColor: '#165A3E', active: true, joinedDate: new Date().toISOString() }
-                  : {};
-                await db[table].put({ ...baseDefaults, ...localRow });
-              }
-            }
-          }
+    let syncedCount = 0;
+    for (const batch of splitSyncBatches(pending)) {
+      const response = await fetch(getSyncApiEndpoint(), {
+        method: 'POST',
+        headers: authHeaders(token),
+        body: JSON.stringify({ action: 'push', records: batch })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401) {
+          clearGroupAuthorization();
+          currentSyncState = { ...currentSyncState, status: 'unauthorized' };
+          notifySyncState();
         }
-      } catch (err) {
-        console.warn(`Sync pull notice for ${table}:`, err.message);
+        throw new Error(result.error || `Sync push failed (${response.status}).`);
       }
+      for (const record of batch) {
+        const row = rows[record.tableName].find((item) => item.syncId === record.syncId);
+        if (row) await db[record.tableName].update(row.id, { synced: true, syncedAt: result.serverTime });
+      }
+      syncedCount += batch.length;
     }
+
+    const cursor = getStorage()?.getItem(`${CURSOR_PREFIX}${groupId}`) || null;
+    const response = await fetch(getSyncApiEndpoint(), {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({ action: 'pull', since: cursor })
+    });
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !Array.isArray(result.records)) {
+      if (response.status === 401) {
+        clearGroupAuthorization();
+        currentSyncState = { ...currentSyncState, status: 'unauthorized' };
+        notifySyncState();
+      }
+      throw new Error(result.error || `Sync pull failed (${response.status}).`);
+    }
+    const order = new Map(SYNC_ORDER.map((table, index) => [table, index]));
+    result.records.sort((a, b) => (order.get(a.table_name) ?? 99) - (order.get(b.table_name) ?? 99));
+    for (const record of result.records) await applyRemoteRecord(record, groupId);
+
+    if (result.serverTime) getStorage()?.setItem(`${CURSOR_PREFIX}${groupId}`, result.serverTime);
 
     currentSyncState = {
       ...currentSyncState,
@@ -445,50 +741,42 @@ export async function syncNow() {
       pendingCount: 0
     };
     notifySyncState();
-
-    return { success: true, syncedCount: syncedTotal };
+    return { success: true, syncedCount, receivedCount: result.records.length };
   } catch (err) {
-    console.warn('Sync notice:', err.message);
-    currentSyncState = {
-      ...currentSyncState,
-      status: 'error',
-      lastError: err.message
-    };
+    const unauthorized = currentSyncState.status === 'unauthorized';
+    currentSyncState = { ...currentSyncState, status: unauthorized ? 'unauthorized' : 'error', lastError: err.message };
     notifySyncState();
-    return { success: false, error: err.message };
+    return { success: false, error: err.message, unauthorized };
   }
 }
 
-/**
- * Fetches all groups available in the cloud via secure backend proxy
- */
-export async function fetchCloudGroups() {
-  const endpoint = getSyncApiEndpoint();
-
-  try {
-    const resp = await fetch(`${endpoint}?action=groups`);
-    if (resp.ok) {
-      const rows = await resp.json();
-      if (Array.isArray(rows)) {
-        return rows.map(r => tableMappers.groups.toLocal(r));
-      }
-    }
-  } catch (err) {
-    console.warn('Fetch cloud groups notice:', err.message);
-  }
-  return [];
+export function startAutoSync() {
+  stopAutoSync();
+  autoSyncRunning = true;
+  syncNow();
+  setAutoSyncInterval(5000);
+  connectRealtimeSocket();
+  autoSyncUnsubscribe = subscribeDbChanges(() => {
+    if (localSyncTimer) clearTimeout(localSyncTimer);
+    localSyncTimer = setTimeout(() => syncNow(), 500);
+  });
+  if (typeof window !== 'undefined') window.addEventListener('online', handleOnline);
+  if (typeof window !== 'undefined') window.addEventListener('offline', handleOffline);
 }
 
-// Auto-register online / offline listeners
-if (typeof window !== 'undefined') {
-  window.addEventListener('online', () => {
-    currentSyncState.isOnline = true;
-    syncNow();
-  });
-
-  window.addEventListener('offline', () => {
-    currentSyncState.isOnline = false;
-    currentSyncState.status = 'offline';
-    notifySyncState();
-  });
+export function stopAutoSync() {
+  autoSyncRunning = false;
+  if (autoSyncTimer) clearInterval(autoSyncTimer);
+  if (realtimeReconnectTimer) clearTimeout(realtimeReconnectTimer);
+  if (autoSyncUnsubscribe) autoSyncUnsubscribe();
+  if (localSyncTimer) clearTimeout(localSyncTimer);
+  realtimeSocket?.close(1000, 'Sync stopped.');
+  realtimeSocket = null;
+  realtimeReconnectTimer = null;
+  realtimeConnected = false;
+  autoSyncTimer = null;
+  autoSyncUnsubscribe = null;
+  localSyncTimer = null;
+  if (typeof window !== 'undefined') window.removeEventListener('online', handleOnline);
+  if (typeof window !== 'undefined') window.removeEventListener('offline', handleOffline);
 }

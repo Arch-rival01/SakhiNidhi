@@ -23,6 +23,7 @@ import {
 import { useTranslation } from 'react-i18next';
 import { db, logAudit } from '../lib/db';
 import { syncNow } from '../lib/sync';
+import { getTodayDateString, normalizeIndianPhone, validateCkycForm } from '../lib/ckycValidation';
 import { generateMemberCkycDossierPdf, generateGroupCkycSummaryPdf } from '../lib/pdf';
 import { showToast } from '../lib/toast';
 import { triggerHaptic, playChime, speak } from '../lib/voice';
@@ -413,14 +414,14 @@ export default function CKYC({ group }) {
     setFormState({
       name: member.name || '',
       guardianName: member.guardianName || '',
-      phone: member.phone || '',
+      phone: normalizeIndianPhone(member.phone),
       role: member.role || 'member',
       village: member.village || group?.village || 'झारखंड',
       address: member.address || '',
       dob: member.dob || '',
       gender: member.gender || 'Female',
       aadhaarNumber: member.aadhaarNumber || '',
-      hasNoPan: Boolean(member.hasNoPan),
+      hasNoPan: Boolean(member.hasNoPan || member.panNumber === 'FORM-60'),
       panNumber: member.panNumber || '',
       bankName: member.bankName || 'झारखंड राज्य ग्रामीण बैंक',
       accountNumber: member.accountNumber || '',
@@ -457,6 +458,11 @@ export default function CKYC({ group }) {
   const handleSaveCKYC = async () => {
     if (!formState.name.trim()) {
       showToast('सदस्य का नाम दर्ज करना आवश्यक है', 'error');
+      return;
+    }
+    const validationError = validateCkycForm(formState);
+    if (validationError) {
+      showToast(t(validationError), 'error');
       return;
     }
 
@@ -946,6 +952,7 @@ export default function CKYC({ group }) {
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.full_name', 'पूरा नाम')} *</label>
                       <input
                         type="text"
+                        maxLength={100}
                         placeholder="उदा: सीता हांसदा"
                         value={formState.name}
                         onChange={(e) => setFormState({ ...formState, name: e.target.value })}
@@ -957,6 +964,7 @@ export default function CKYC({ group }) {
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.guardian_name', 'पिता / पति का नाम')}</label>
                       <input
                         type="text"
+                        maxLength={100}
                         placeholder="उदा: बिरसा हांसदा"
                         value={formState.guardianName}
                         onChange={(e) => setFormState({ ...formState, guardianName: e.target.value })}
@@ -965,13 +973,14 @@ export default function CKYC({ group }) {
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.mobile_no', 'मोबाइल नंबर')} (Max 11)</label>
+                      <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.mobile_no', 'मोबाइल नंबर')} (10 digits)</label>
                       <input
                         type="tel"
-                        maxLength={11}
+                        inputMode="numeric"
+                        maxLength={10}
                         placeholder="9835123400"
                         value={formState.phone}
-                        onChange={(e) => setFormState({ ...formState, phone: e.target.value.replace(/[^\d+]/g, '').slice(0, 11) })}
+                        onChange={(e) => setFormState({ ...formState, phone: normalizeIndianPhone(e.target.value).slice(0, 10) })}
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
                       />
                     </div>
@@ -993,6 +1002,7 @@ export default function CKYC({ group }) {
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.dob', 'जन्म तिथि')}</label>
                       <input
                         type="date"
+                        max={getTodayDateString()}
                         value={formState.dob}
                         onChange={(e) => setFormState({ ...formState, dob: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
@@ -1003,6 +1013,7 @@ export default function CKYC({ group }) {
                       <label className="block text-[10px] font-bold text-slate-600 mb-0.5">{t('ckyc.village', 'गांव / टोला')}</label>
                       <input
                         type="text"
+                        maxLength={100}
                         value={formState.village}
                         onChange={(e) => setFormState({ ...formState, village: e.target.value })}
                         className="w-full px-2.5 py-1.5 rounded-xl border border-slate-300 text-xs font-bold focus:border-[#165A3E]"
@@ -1014,6 +1025,7 @@ export default function CKYC({ group }) {
                       <input
                         type="text"
                         name="address"
+                        maxLength={250}
                         placeholder={t('ckyc.address_placeholder', 'मकान नंबर, वार्ड, गांव, ब्लॉक, जिला, राज्य')}
                         value={formState.address}
                         onChange={(e) => setFormState({ ...formState, address: e.target.value })}
@@ -1039,10 +1051,11 @@ export default function CKYC({ group }) {
                         </label>
                         <input
                           type="text"
-                          maxLength={30}
-                          placeholder={t('ckyc.id_number_placeholder', 'पहचान पत्र नंबर दर्ज करें (ID / Doc No.)')}
+                          inputMode="numeric"
+                          maxLength={12}
+                          placeholder={t('ckyc.aadhaar_placeholder', '12-अंकों का आधार नंबर')}
                           value={formState.aadhaarNumber}
-                          onChange={(e) => setFormState({ ...formState, aadhaarNumber: e.target.value })}
+                          onChange={(e) => setFormState({ ...formState, aadhaarNumber: e.target.value.replace(/\D/g, '').slice(0, 12) })}
                           className="mt-1 w-full max-w-xs px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                         />
                       </div>
@@ -1100,7 +1113,7 @@ export default function CKYC({ group }) {
                             maxLength={10}
                             placeholder={t('ckyc.pan_placeholder', '10-अक्षरों का पैन (ABCDE1234F)')}
                             value={formState.panNumber}
-                            onChange={(e) => setFormState({ ...formState, panNumber: e.target.value.toUpperCase() })}
+                            onChange={(e) => setFormState({ ...formState, panNumber: e.target.value.replace(/[^A-Z0-9]/gi, '').slice(0, 10).toUpperCase() })}
                             className="mt-1 w-full max-w-xs px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                           />
                         ) : (
@@ -1275,9 +1288,11 @@ export default function CKYC({ group }) {
                         <div className="grid grid-cols-2 gap-1.5 mt-1">
                           <input
                             type="text"
+                            inputMode="numeric"
+                            maxLength={18}
                             placeholder={t('ckyc.account_no', 'खाता नंबर (A/C No)')}
                             value={formState.accountNumber}
-                            onChange={(e) => setFormState({ ...formState, accountNumber: e.target.value })}
+                            onChange={(e) => setFormState({ ...formState, accountNumber: e.target.value.replace(/\D/g, '').slice(0, 18) })}
                             className="px-2 py-1 rounded-lg border border-slate-300 text-xs font-mono font-bold"
                           />
                           <input

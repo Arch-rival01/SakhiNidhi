@@ -4,7 +4,7 @@ import { FileText, Download, QrCode, Landmark, User, BookOpen, Calendar, Databas
 import { useTranslation } from 'react-i18next';
 import QRCode from 'qrcode';
 import CreditGauge from '../components/CreditGauge';
-import { db } from '../lib/db';
+import { db, subscribeDbChanges } from '../lib/db';
 import { calculateFundBalance } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
 import { generateMemberPassbookPdf, generateCashBookPdf, generateLoanRegisterPdf, generateAttendanceRegisterPdf } from '../lib/pdf';
@@ -48,18 +48,20 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
           targetGroupId == null || row.groupId == null || String(row.groupId) === String(targetGroupId);
 
         const mList = mListRaw.filter(belongsToGroup);
-        const memberIds = new Set(mList.map((m) => m.id));
+        const memberIds = new Set(mList.map((m) => String(m.id)));
         const meetings = meetingsRaw.filter(belongsToGroup);
-        const meetingIds = new Set(meetings.map((m) => m.id));
+        const meetingIds = new Set(meetings.map((m) => String(m.id)));
         const loans = loansRaw.filter(belongsToGroup);
-        const loanIds = new Set(loans.map((l) => l.id));
-        const savings = savingsRaw.filter((s) => belongsToGroup(s) || memberIds.has(s.memberId) || meetingIds.has(s.meetingId));
-        const attendance = attendanceRaw.filter((a) => memberIds.has(a.memberId) || meetingIds.has(a.meetingId));
-        const repayments = repaymentsRaw.filter((r) => loanIds.has(r.loanId) || memberIds.has(r.memberId) || meetingIds.has(r.meetingId));
-        const fines = finesRaw.filter((f) => memberIds.has(f.memberId) || meetingIds.has(f.meetingId));
+        const loanIds = new Set(loans.map((l) => String(l.id)));
+        const savings = savingsRaw.filter((s) => belongsToGroup(s) || memberIds.has(String(s.memberId)) || meetingIds.has(String(s.meetingId)));
+        const attendance = attendanceRaw.filter((a) => memberIds.has(String(a.memberId)) || meetingIds.has(String(a.meetingId)));
+        const repayments = repaymentsRaw.filter((r) => loanIds.has(String(r.loanId)) || memberIds.has(String(r.memberId)) || meetingIds.has(String(r.meetingId)));
+        const fines = finesRaw.filter((f) => memberIds.has(String(f.memberId)) || meetingIds.has(String(f.meetingId)));
 
         setMembers(mList);
-        if (mList.length > 0) setSelectedMemberId(mList[0].id);
+        setSelectedMemberId((current) => (
+          mList.some((member) => member.id === current) ? current : (mList[0]?.id ?? null)
+        ));
 
         setAllData({ meetings, savings, loans, repayments, fines, attendance });
 
@@ -84,6 +86,16 @@ export default function Reports({ group, onNavigate, onResetGroup }) {
       }
     }
     loadReportsData();
+    let refreshTimer;
+    const unsubscribe = subscribeDbChanges(() => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(loadReportsData, 80);
+    });
+
+    return () => {
+      clearTimeout(refreshTimer);
+      unsubscribe();
+    };
   }, [group]);
 
   const handleDownloadPassbook = () => {

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 vi.mock('expo-sqlite', () => import('../mocks/expo-sqlite.mock.js'));
 vi.mock('expo-secure-store', () => import('../mocks/expo-secure-store.mock.js'));
 
-import { getDatabase } from '../../mobile/src/services/db.js';
+import { getDatabase, setAppSetting } from '../../mobile/src/services/db.js';
 import { saveSecret } from '../../mobile/src/services/secureStorage.js';
 import { syncMobileWithCloud } from '../../mobile/src/services/sync.js';
 import { db as dexieDb } from '../../src/lib/db.js';
@@ -15,6 +15,8 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
   beforeEach(async () => {
     sqliteDb = await getDatabase();
     vi.restoreAllMocks();
+    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
+    localStorage.setItem('sakhinidhi_sync_group_id', '1');
   });
 
   describe('SQLite Transaction Rollback Verification', () => {
@@ -87,6 +89,7 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
   describe('Offline Synchronization Network Failure & Conflict Resilience', () => {
     it('T5.SC.03 - Mobile sync gracefully handles simulated HTTP 500 / network drop without marking records as synced', async () => {
       await saveSecret('auth_token', 'valid.token.for.stress.test');
+      await setAppSetting('sync_group_id', '1');
 
       // Seed 2 unsynced meetings
       const m1 = await sqliteDb.runAsync(`
@@ -170,13 +173,13 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
           return {
             ok: true,
             status: 200,
-            json: async () => ({ success: true })
+            json: async () => ({ success: true, serverTime: new Date().toISOString() })
           };
         }
         return {
           ok: true,
           status: 200,
-          json: async () => ({ rows: [] })
+          json: async () => ({ records: [], serverTime: new Date().toISOString() })
         };
       });
 

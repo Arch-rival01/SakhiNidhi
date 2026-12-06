@@ -9,7 +9,7 @@ import { useTranslation } from 'react-i18next';
 export default function CreditGauge({ scoreData }) {
   const { t } = useTranslation();
 
-  const totalScore = scoreData?.totalScore || 78;
+  const totalScore = Number.isFinite(scoreData?.totalScore) ? scoreData.totalScore : 0;
   const band = scoreData?.band || 'Good';
   const bandColor = scoreData?.bandColor || '#165A3E';
   const breakdown = scoreData?.breakdown || {};
@@ -20,6 +20,7 @@ export default function CreditGauge({ scoreData }) {
       case 'Good': return t('score.band_good');
       case 'Fair': return t('score.band_fair');
       case 'Weak': return t('score.band_weak');
+      case 'Insufficient data': return t('score.band_insufficient', { defaultValue: 'Not enough records' });
       default: return band;
     }
   };
@@ -83,6 +84,11 @@ export default function CreditGauge({ scoreData }) {
       >
         {getBandText()}
       </div>
+      <p className="w-full text-center text-[10px] leading-relaxed text-slate-500 mb-3">
+        {t('score.estimate_disclaimer', {
+          defaultValue: 'Internal SHG estimate based on records in this app; not an official CIBIL or bureau score and not a lending decision.'
+        })}
+      </p>
 
       {/* 6 Transparent Criteria Breakdown */}
       <div className="w-full space-y-2 pt-3 border-t border-slate-100">

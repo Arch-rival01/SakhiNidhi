@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useRef, useMemo } from 'react';
+import React, { useState, useCallback, useRef, useMemo, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
@@ -13,6 +13,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { speakHindi } from '../services/permissions';
+import { subscribeMobileSyncChanges } from '../services/sync';
 import {
   Lock,
   ArrowRight,
@@ -21,13 +22,12 @@ import {
 } from 'lucide-react-native';
 import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic } from '../services/db';
 import { listenForVoiceCommand } from '../services/voice';
-import { calculateMonthlyInterest } from '../services/finance';
+import { calculateAccruedInterestDue } from '../services/finance';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 
 const GROUP_ID = 1;
 const DEFAULT_SAVING = 100;
-const DEFAULT_EMI = 1350;
 
 // Memoized Attendance Card (Step 1)
 const AttendanceMemberCard = React.memo(({ item, isPresent, onToggle, labels }) => (
@@ -97,6 +97,7 @@ export default function MeetingScreen({ navigation, route }) {
   const [attendance, setAttendance] = useState({});
   const [savings, setSavings] = useState({});
   const [activeLoans, setActiveLoans] = useState([]);
+  const [repaymentHistory, setRepaymentHistory] = useState([]);
   const [repayments, setRepayments] = useState({});
   const [currentFundBalance, setCurrentFundBalance] = useState(0);
   const [listening, setListening] = useState(false);
@@ -111,6 +112,7 @@ export default function MeetingScreen({ navigation, route }) {
       [GROUP_ID]
     );
     const loans = await getLoansWithRemaining(GROUP_ID);
+    const allRepayments = await db.getAllAsync('SELECT * FROM repayments;');
     const summary = await getGroupSummary(GROUP_ID);
     const initialAtt = {};
     const initialSav = {};
@@ -120,6 +122,7 @@ export default function MeetingScreen({ navigation, route }) {
     });
     setMembers(allMembers);
     setActiveLoans(loans.filter((l) => l.status === 'active' || l.status === 'overdue'));
+    setRepaymentHistory(allRepayments);
     setCurrentFundBalance(Number(summary.fundBalance) || 0);
     setAttendance(initialAtt);
     setSavings(initialSav);
@@ -128,6 +131,10 @@ export default function MeetingScreen({ navigation, route }) {
   useFocusEffect(useCallback(() => {
     loadData().catch((e) => console.warn('Meeting init error:', e));
   }, [loadData]));
+  useEffect(() => {
+    if (currentStep > 1) return undefined;
+    return subscribeMobileSyncChanges(loadData);
+  }, [currentStep, loadData]);
 
   const handleToggleAttendance = useCallback((memberId) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -335,11 +342,10 @@ export default function MeetingScreen({ navigation, route }) {
 
   const renderRepaymentItem = useCallback(({ item }) => {
     const remaining = Number(item.remaining_principal ?? item.principal) || 0;
-    const interest = calculateMonthlyInterest(
-      Number(item.principal) || 0,
-      item.interest_rate || 2
-    );
-    const suggested = Math.min(DEFAULT_EMI, remaining + interest) || remaining;
+    const loanRepayments = repaymentHistory.filter((repayment) => Number(repayment.loan_id) === Number(item.id));
+    const interest = calculateAccruedInterestDue(item, loanRepayments);
+    const tenureMonths = Math.max(1, Number(item.tenure_months) || 4);
+    const suggested = Math.min(remaining, Math.round(remaining / tenureMonths) + interest);
     return (
       <LoanRepaymentCard
         item={item}
@@ -349,7 +355,7 @@ export default function MeetingScreen({ navigation, route }) {
         labels={labels}
       />
     );
-  }, [handleRepay, labels, repayments]);
+  }, [handleRepay, labels, repaymentHistory, repayments]);
 
   const memberKeyExtractor = useCallback((item) => String(item.id), []);
   const loanKeyExtractor = useCallback((item) => String(item.id), []);

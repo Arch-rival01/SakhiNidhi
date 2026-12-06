@@ -75,6 +75,49 @@ export function calculateMonthlyInterest(outstandingPrincipal, monthlyRatePercen
   return Math.round(principal * (rate / 100));
 }
 
+export function calculateAccruedInterestDue(loan, repayments = [], asOfDate = new Date()) {
+  const principal = Math.max(0, Number(loan?.principal) || 0);
+  const rate = Math.max(0, Number(loan?.interestRate ?? loan?.interest_rate ?? 2) || 0);
+  const disbursedDate = loan?.disbursedDate ?? loan?.disbursed_date;
+  const dateKey = (value) => {
+    if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? null : date.toISOString().slice(0, 10);
+  };
+  const start = dateKey(disbursedDate);
+  const asOf = dateKey(asOfDate);
+  if (!start || !asOf || principal <= 0 || rate <= 0) return 0;
+
+  const validRepayments = (repayments || [])
+    .filter((repayment) => repayment && !repayment.reversed && !repayment.is_reversed)
+    .map((repayment) => ({
+      date: dateKey(repayment.date),
+      principalPaid: Math.max(0, Number(repayment.principalPaid ?? repayment.principal_paid) || 0),
+      interestPaid: Math.max(0, Number(repayment.interestPaid ?? repayment.interest_paid) || 0)
+    }))
+    .filter((repayment) => repayment.date && repayment.date <= asOf)
+    .sort((a, b) => a.date.localeCompare(b.date));
+
+  let accruedInterest = 0;
+  let principalRepaid = 0;
+  let repaymentIndex = 0;
+  let month = 1;
+  let dueDate = addMonthsToDate(start, month);
+  while (dueDate && dueDate <= asOf && month <= 1200) {
+    const outstandingAtPeriodStart = Math.max(0, principal - principalRepaid);
+    accruedInterest += calculateMonthlyInterest(outstandingAtPeriodStart, rate);
+    while (repaymentIndex < validRepayments.length && validRepayments[repaymentIndex].date <= dueDate) {
+      principalRepaid += validRepayments[repaymentIndex].principalPaid;
+      repaymentIndex += 1;
+    }
+    month += 1;
+    dueDate = addMonthsToDate(start, month);
+  }
+
+  const interestAlreadyPaid = validRepayments.reduce((sum, repayment) => sum + repayment.interestPaid, 0);
+  return Math.max(0, accruedInterest - interestAlreadyPaid);
+}
+
 /**
  * Splits a repayment amount: fines first, interest next, then principal.
  * 
@@ -123,7 +166,8 @@ export function splitRepayment(repaymentAmount, outstandingPrincipal, monthlyInt
  */
 export function calculateLoanEligibility(memberSavings, maxMultiple = 3, hasActiveOverdueLoan = false) {
   const savings = Math.max(0, Number(memberSavings) || 0);
-  const maxMultipleSafe = Math.max(1, Number(maxMultiple) || 3);
+  const parsedMultiple = Number(maxMultiple);
+  const maxMultipleSafe = Number.isFinite(parsedMultiple) ? Math.max(0, parsedMultiple) : 3;
 
   if (hasActiveOverdueLoan) {
     return {
@@ -133,7 +177,7 @@ export function calculateLoanEligibility(memberSavings, maxMultiple = 3, hasActi
     };
   }
 
-  if (savings <= 0) {
+  if (savings <= 0 || maxMultipleSafe <= 0) {
     return {
       isEligible: false,
       maxAmount: 0,
@@ -174,23 +218,38 @@ export function calculateLateFine(dueDate, currentDate = new Date(), fineAmountP
   };
 }
 
+export function addMonthsToDate(value, months) {
+  const dateParts = typeof value === 'string' && /^(\d{4})-(\d{2})-(\d{2})/.exec(value);
+  const date = value instanceof Date ? value : new Date(value);
+  if (!dateParts && Number.isNaN(date.getTime())) return null;
+
+  const year = dateParts ? Number(dateParts[1]) : date.getFullYear();
+  const month = dateParts ? Number(dateParts[2]) - 1 : date.getMonth();
+  const day = dateParts ? Number(dateParts[3]) : date.getDate();
+  const targetMonth = new Date(year, month + Math.max(0, Number(months) || 0), 1);
+  const lastDay = new Date(targetMonth.getFullYear(), targetMonth.getMonth() + 1, 0).getDate();
+  targetMonth.setDate(Math.min(day, lastDay));
+
+  const yyyy = targetMonth.getFullYear();
+  const mm = String(targetMonth.getMonth() + 1).padStart(2, '0');
+  const dd = String(targetMonth.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 /**
  * Generates an amortized equal principal repayment schedule
  */
 export function generateRepaymentSchedule(principal, monthlyRatePercent = 2, tenureMonths = 5, startDate = new Date()) {
   const p = Math.max(0, Number(principal) || 0);
   const rate = (monthlyRatePercent !== undefined && monthlyRatePercent !== null && !isNaN(Number(monthlyRatePercent))) ? Math.max(0, Number(monthlyRatePercent)) : 2;
-  const months = Math.max(1, Number(tenureMonths) || 1);
+  const months = Math.max(1, Math.round(Number(tenureMonths) || 1));
 
   const monthlyPrincipal = Math.round(p / months);
   const schedule = [];
   let remaining = p;
 
-  const start = new Date(startDate);
-
   for (let i = 1; i <= months; i++) {
-    const dueDate = new Date(start);
-    dueDate.setMonth(dueDate.getMonth() + i);
+    const dueDate = addMonthsToDate(startDate, i);
 
     const interest = Math.round(remaining * (rate / 100));
     // For last month adjust rounding; never exceed remaining balance
@@ -200,7 +259,7 @@ export function generateRepaymentSchedule(principal, monthlyRatePercent = 2, ten
 
     schedule.push({
       monthNumber: i,
-      dueDate: dueDate.toISOString().split('T')[0],
+      dueDate,
       principalDue: principalComp,
       interestDue: interest,
       totalDue: totalEmi,
@@ -228,7 +287,7 @@ export function getLoanRemainingPrincipal(loan, repayments = []) {
   }
 
   const totalRepaid = (repayments || [])
-    .filter((r) => r && !r.reversed && r.loanId === loan.id)
+    .filter((r) => r && !r.reversed && String(r.loanId) === String(loan.id))
     .reduce((sum, r) => sum + Math.max(0, Number(r.principalPaid) || 0), 0);
 
   return Math.round(Math.max(0, originalPrincipal - totalRepaid));
@@ -242,13 +301,14 @@ export function getLoansWithRemainingPrincipal(loans = [], repayments = []) {
   const repaidByLoan = new Map();
   for (const r of repayments || []) {
     if (!r || r.reversed || r.loanId == null) continue;
-    const prev = repaidByLoan.get(r.loanId) || 0;
-    repaidByLoan.set(r.loanId, prev + Math.max(0, Number(r.principalPaid) || 0));
+    const loanId = String(r.loanId);
+    const prev = repaidByLoan.get(loanId) || 0;
+    repaidByLoan.set(loanId, prev + Math.max(0, Number(r.principalPaid) || 0));
   }
 
   return (loans || []).map((loan) => {
     const originalPrincipal = Math.max(0, Number(loan?.principal) || 0);
-    const principalPaid = loan?.id != null ? (repaidByLoan.get(loan.id) || 0) : 0;
+    const principalPaid = loan?.id != null ? (repaidByLoan.get(String(loan.id)) || 0) : 0;
     const isClosed = !loan || loan.status === 'cancelled' || loan.status === 'paid';
     const remainingPrincipal = isClosed
       ? 0

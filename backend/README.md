@@ -7,9 +7,22 @@ Standalone Cloud API & Bi-Directional Offline Sync Engine for **SakhiNidhi (à¤¸à
 ## ðŸŒŸ Features
 
 - **Bi-Directional Sync**: Connects Dexie/IndexedDB on web and SQLite/MMKV on React Native with Supabase PostgreSQL.
-- **Enterprise Security**: Powered by Helmet, IP rate limiting (120 req/min), CORS protection, and sanitized 10MB payload thresholds.
-- **Health & Monitoring**: Real-time `/health` check with database latency tracking and `/api/stats` metrics.
+- **Enterprise Security**: Powered by Helmet, IP rate limiting, CORS protection, and sanitized 10MB payload thresholds.
+- **Realtime Sync**: Authenticated WebSocket notifications relayed from Supabase Realtime to authorized SHG devices.
+- **Health & Monitoring**: `/health` reports database latency and Realtime connection status; `/api/stats` provides metrics.
 - **Universal Deployment**: Ready to deploy in 1-click on **Render**, **Railway**, **Fly.io**, **Vercel**, or any **Docker / VPS** host.
+
+## Cross-device SHG sync
+
+The web and Android clients join SHG `123456` with a shared 6-12 digit PIN. Keep
+that PIN and `SYNC_JWT_SECRET` in the backend host's secret settings; never put
+them in the app or source control. The backend issues short-lived, group-scoped
+tokens and stores stable-ID records in the same Supabase project in
+`public.sync_records`. Existing financial tables are preserved. Supabase
+Realtime change events are relayed through the authenticated
+`/api/sync/realtime` WebSocket; clients also poll as a recovery fallback.
+Offline changes remain on-device until reconnect. CKYC image attachments are
+included as data URLs in the protected sync store.
 
 ---
 
@@ -25,7 +38,8 @@ Standalone Cloud API & Bi-Directional Offline Sync Engine for **SakhiNidhi (à¤¸à
    npm install
    ```
 
-3. Configure your `.env` (optional, defaults provided):
+3. Configure your `.env` with a Supabase **service-role** key, a private 6â€“12 digit SHG PIN,
+   the database group ID, and a random `SYNC_JWT_SECRET` of at least 32 characters:
    ```bash
    cp .env.example .env
    ```
@@ -35,7 +49,13 @@ Standalone Cloud API & Bi-Directional Offline Sync Engine for **SakhiNidhi (à¤¸à
    npm run dev
    ```
 
-5. Check health:
+5. Apply `supabase_migrations/20261206_group_sync.sql` and then
+   `supabase_migrations/20261207_sync_realtime.sql` in the same Supabase project before deploying.
+   The migration preserves legacy tables, creates the conflict-safe sync store, seeds group `123456`
+   from existing database group `1`, removes the old public read/write policies, and enables Realtime
+   events for that sync store. No second database schema is needed.
+
+6. Check health:
    ```bash
    curl http://localhost:5000/health
    ```
@@ -55,7 +75,11 @@ Standalone Cloud API & Bi-Directional Offline Sync Engine for **SakhiNidhi (à¤¸à
    - **Start Command**: `npm start`
 5. Add Environment Variables:
    - `SUPABASE_URL`: Your Supabase Project URL
-   - `SUPABASE_KEY`: Your Supabase Anon or Service Role Key
+   - `SUPABASE_SERVICE_ROLE_KEY`: Your Supabase service-role key
+   - `SHG_JOIN_PIN`: A private 6â€“12 digit PIN shared only with authorized SHG users
+   - `SYNC_JWT_SECRET`: A random secret with at least 32 characters
+   - `SHG_JOIN_CODE`: `123456`
+   - `SHG_DATABASE_GROUP_ID`: `1` (must match the group seeded by the migration)
 6. Click **Deploy Web Service**!
 
 ### Option 2: Deploy on Railway.app
@@ -77,7 +101,8 @@ docker run -d -p 5000:5000 --env-file .env sakhinidhi-backend
 | Method | Endpoint | Description |
 | :--- | :--- | :--- |
 | `GET` | `/health` | System health status, latency, and uptime |
-| `GET` | `/api/groups` | List all available SHGs |
-| `GET` | `/api/stats` | Aggregated statistics (total members, loans, savings) |
-| `POST` | `/api/sync` | Bi-directional offline sync (`push`, `pull`, `pull_all`) |
+| `POST` | `/api/groups/join` | Exchange SHG ID + PIN for a group-scoped access token |
+| `GET` | `/api/stats` | Group-scoped aggregate statistics (requires access token) |
+| `POST` | `/api/sync` | Group-scoped record sync (requires access token) |
+| `WebSocket` | `/api/sync/realtime` | SHG-scoped change notifications (authenticate with a group token after connecting) |
 

@@ -1,144 +1,592 @@
-import { getDatabase } from './db';
-import { getSecret } from './secureStorage';
+import { getDatabase, getAppSetting, setAppSetting } from './db';
+import { deleteSecret, getSecret, saveSecret } from './secureStorage';
+import * as FileSystem from 'expo-file-system';
 
-const BACKEND_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhinidhi-backend.onrender.com';
+const BACKEND_URL = (process.env.EXPO_PUBLIC_BACKEND_URL || 'https://sakhinidhi-backend.onrender.com').replace(/\/+$/, '');
+const GROUP_SYNC_ID = 'group:123456';
+const LOCAL_GROUP_ID = 1;
+const TABLES = ['groups', 'members', 'meetings', 'loans', 'attendance', 'savings', 'repayments', 'fines', 'audit_log'];
+const RELATIONSHIPS = {
+  members: { groupId: ['groups', 'group_id'] },
+  meetings: { groupId: ['groups', 'group_id'] },
+  attendance: { meetingId: ['meetings', 'meeting_id'], memberId: ['members', 'member_id'] },
+  savings: { groupId: ['groups', 'group_id'], meetingId: ['meetings', 'meeting_id'], memberId: ['members', 'member_id'] },
+  loans: { groupId: ['groups', 'group_id'], memberId: ['members', 'member_id'] },
+  repayments: {
+    groupId: ['groups', 'group_id'],
+    loanId: ['loans', 'loan_id'],
+    memberId: ['members', 'member_id'],
+    meetingId: ['meetings', 'meeting_id']
+  },
+  fines: { groupId: ['groups', 'group_id'], meetingId: ['meetings', 'meeting_id'], memberId: ['members', 'member_id'] },
+  audit_log: { groupId: ['groups', 'group_id'] }
+};
+const listeners = new Set();
+let activeSync = null;
+let syncRequested = false;
+let mobileSyncActive = false;
+let mobileRealtimeSocket = null;
+let mobileRealtimeTimer = null;
+let mobileReconnectTimer = null;
+let mobileRetryDelay = 1000;
+let mobileRealtimeAvailable = false;
+let mobileUnauthorizedCallback = null;
 
-function normalizeMemberForSync(member) {
+function notifySyncedChanges() {
+  for (const listener of listeners) {
+    try {
+      listener();
+    } catch (error) {
+      console.error('Mobile sync listener failed.', error);
+    }
+  }
+}
+
+export function subscribeMobileSyncChanges(listener) {
+  if (typeof listener !== 'function') return () => {};
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+async function setImporting(db, importing) {
+  await db.runAsync('UPDATE sync_control SET importing = ? WHERE id = 1;', [importing ? 1 : 0]);
+}
+
+function createDeviceId() {
+  const random = globalThis.crypto?.randomUUID?.();
+  return random || `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+async function getDeviceId() {
+  let deviceId = await getSecret('sync_device_id');
+  if (!deviceId) {
+    deviceId = createDeviceId();
+    await saveSecret('sync_device_id', deviceId);
+  }
+  return deviceId;
+}
+
+async function columnsForRecord(table, row) {
+  if (table === 'groups') {
+    return {
+      name: row.name,
+      village: row.village,
+      meeting_day: row.meeting_day,
+      weekly_saving: row.weekly_saving,
+      interest_rate: row.interest_rate,
+      late_fine: row.late_fine,
+      max_loan_multiple: row.max_loan_multiple,
+      created_at: row.created_at
+    };
+  }
+  if (table === 'members') {
+    const fields = [
+      'name', 'guardian_name', 'phone', 'role', 'avatar_color', 'dob', 'gender', 'address', 'village',
+      'aadhaar_number', 'pan_number', 'has_no_pan', 'bank_name', 'account_number', 'ifsc_code',
+      'ckyc_number', 'ckyc_status', 'photo_doc', 'aadhaar_doc', 'pan_doc', 'signature_doc',
+      'bank_passbook_doc', 'is_sachiv_verified', 'verified_by', 'verified_at', 'active', 'joined_date'
+    ];
+    const mapped = Object.fromEntries(fields.filter((key) => row[key] !== undefined).map((key) => [key, row[key]]));
+    for (const field of ['has_no_pan', 'is_sachiv_verified', 'active']) {
+      if (mapped[field] != null) mapped[field] = Boolean(Number(mapped[field]));
+    }
+    for (const field of ['photo_doc', 'aadhaar_doc', 'pan_doc', 'signature_doc', 'bank_passbook_doc']) {
+      const uri = mapped[field];
+      if (typeof uri !== 'string' || !/^(file|content):\/\//i.test(uri)) continue;
+      const extension = uri.split(/[?#]/)[0].split('.').pop()?.toLowerCase();
+      const mimeType = {
+        png: 'image/png',
+        webp: 'image/webp',
+        heic: 'image/heic',
+        heif: 'image/heif'
+      }[extension] || 'image/jpeg';
+      const base64 = await FileSystem.readAsStringAsync(uri, {
+        encoding: FileSystem.EncodingType.Base64
+      });
+      mapped[field] = `data:${mimeType};base64,${base64}`;
+    }
+    return mapped;
+  }
+  if (table === 'meetings') {
+    return {
+      meeting_number: row.meeting_number,
+      meeting_date: row.date,
+      is_locked: row.status === 'locked',
+      locked_at: row.locked_at ?? null
+    };
+  }
+  if (table === 'attendance') {
+    return { status: row.status, date: row.date ?? null };
+  }
+  if (table === 'savings') {
+    return {
+      amount: row.amount,
+      date: row.date,
+      reversed: Boolean(row.reversed),
+      reversal_reason: row.reversal_reason ?? null,
+      reversed_at: row.reversed_at ?? null
+    };
+  }
+  if (table === 'loans') {
+    return {
+      principal: row.principal,
+      purpose: row.purpose ?? null,
+      interest_rate: row.interest_rate,
+      tenure_months: row.tenure_months,
+      status: row.status,
+      disbursed_date: row.disbursed_date,
+      due_date: row.due_date ?? null
+    };
+  }
+  if (table === 'repayments') {
+    return {
+      amount: row.amount,
+      principal_paid: row.principal_paid,
+      interest_paid: row.interest_paid,
+      fine_paid: row.fine_paid || 0,
+      date: row.date,
+      reversed: Boolean(row.reversed)
+    };
+  }
+  if (table === 'fines') {
+    return { amount: row.amount, reason: row.reason ?? '', date: row.date };
+  }
   return {
-    ...member,
-    dob: member.dob ?? null,
-    address: member.address ?? null,
-    village: member.village ?? null,
-    aadhaar_number: member.aadhaar_number ?? null,
-    pan_number: member.pan_number ?? null,
-    has_no_pan: member.has_no_pan ? 1 : 0,
-    bank_name: member.bank_name ?? null,
-    account_number: member.account_number ?? null,
-    ifsc_code: member.ifsc_code ?? null,
-    ckyc_number: member.ckyc_number ?? null,
-    ckyc_status: member.ckyc_status || 'pending',
-    photo_doc: member.photo_doc ?? null,
-    aadhaar_doc: member.aadhaar_doc ?? null,
-    pan_doc: member.pan_doc ?? null,
-    signature_doc: member.signature_doc ?? null,
-    bank_passbook_doc: member.bank_passbook_doc ?? null,
-    is_sachiv_verified: member.is_sachiv_verified ? 1 : 0,
-    verified_by: member.verified_by ?? null,
-    verified_at: member.verified_at ?? null
+    action: row.action,
+    entity: row.table_name || '',
+    entity_id: row.record_id ?? null,
+    details: row.details ?? '',
+    actor: row.actor || 'Treasurer',
+    timestamp: row.timestamp
   };
 }
 
-function normalizeLoanForSync(loan) {
-  return {
-    ...loan,
-    purpose: loan.purpose ?? 'other',
-    due_date: loan.due_date ?? null
-  };
+async function getGroupRows(db, groupId) {
+  const result = {};
+  for (const table of TABLES) result[table] = await db.getAllAsync(`SELECT * FROM ${table};`);
+  const groupIds = new Set(result.groups.filter((row) => Number(row.id) === groupId).map((row) => Number(row.id)));
+  const memberIds = new Set(result.members.filter((row) => groupIds.has(Number(row.group_id))).map((row) => Number(row.id)));
+  const meetingIds = new Set(result.meetings.filter((row) => groupIds.has(Number(row.group_id))).map((row) => Number(row.id)));
+  const loanIds = new Set(result.loans.filter((row) => groupIds.has(Number(row.group_id))).map((row) => Number(row.id)));
+
+  result.groups = result.groups.filter((row) => groupIds.has(Number(row.id)));
+  result.members = result.members.filter((row) => groupIds.has(Number(row.group_id)));
+  result.meetings = result.meetings.filter((row) => groupIds.has(Number(row.group_id)));
+  result.loans = result.loans.filter((row) => groupIds.has(Number(row.group_id)));
+  result.attendance = result.attendance.filter((row) => meetingIds.has(Number(row.meeting_id)) || memberIds.has(Number(row.member_id)));
+  result.savings = result.savings.filter((row) => meetingIds.has(Number(row.meeting_id)) || memberIds.has(Number(row.member_id)));
+  result.repayments = result.repayments.filter((row) => loanIds.has(Number(row.loan_id)) || memberIds.has(Number(row.member_id)));
+  result.fines = result.fines.filter((row) => meetingIds.has(Number(row.meeting_id)) || memberIds.has(Number(row.member_id)));
+  result.audit_log = result.audit_log.filter((row) => groupIds.has(Number(row.group_id)));
+  return result;
+}
+
+async function assignSyncIds(db, rows, groupId) {
+  const deviceId = await getDeviceId();
+  const maps = {};
+  await setImporting(db, true);
+  try {
+    for (const table of TABLES) {
+      maps[table] = new Map();
+      for (const row of rows[table]) {
+        const syncId = table === 'groups'
+          ? GROUP_SYNC_ID
+          : row.sync_id || (Number(row.synced) === 1
+            ? `legacy:${table}:${row.id}`
+            : `${deviceId}:${table}:${row.id}`);
+        if (row.sync_id !== syncId) {
+          await db.runAsync(`UPDATE ${table} SET sync_id = ? WHERE id = ?;`, [syncId, row.id]);
+          row.sync_id = syncId;
+        }
+        maps[table].set(String(row.id), syncId);
+      }
+    }
+  } finally {
+    await setImporting(db, false);
+  }
+  maps.groups.set(String(groupId), GROUP_SYNC_ID);
+  return maps;
+}
+
+async function makeSyncRecord(table, row, idMaps, groupId) {
+  const payload = await columnsForRecord(table, row);
+  const refs = {};
+  for (const [field, [targetTable, localField]] of Object.entries(RELATIONSHIPS[table] || {})) {
+    const localId = row[localField];
+    if (field === 'groupId') {
+      refs[field] = GROUP_SYNC_ID;
+    } else if (localId == null || Number(localId) === 0) {
+      refs[field] = null;
+    } else {
+      const relatedSyncId = idMaps[targetTable].get(String(localId));
+      if (!relatedSyncId) throw new Error(`Missing ${targetTable} sync link for ${table} record ${row.id}.`);
+      refs[field] = relatedSyncId;
+    }
+  }
+  return { tableName: table, syncId: row.sync_id, payload, refs, groupId };
+}
+
+function splitBatches(records) {
+  const maxBytes = 6 * 1024 * 1024;
+  const batches = [];
+  let batch = [];
+  let bytes = 2;
+  for (const record of records) {
+    const recordBytes = JSON.stringify(record).length + 1;
+    if (recordBytes > 8 * 1024 * 1024) {
+      throw new Error('An attached document is too large to sync. Please choose a smaller image.');
+    }
+    if (batch.length && (batch.length >= 100 || bytes + recordBytes > maxBytes)) {
+      batches.push(batch);
+      batch = [];
+      bytes = 2;
+    }
+    batch.push(record);
+    bytes += recordBytes;
+  }
+  if (batch.length) batches.push(batch);
+  return batches;
+}
+
+async function findLocalRef(db, table, syncId) {
+  if (!syncId) return null;
+  return db.getFirstAsync(`SELECT id FROM ${table} WHERE sync_id = ?;`, [syncId]);
+}
+
+async function mapRemoteRecord(db, record, groupId) {
+  const table = record.table_name;
+  const payload = record.payload || {};
+  const values = { ...payload };
+  delete values.id;
+  delete values.synced_at;
+  const localFields = {
+    groups: {},
+    members: { groupId: 'group_id' },
+    meetings: { groupId: 'group_id' },
+    attendance: { meetingId: 'meeting_id', memberId: 'member_id' },
+    savings: { groupId: 'group_id', meetingId: 'meeting_id', memberId: 'member_id' },
+    loans: { groupId: 'group_id', memberId: 'member_id' },
+    repayments: { groupId: 'group_id', loanId: 'loan_id', memberId: 'member_id', meetingId: 'meeting_id' },
+    fines: { groupId: 'group_id', meetingId: 'meeting_id', memberId: 'member_id' },
+    audit_log: { groupId: 'group_id' }
+  }[table];
+
+  if (table === 'meetings') {
+    values.date = payload.meeting_date;
+    values.status = payload.is_locked ? 'locked' : 'open';
+    values.locked_at = payload.locked_at ?? null;
+    delete values.meeting_date;
+    delete values.is_locked;
+  } else if (table === 'audit_log') {
+    values.table_name = payload.entity;
+    values.record_id = payload.entity_id ?? null;
+  }
+  if (!localFields) return null;
+
+  for (const [field, localColumn] of Object.entries(localFields)) {
+    if (!(field in (record.refs || {}))) continue;
+    if (field === 'groupId') {
+      values[localColumn] = groupId;
+    } else if (!record.refs[field]) {
+      values[localColumn] = null;
+    } else {
+      const related = await findLocalRef(db, RELATIONSHIPS[table][field][0], record.refs[field]);
+      if (!related) throw new Error(`Missing related ${RELATIONSHIPS[table][field][0]} record for ${table}.`);
+      values[localColumn] = related.id;
+    }
+  }
+
+  if (table !== 'groups' && table !== 'attendance') values.group_id = groupId;
+  for (const [column, value] of Object.entries(values)) {
+    if (typeof value === 'boolean') values[column] = value ? 1 : 0;
+  }
+  return values;
+}
+
+async function applyRemoteRecord(db, record, groupId) {
+  const table = record.table_name;
+  if (!TABLES.includes(table)) return false;
+  const existing = await db.getFirstAsync(
+    `SELECT id, synced, sync_updated_at FROM ${table} WHERE sync_id = ?;`,
+    [record.sync_id]
+  );
+  if (
+    existing?.sync_updated_at &&
+    record.updated_at &&
+    existing.sync_updated_at >= record.updated_at
+  ) return false;
+  if (existing && Number(existing.synced) === 0) return false;
+
+  await setImporting(db, true);
+  try {
+    if (record.payload?._deleted) {
+      if (existing) await db.runAsync(`DELETE FROM ${table} WHERE id = ?;`, [existing.id]);
+      return Boolean(existing);
+    }
+    const values = await mapRemoteRecord(db, record, groupId);
+    if (!values) return false;
+    values.sync_id = record.sync_id;
+    values.sync_updated_at = record.updated_at || null;
+    values.synced = 1;
+    const entries = Object.entries(values).filter(([, value]) => value !== undefined);
+    if (existing) {
+      const assignments = entries.map(([column]) => `${column} = ?`).join(', ');
+      await db.runAsync(
+        `UPDATE ${table} SET ${assignments} WHERE id = ?;`,
+        [...entries.map(([, value]) => value), existing.id]
+      );
+    } else {
+      const columns = entries.map(([column]) => column).join(', ');
+      const placeholders = entries.map(() => '?').join(', ');
+      await db.runAsync(
+        `INSERT INTO ${table} (${columns}) VALUES (${placeholders});`,
+        entries.map(([, value]) => value)
+      );
+    }
+    return true;
+  } finally {
+    await setImporting(db, false);
+  }
+}
+
+export async function joinSharedGroup(shgCode, pin) {
+  const response = await fetch(`${BACKEND_URL}/api/groups/join`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ shgCode: String(shgCode).trim(), pin: String(pin) })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok || !result.token || !result.group) {
+    throw new Error(result.error || result.message || 'Unable to join this SHG.');
+  }
+
+  const db = await getDatabase();
+  const group = result.group;
+  await setImporting(db, true);
+  try {
+    const existing = await db.getFirstAsync('SELECT id FROM groups WHERE id = ?;', [LOCAL_GROUP_ID]);
+    if (existing) {
+      await db.runAsync(`
+        UPDATE groups
+        SET name = ?, village = ?, meeting_day = ?, weekly_saving = ?,
+            interest_rate = ?, late_fine = ?, max_loan_multiple = ?,
+            sync_id = ?, synced = 1
+        WHERE id = ?;
+      `, [
+        group.name, group.village, group.meetingDay, group.weeklySaving,
+        group.interestRate, group.lateFine, group.maxLoanMultiple, GROUP_SYNC_ID, LOCAL_GROUP_ID
+      ]);
+    } else {
+      await db.runAsync(`
+        INSERT INTO groups (id, name, village, meeting_day, weekly_saving, interest_rate,
+          late_fine, max_loan_multiple, sync_id, synced)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1);
+      `, [
+        LOCAL_GROUP_ID, group.name, group.village, group.meetingDay, group.weeklySaving,
+        group.interestRate, group.lateFine, group.maxLoanMultiple, GROUP_SYNC_ID
+      ]);
+    }
+  } finally {
+    await setImporting(db, false);
+  }
+  await saveSecret('auth_token', result.token);
+  await setAppSetting('sync_group_id', String(LOCAL_GROUP_ID));
+  await setAppSetting('shg_code', String(shgCode));
+  return group;
 }
 
 export async function getPendingSyncCount() {
   const db = await getDatabase();
-  const [m, s, l, r, mem] = await Promise.all([
-    db.getFirstAsync('SELECT COUNT(*) as count FROM meetings WHERE synced = 0;'),
-    db.getFirstAsync('SELECT COUNT(*) as count FROM savings WHERE synced = 0;'),
-    db.getFirstAsync('SELECT COUNT(*) as count FROM loans WHERE synced = 0;'),
-    db.getFirstAsync('SELECT COUNT(*) as count FROM repayments WHERE synced = 0;'),
-    db.getFirstAsync('SELECT COUNT(*) as count FROM members WHERE synced = 0;')
-  ]);
-  return (
-    (m?.count || 0) +
-    (s?.count || 0) +
-    (l?.count || 0) +
-    (r?.count || 0) +
-    (mem?.count || 0)
-  );
+  let total = 0;
+  for (const table of TABLES) {
+    const result = await db.getFirstAsync(`SELECT COUNT(*) AS count FROM ${table} WHERE synced = 0;`);
+    total += Number(result?.count) || 0;
+  }
+  return total;
 }
 
 export async function syncMobileWithCloud() {
-  const db = await getDatabase();
-
+  if (activeSync) {
+    syncRequested = true;
+    return activeSync;
+  }
+  activeSync = performSync();
   try {
-    // 1. Gather all unsynced local records
-    const [unsyncedMeetings, unsyncedSavings, unsyncedLoans, unsyncedRepayments, unsyncedMembers] = await Promise.all([
-      db.getAllAsync('SELECT * FROM meetings WHERE synced = 0;'),
-      db.getAllAsync('SELECT * FROM savings WHERE synced = 0;'),
-      db.getAllAsync('SELECT * FROM loans WHERE synced = 0;'),
-      db.getAllAsync('SELECT * FROM repayments WHERE synced = 0;'),
-      db.getAllAsync('SELECT * FROM members WHERE synced = 0;')
-    ]);
+    return await activeSync;
+  } finally {
+    const shouldRetry = syncRequested && mobileSyncActive;
+    syncRequested = false;
+    activeSync = null;
+    if (shouldRetry) queueMicrotask(() => triggerMobileSync());
+  }
+}
 
-    const totalUnsynced =
-      unsyncedMeetings.length +
-      unsyncedSavings.length +
-      unsyncedLoans.length +
-      unsyncedRepayments.length +
-      unsyncedMembers.length;
+async function triggerMobileSync() {
+  try {
+    const result = await syncMobileWithCloud();
+    if (result.unauthorized) mobileUnauthorizedCallback?.();
+  } catch (error) {
+    console.warn('Mobile sync attempt failed.', error.message);
+  }
+}
 
-    if (totalUnsynced === 0) {
-      return { success: true, message: 'सब कुछ पहले से सिंक है (Already synced)' };
-    }
+function setMobileSyncInterval(intervalMs) {
+  if (!mobileSyncActive) return;
+  if (mobileRealtimeTimer) clearInterval(mobileRealtimeTimer);
+  mobileRealtimeTimer = setInterval(triggerMobileSync, intervalMs);
+}
 
-    // Gate: Check for auth token in hardware keystore
-    const authToken = await getSecret('auth_token');
-    if (!authToken) {
-      return { success: false, error: 'Unauthorized: Missing authentication token' };
-    }
+function scheduleMobileRealtimeReconnect() {
+  if (!mobileSyncActive || mobileReconnectTimer) return;
+  mobileReconnectTimer = setTimeout(() => {
+    mobileReconnectTimer = null;
+    connectMobileRealtimeSocket();
+  }, mobileRetryDelay);
+  mobileRetryDelay = Math.min(mobileRetryDelay * 2, 30000);
+}
 
-    // Capture exact transmitted record IDs to prevent in-flight race condition
-    const meetingIds = unsyncedMeetings.map(r => r.id);
-    const savingIds = unsyncedSavings.map(r => r.id);
-    const loanIds = unsyncedLoans.map(r => r.id);
-    const repaymentIds = unsyncedRepayments.map(r => r.id);
-    const memberIds = unsyncedMembers.map(r => r.id);
+async function connectMobileRealtimeSocket() {
+  if (!mobileSyncActive || typeof WebSocket !== 'function') return;
+  if (
+    mobileRealtimeSocket &&
+    [WebSocket.CONNECTING, WebSocket.OPEN].includes(mobileRealtimeSocket.readyState)
+  ) return;
 
-    // 2. Transmit safely to backend endpoint with Bearer authorization
-    const payload = {
-      action: 'push',
-      records: {
-        meetings: unsyncedMeetings,
-        savings: unsyncedSavings,
-        loans: unsyncedLoans.map(normalizeLoanForSync),
-        repayments: unsyncedRepayments,
-        members: unsyncedMembers.map(normalizeMemberForSync)
+  let token;
+  try {
+    token = await getSecret('auth_token');
+  } catch (error) {
+    console.warn('Unable to read SHG access token for Realtime.', error.message);
+    scheduleMobileRealtimeReconnect();
+    return;
+  }
+  if (!mobileSyncActive || !token) return;
+  try {
+    const endpoint = new URL(`${BACKEND_URL}/api/sync/realtime`);
+    endpoint.protocol = endpoint.protocol === 'https:' ? 'wss:' : 'ws:';
+    const socket = new WebSocket(endpoint.toString());
+    mobileRealtimeSocket = socket;
+    socket.onopen = () => socket.send(JSON.stringify({ type: 'auth', token }));
+    socket.onmessage = (event) => {
+      let message;
+      try {
+        message = JSON.parse(String(event.data));
+      } catch {
+        return;
+      }
+      if (message.type === 'authenticated') {
+        mobileRealtimeAvailable = Boolean(message.realtime);
+        mobileRetryDelay = 1000;
+        setMobileSyncInterval(mobileRealtimeAvailable ? 30000 : 5000);
+        triggerMobileSync();
+      } else if (message.type === 'realtime_status') {
+        mobileRealtimeAvailable = Boolean(message.available);
+        setMobileSyncInterval(mobileRealtimeAvailable ? 30000 : 5000);
+      } else if (message.type === 'sync_records_changed') {
+        triggerMobileSync();
       }
     };
+    socket.onerror = () => socket.close();
+    socket.onclose = () => {
+      if (mobileRealtimeSocket === socket) mobileRealtimeSocket = null;
+      mobileRealtimeAvailable = false;
+      setMobileSyncInterval(5000);
+      scheduleMobileRealtimeReconnect();
+    };
+  } catch (error) {
+    console.warn('Unable to connect to SHG Realtime.', error.message);
+    scheduleMobileRealtimeReconnect();
+  }
+}
 
+export function startMobileRealtimeSync(onUnauthorized) {
+  stopMobileRealtimeSync();
+  mobileSyncActive = true;
+  mobileUnauthorizedCallback = onUnauthorized;
+  setMobileSyncInterval(5000);
+  triggerMobileSync();
+  connectMobileRealtimeSocket();
+  return stopMobileRealtimeSync;
+}
+
+export function stopMobileRealtimeSync() {
+  mobileSyncActive = false;
+  if (mobileRealtimeTimer) clearInterval(mobileRealtimeTimer);
+  if (mobileReconnectTimer) clearTimeout(mobileReconnectTimer);
+  mobileRealtimeSocket?.close(1000, 'Sync stopped.');
+  mobileRealtimeSocket = null;
+  mobileRealtimeTimer = null;
+  mobileReconnectTimer = null;
+  mobileRealtimeAvailable = false;
+  mobileUnauthorizedCallback = null;
+}
+
+async function performSync() {
+  const authToken = await getSecret('auth_token');
+  const groupId = Number(await getAppSetting('sync_group_id'));
+  if (!authToken || !Number.isSafeInteger(groupId) || groupId < 1) {
+    return { success: false, error: 'Join the SHG before syncing.', unauthorized: true };
+  }
+  const db = await getDatabase();
+  try {
+    const rows = await getGroupRows(db, groupId);
+    const idMaps = await assignSyncIds(db, rows, groupId);
+    const pending = [];
+    for (const table of TABLES) {
+      for (const row of rows[table]) {
+        if (Number(row.synced) === 0) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
+      }
+    }
+
+    for (const batch of splitBatches(pending)) {
+      const response = await fetch(`${BACKEND_URL}/api/sync`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+        body: JSON.stringify({ action: 'push', records: batch })
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok) {
+        if (response.status === 401) await deleteSecret('auth_token');
+        const error = new Error(result.error || `Sync push failed (${response.status}).`);
+        error.unauthorized = response.status === 401;
+        throw error;
+      }
+      for (const record of batch) {
+        const row = rows[record.tableName].find((item) => item.sync_id === record.syncId);
+        if (row) {
+          await db.runAsync(
+            `UPDATE ${record.tableName} SET synced = 1, sync_updated_at = ? WHERE id = ?;`,
+            [result.serverTime || new Date().toISOString(), row.id]
+          );
+        }
+      }
+    }
+
+    const cursor = await getAppSetting(`sync_cursor_${groupId}`);
     const response = await fetch(`${BACKEND_URL}/api/sync`, {
       method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Client-Platform': 'react-native',
-        'Authorization': `Bearer ${authToken}`
-      },
-      body: JSON.stringify(payload)
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` },
+      body: JSON.stringify({ action: 'pull', since: cursor || null })
     });
-
-    if (!response.ok) {
-      throw new Error(`Sync failed with HTTP ${response.status}`);
+    const result = await response.json().catch(() => ({}));
+    if (!response.ok || !Array.isArray(result.records)) {
+      if (response.status === 401) await deleteSecret('auth_token');
+      const error = new Error(result.error || `Sync pull failed (${response.status}).`);
+      error.unauthorized = response.status === 401;
+      throw error;
     }
 
-    // 3. Mark ONLY transmitted IDs as synced
-    const updatePromises = [];
-    if (meetingIds.length > 0) {
-      updatePromises.push(db.runAsync(`UPDATE meetings SET synced = 1 WHERE id IN (${meetingIds.join(',')});`));
+    const order = new Map(TABLES.map((table, index) => [table, index]));
+    result.records.sort((a, b) => (order.get(a.table_name) ?? 99) - (order.get(b.table_name) ?? 99));
+    let importedCount = 0;
+    for (const record of result.records) {
+      if (await applyRemoteRecord(db, record, groupId)) importedCount += 1;
     }
-    if (savingIds.length > 0) {
-      updatePromises.push(db.runAsync(`UPDATE savings SET synced = 1 WHERE id IN (${savingIds.join(',')});`));
-    }
-    if (loanIds.length > 0) {
-      updatePromises.push(db.runAsync(`UPDATE loans SET synced = 1 WHERE id IN (${loanIds.join(',')});`));
-    }
-    if (repaymentIds.length > 0) {
-      updatePromises.push(db.runAsync(`UPDATE repayments SET synced = 1 WHERE id IN (${repaymentIds.join(',')});`));
-    }
-    if (memberIds.length > 0) {
-      updatePromises.push(db.runAsync(`UPDATE members SET synced = 1 WHERE id IN (${memberIds.join(',')});`));
-    }
-    await Promise.all(updatePromises);
-
-    return { success: true, count: totalUnsynced };
+    if (result.serverTime) await setAppSetting(`sync_cursor_${groupId}`, result.serverTime);
+    if (importedCount > 0) notifySyncedChanges();
+    return { success: true, count: pending.length, receivedCount: importedCount };
   } catch (error) {
-    console.warn('Mobile cloud sync deferred (offline safe):', error.message);
-    return { success: false, error: error.message };
+    console.warn('Mobile cloud sync failed.', error.message);
+    return { success: false, error: error.message, unauthorized: Boolean(error.unauthorized) };
   }
 }

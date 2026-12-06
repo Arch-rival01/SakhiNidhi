@@ -21,6 +21,9 @@ export function calculateGroupCreditScore({
 } = {}) {
   const totalMembers = Math.max(1, members.length);
   const totalMeetings = meetings.length;
+  const hasCreditHistory = meetings.length > 0 || attendance.length > 0 ||
+    savings.some((saving) => !saving.reversed) ||
+    loans.some((loan) => loan.status !== 'cancelled');
 
   // 1. Savings Regularity (Max 25)
   // Expected savings entries = totalMeetings * totalMembers
@@ -82,7 +85,7 @@ export function calculateGroupCreditScore({
     utilisationScore = 4;
   }
 
-  const totalScore = Math.min(100, Math.max(0, 
+  const calculatedScore = Math.min(100, Math.max(0,
     savingsRegularityScore +
     repaymentScore +
     attendanceScore +
@@ -90,31 +93,33 @@ export function calculateGroupCreditScore({
     fundGrowthScore +
     utilisationScore
   ));
+  const totalScore = hasCreditHistory ? calculatedScore : 0;
 
-  let band = 'Fair';
-  let bandColor = '#F59E0B'; // Orange
+  let band = hasCreditHistory ? 'Fair' : 'Insufficient data';
+  let bandColor = hasCreditHistory ? '#F59E0B' : '#64748B';
   if (totalScore >= 80) {
     band = 'Excellent';
     bandColor = '#1B6B4A'; // Forest Green
   } else if (totalScore >= 60) {
     band = 'Good';
     bandColor = '#10B981'; // Green
-  } else if (totalScore < 40) {
+  } else if (totalScore < 40 && hasCreditHistory) {
     band = 'Weak';
     bandColor = '#EF4444'; // Red
   }
 
   return {
     totalScore,
+    hasCreditHistory,
     band,
     bandColor,
     breakdown: {
-      savingsRegularity: { score: savingsRegularityScore, max: 25, labelKey: 'score.savings_regularity' },
-      repaymentDiscipline: { score: repaymentScore, max: 30, labelKey: 'score.repayment_discipline' },
-      attendance: { score: attendanceScore, max: 15, labelKey: 'score.attendance' },
-      recordConsistency: { score: recordConsistency, max: 10, labelKey: 'score.record_consistency' },
-      fundGrowth: { score: fundGrowthScore, max: 10, labelKey: 'score.fund_growth' },
-      loanUtilisation: { score: utilisationScore, max: 10, labelKey: 'score.loan_utilisation' }
+      savingsRegularity: { score: hasCreditHistory ? savingsRegularityScore : 0, max: 25, labelKey: 'score.savings_regularity' },
+      repaymentDiscipline: { score: hasCreditHistory ? repaymentScore : 0, max: 30, labelKey: 'score.repayment_discipline' },
+      attendance: { score: hasCreditHistory ? attendanceScore : 0, max: 15, labelKey: 'score.attendance' },
+      recordConsistency: { score: hasCreditHistory ? recordConsistency : 0, max: 10, labelKey: 'score.record_consistency' },
+      fundGrowth: { score: hasCreditHistory ? fundGrowthScore : 0, max: 10, labelKey: 'score.fund_growth' },
+      loanUtilisation: { score: hasCreditHistory ? utilisationScore : 0, max: 10, labelKey: 'score.loan_utilisation' }
     }
   };
 }

@@ -1,4 +1,5 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useState, useEffect } from 'react';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   StyleSheet,
@@ -13,8 +14,11 @@ import * as Sharing from 'expo-sharing';
 import { useTranslation } from 'react-i18next';
 import { FileText, Download } from 'lucide-react-native';
 import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified } from '../services/db';
+import { calculateGroupCreditScore } from '../services/score';
+import { subscribeMobileSyncChanges } from '../services/sync';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
+import CreditScoreCard from '../components/CreditScoreCard';
 
 const GROUP_ID = 1;
 
@@ -74,6 +78,7 @@ export default function ReportsScreen() {
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
   const [data, setData] = useState({ members: [], loans: [], meetings: [] });
+  const [scoreData, setScoreData] = useState(null);
 
   const loadData = useCallback(async () => {
     try {
@@ -83,15 +88,21 @@ export default function ReportsScreen() {
         [GROUP_ID]
       );
       const savings = await db.getAllAsync('SELECT * FROM savings;');
+      const attendance = await db.getAllAsync('SELECT * FROM attendance;');
+      const repayments = await db.getAllAsync('SELECT * FROM repayments;');
       const loans = await getLoansWithRemaining(GROUP_ID);
       const meetings = await db.getAllAsync(
         'SELECT * FROM meetings WHERE group_id = ? ORDER BY meeting_number DESC;',
         [GROUP_ID]
       );
       const memberIds = new Set(members.map((m) => Number(m.id)));
+      const meetingIds = new Set(meetings.map((m) => Number(m.id)));
+      const groupAttendance = attendance.filter(
+        (entry) => memberIds.has(Number(entry.member_id)) || meetingIds.has(Number(entry.meeting_id))
+      );
+      const groupSavings = savings.filter((entry) => memberIds.has(Number(entry.member_id)));
       const savingsByMember = {};
-      savings
-        .filter((s) => memberIds.has(Number(s.member_id)))
+      groupSavings
         .forEach((s) => {
           savingsByMember[s.member_id] = (savingsByMember[s.member_id] || 0) + (Number(s.amount) || 0);
         });
@@ -112,6 +123,25 @@ export default function ReportsScreen() {
         loans,
         meetings
       });
+      setScoreData(calculateGroupCreditScore({
+        members,
+        meetings: meetings.map((meeting) => ({
+          ...meeting,
+          locked: meeting.status === 'locked'
+        })),
+        attendance: groupAttendance.map((entry) => ({
+          ...entry,
+          status: entry.status || 'present'
+        })),
+        savings: groupSavings.map((entry) => ({
+          ...entry,
+          reversed: Boolean(entry.reversed)
+        })),
+        loans,
+        repayments: repayments.filter(
+          (entry) => memberIds.has(Number(entry.member_id)) || loans.some((loan) => Number(loan.id) === Number(entry.loan_id))
+        )
+      }));
     } catch (e) {
       console.warn('Reports load error:', e);
     } finally {
@@ -119,9 +149,10 @@ export default function ReportsScreen() {
     }
   }, []);
 
-  useEffect(() => {
+  useFocusEffect(useCallback(() => {
     loadData();
-  }, [loadData]);
+  }, [loadData]));
+  useEffect(() => subscribeMobileSyncChanges(loadData), [loadData]);
 
   const reportDefinitions = [
     {
@@ -223,6 +254,7 @@ export default function ReportsScreen() {
     >
       <Text style={styles.title}>{t('reports.title')}</Text>
       <Text style={styles.sub}>{t('reports.data_mgmt_desc')}</Text>
+      {scoreData ? <CreditScoreCard scoreData={scoreData} /> : null}
 
       {loading ? (
         <View style={styles.loadingCard}>

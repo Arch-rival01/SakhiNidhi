@@ -6,8 +6,8 @@ import MemberAvatar from '../components/MemberAvatar';
 import AmountKeypad from '../components/AmountKeypad';
 import BigButton from '../components/BigButton';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
-import { db, logAudit } from '../lib/db';
-import { calculateLoanEligibility, calculateFundBalance, calculateMonthlyInterest, splitRepayment, getLoanRemainingPrincipal } from '../lib/finance';
+import { db, logAudit, subscribeDbChanges } from '../lib/db';
+import { calculateLoanEligibility, calculateFundBalance, calculateAccruedInterestDue, splitRepayment, getLoanRemainingPrincipal, generateRepaymentSchedule, addMonthsToDate } from '../lib/finance';
 import { sendSmsNotification, formatSmsMessage } from '../lib/sms';
 import { showToast } from '../lib/toast';
 import { triggerHaptic, playChime } from '../lib/voice';
@@ -69,14 +69,19 @@ export default function Loans({ group }) {
         ]);
       }
 
-      const memberIds = new Set(allMembers.map(m => m.id));
+      const memberIds = new Set(allMembers.map(m => String(m.id)));
       const [rawSavings, rawRepayments] = await Promise.all([
         db.savings.toArray(),
         db.repayments.toArray()
       ]);
-      const allSavings = rawSavings.filter(s => (targetGroupId && (s.groupId === targetGroupId || s.groupId === Number(targetGroupId))) || memberIds.has(s.memberId));
-      const loanIds = new Set(allLoans.map(l => l.id));
-      const allRepayments = rawRepayments.filter(r => (!r.reversed) && (loanIds.has(r.loanId) || memberIds.has(r.memberId)));
+      const allSavings = rawSavings.filter(s =>
+        (targetGroupId && (String(s.groupId) === String(targetGroupId))) ||
+        memberIds.has(String(s.memberId))
+      );
+      const loanIds = new Set(allLoans.map(l => String(l.id)));
+      const allRepayments = rawRepayments.filter(r =>
+        !r.reversed && (loanIds.has(String(r.loanId)) || memberIds.has(String(r.memberId)))
+      );
 
       const mMap = {};
       allMembers.forEach(m => { mMap[m.id] = m; });
@@ -92,34 +97,52 @@ export default function Loans({ group }) {
   }, [targetGroupId]);
 
   useEffect(() => {
-    let active = true;
-    Promise.resolve().then(() => {
-      if (active) loadAllLoanData();
+    let refreshTimer;
+    Promise.resolve().then(loadAllLoanData);
+    const unsubscribe = subscribeDbChanges(() => {
+      clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => loadAllLoanData(), 80);
     });
     return () => {
-      active = false;
+      clearTimeout(refreshTimer);
+      unsubscribe();
     };
   }, [loadAllLoanData]);
 
   const getMemberTotalSavings = (memberId) => {
     return savings
-      .filter(s => s.memberId === memberId && !s.reversed)
+      .filter(s => String(s.memberId) === String(memberId) && !s.reversed)
       .reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
   };
 
   const hasMemberOverdueLoan = (memberId) => {
-    return loans.some(l => l.memberId === memberId && l.status === 'overdue');
+    return loans.some(l => String(l.memberId) === String(memberId) && l.status === 'overdue');
   };
 
   const eligibility = selectedBorrower
     ? calculateLoanEligibility(
         getMemberTotalSavings(selectedBorrower.id),
-        group?.maxLoanMultiple || 3,
+        group?.maxLoanMultiple ?? 3,
         hasMemberOverdueLoan(selectedBorrower.id)
       )
     : null;
 
   const groupFundBalance = calculateFundBalance({ savings, repayments, loans }).fundBalance;
+  const requestedPrincipal = Number(loanAmount);
+  const amountWithinLimits = Boolean(
+    eligibility?.isEligible &&
+    Number.isSafeInteger(requestedPrincipal) &&
+    requestedPrincipal > 0 &&
+    requestedPrincipal <= eligibility.maxAmount &&
+    requestedPrincipal <= groupFundBalance
+  );
+  const repaymentPreview = amountWithinLimits
+    ? generateRepaymentSchedule(
+        requestedPrincipal,
+        group?.interestRate ?? 2,
+        tenureMonths
+      )
+    : [];
 
   const handleDisburseLoan = async () => {
     if (!selectedBorrower || !eligibility?.isEligible) {
@@ -135,11 +158,11 @@ export default function Loans({ group }) {
       return;
     }
 
-    const principal = Number(loanAmount) || 0;
-    if (principal <= 0) {
+    const principal = Number(loanAmount);
+    if (!Number.isSafeInteger(principal) || principal <= 0) {
       playChime('error');
       triggerHaptic('error');
-      showToast(t('loans.invalid_amount', 'ऋण राशि 0 से अधिक होनी चाहिए'), 'error');
+      showToast(t('loans.invalid_amount', 'ऋण राशि पूरे रुपये में और 0 से अधिक होनी चाहिए'), 'error');
       return;
     }
 
@@ -170,20 +193,20 @@ export default function Loans({ group }) {
       playChime('cash');
       triggerHaptic('success');
       const now = new Date();
-      const dueDate = new Date(now);
-      dueDate.setMonth(dueDate.getMonth() + tenureMonths);
+      const issuedDate = now.toISOString().split('T')[0];
+      const dueDate = addMonthsToDate(issuedDate, tenureMonths);
 
       const loanId = await db.loans.add({
         groupId: group?.id || 1,
         memberId: selectedBorrower.id,
         principal,
-        interestRate: group?.interestRate || 2,
+        interestRate: group?.interestRate ?? 2,
         tenureMonths,
         purpose: selectedPurpose,
         status: 'active',
-        issuedDate: now.toISOString().split('T')[0],
-        disbursedDate: now.toISOString().split('T')[0],
-        dueDate: dueDate.toISOString().split('T')[0],
+        issuedDate,
+        disbursedDate: issuedDate,
+        dueDate,
         synced: false
       });
 
@@ -220,11 +243,15 @@ export default function Loans({ group }) {
 
   const handleConfirmRepayment = async (amountPaid) => {
     if (!repayModal) return;
+    if (!Number.isSafeInteger(Number(amountPaid)) || Number(amountPaid) <= 0) {
+      showToast(t('loans.repayment_invalid_amount', 'किस्त राशि पूरे रुपये में और 0 से अधिक होनी चाहिए'), 'error');
+      return;
+    }
     const { loan, borrower } = repayModal;
 
-    const priorRepayments = repayments.filter(r => r.loanId === loan.id && !r.reversed);
+    const priorRepayments = repayments.filter(r => String(r.loanId) === String(loan.id) && !r.reversed);
     const outstandingPrincipal = getLoanRemainingPrincipal(loan, priorRepayments);
-    const monthlyInt = calculateMonthlyInterest(outstandingPrincipal, loan.interestRate || 2);
+    const monthlyInt = calculateAccruedInterestDue(loan, priorRepayments, new Date());
     const split = splitRepayment(amountPaid, outstandingPrincipal, monthlyInt, loan.status === 'overdue' ? 20 : 0);
 
     try {
@@ -353,8 +380,9 @@ export default function Loans({ group }) {
             loans.filter(l => l.status !== 'paid').map((loan) => {
               const borrower = membersMap[loan.memberId] || { name: 'सदस्य' };
               const isOverdue = loan.status === 'overdue';
-              const remaining = getLoanRemainingPrincipal(loan, repayments.filter(r => r.loanId === loan.id));
-              const monthlyInt = calculateMonthlyInterest(remaining, loan.interestRate || 2);
+              const remaining = getLoanRemainingPrincipal(loan, repayments.filter(r => String(r.loanId) === String(loan.id)));
+              const loanRepayments = repayments.filter(r => String(r.loanId) === String(loan.id));
+              const monthlyInt = calculateAccruedInterestDue(loan, loanRepayments);
               const suggestedEmi = Math.round(remaining / (loan.tenureMonths || 4)) + monthlyInt;
               const purposeOpt = PURPOSE_OPTIONS.find(p => p.id === loan.purpose) || PURPOSE_OPTIONS[0];
               const PurposeIcon = purposeOpt.icon;
@@ -541,6 +569,8 @@ export default function Loans({ group }) {
               </label>
               <input
                 type="number"
+                min="1"
+                step="1"
                 value={loanAmount}
                 onChange={(e) => setLoanAmount(e.target.value)}
                 className="w-full min-h-[46px] px-3 rounded-xl border border-slate-300 font-black text-sm sm:text-base bg-white"
@@ -548,10 +578,46 @@ export default function Loans({ group }) {
             </div>
           </div>
 
+          <div className="rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs space-y-1">
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-600">{t('loans.max_allowed', 'अधिकतम पात्र राशि')}</span>
+              <strong className="text-slate-900">₹{eligibility?.maxAmount?.toLocaleString('en-IN') || 0}</strong>
+            </div>
+            <div className="flex justify-between gap-2">
+              <span className="text-slate-600">{t('home.group_balance', 'समूह कोष')}</span>
+              <strong className="text-slate-900">₹{groupFundBalance.toLocaleString('en-IN')}</strong>
+            </div>
+            {repaymentPreview.length > 0 && (
+              <>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">{t('loans.monthly_interest', 'पहली किस्त का ब्याज')}</span>
+                  <strong className="text-slate-900">₹{repaymentPreview[0].interestDue.toLocaleString('en-IN')}</strong>
+                </div>
+                <div className="flex justify-between gap-2">
+                  <span className="text-slate-600">{t('loans.emi_label', 'पहली किस्त (मूलधन + ब्याज)')}</span>
+                  <strong className="text-emerald-800">₹{repaymentPreview[0].totalDue.toLocaleString('en-IN')}</strong>
+                </div>
+                <p className="text-[10px] text-slate-500">
+                  {t('loans.reducing_balance_hint', 'मासिक घटते मूलधन पर ब्याज; यह अनुमानित किस्त-सारणी है।')}
+                </p>
+              </>
+            )}
+            {eligibility?.isEligible && requestedPrincipal > 0 && requestedPrincipal > groupFundBalance && (
+              <p className="font-bold text-rose-700">
+                {t('loans.insufficient_fund_error', { balance: groupFundBalance, defaultValue: `समूह कोष में पर्याप्त राशि नहीं है (उपलब्ध: ₹${groupFundBalance})` })}
+              </p>
+            )}
+            {eligibility?.isEligible && requestedPrincipal > eligibility.maxAmount && (
+              <p className="font-bold text-rose-700">
+                {t('loans.max_limit_error', { amount: eligibility.maxAmount, defaultValue: `अधिकतम ऋण सीमा ₹${eligibility.maxAmount} है` })}
+              </p>
+            )}
+          </div>
+
           <div className="pt-2">
             <BigButton
               onClick={handleDisburseLoan}
-              disabled={!selectedBorrower || !eligibility?.isEligible}
+              disabled={!selectedBorrower || !amountWithinLimits}
               icon={HandCoins}
             >
               {t('loans.new_loan')}

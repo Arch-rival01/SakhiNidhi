@@ -2,10 +2,12 @@ import { describe, it, expect } from 'vitest';
 import {
   calculateFundBalance,
   calculateMonthlyInterest,
+  calculateAccruedInterestDue,
   splitRepayment,
   calculateLoanEligibility,
   calculateLateFine,
-  generateRepaymentSchedule
+  generateRepaymentSchedule,
+  addMonthsToDate
 } from './finance';
 
 describe('SakhiNidhi Pure Financial Engine', () => {
@@ -54,6 +56,23 @@ describe('SakhiNidhi Pure Financial Engine', () => {
     expect(calculateMonthlyInterest(3500, 1.5)).toBe(53);
     // 0 principal = 0
     expect(calculateMonthlyInterest(0, 2)).toBe(0);
+  });
+
+  it('charges interest once per installment cycle and carries unpaid interest before principal', () => {
+    const loan = {
+      principal: 1000,
+      interestRate: 2,
+      disbursedDate: '2025-01-31'
+    };
+    expect(calculateAccruedInterestDue(loan, [], '2025-02-27')).toBe(0);
+    expect(calculateAccruedInterestDue(loan, [], '2025-02-28')).toBe(20);
+    expect(calculateAccruedInterestDue(loan, [
+      { date: '2025-02-10', interestPaid: 5, principalPaid: 0 },
+      { date: '2025-02-20', interestPaid: 5, principalPaid: 0 }
+    ], '2025-02-28')).toBe(10);
+    expect(calculateAccruedInterestDue(loan, [
+      { date: '2025-02-28', interestPaid: 20, principalPaid: 100 }
+    ], '2025-03-31')).toBe(18);
   });
 
   it('splits repayment: fine first, then interest, then principal', () => {
@@ -113,6 +132,16 @@ describe('SakhiNidhi Pure Financial Engine', () => {
     expect(schedule[0].principalDue).toBe(1000);
     expect(schedule[0].interestDue).toBe(100);
     expect(schedule[schedule.length - 1].balanceAfter).toBe(0);
+  });
+
+  it('respects fractional and zero configured loan multiples', () => {
+    expect(calculateLoanEligibility(1000, 0.5).maxAmount).toBe(500);
+    expect(calculateLoanEligibility(1000, 0).isEligible).toBe(false);
+  });
+
+  it('keeps due dates at month end without rolling into the following month', () => {
+    expect(addMonthsToDate('2026-01-31', 1)).toBe('2026-02-28');
+    expect(addMonthsToDate('2026-01-31', 2)).toBe('2026-03-31');
   });
 });
 

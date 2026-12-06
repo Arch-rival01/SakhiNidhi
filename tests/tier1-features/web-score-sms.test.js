@@ -58,7 +58,7 @@ describe('Tier 1: Group Credit Score & SMS Notification Engine', () => {
     expect(overdueScore.totalScore).toBeLessThan(regularScore.totalScore);
   });
 
-  it('TC12.3 - Zero meeting baseline fallback avoids division by zero', () => {
+  it('TC12.3 - A group with no credit history shows no synthetic score', () => {
     const freshGroupScore = calculateGroupCreditScore({
       members: [{ id: 1 }, { id: 2 }],
       meetings: [],
@@ -68,8 +68,9 @@ describe('Tier 1: Group Credit Score & SMS Notification Engine', () => {
       repayments: []
     });
 
-    expect(freshGroupScore.totalScore).toBeGreaterThanOrEqual(50);
-    expect(freshGroupScore.totalScore).toBeLessThanOrEqual(100);
+    expect(freshGroupScore.totalScore).toBe(0);
+    expect(freshGroupScore.hasCreditHistory).toBe(false);
+    expect(freshGroupScore.band).toBe('Insufficient data');
     expect(isNaN(freshGroupScore.totalScore)).toBe(false);
   });
 

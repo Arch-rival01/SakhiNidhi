@@ -1,10 +1,11 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useRef, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
   StyleSheet,
   FlatList,
   Platform,
+  PanResponder,
   TouchableOpacity,
   TextInput,
   Modal,
@@ -14,9 +15,12 @@ import {
   Image,
   Switch
 } from 'react-native';
+import Svg, { Path, SvgXml } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useTranslation } from 'react-i18next';
+import { subscribeMobileSyncChanges } from '../services/sync';
+import { normalizeIndianPhone, validateCkycForm } from '../services/ckycValidation';
 import {
   UserCheck,
   Camera,
@@ -196,7 +200,7 @@ const CkycMemberItem = React.memo(({ item, onEdit, t }) => {
   );
 });
 
-function Field({ label, value, onChangeText, placeholder, keyboardType, multiline }) {
+function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength }) {
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -208,18 +212,23 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, multilin
         placeholderTextColor="#94A3B8"
         keyboardType={keyboardType || 'default'}
         multiline={Boolean(multiline)}
+        maxLength={maxLength}
       />
     </View>
   );
 }
 
-function DocPicker({ label, hint, value, onPick, onClear, t }) {
+function DocPicker({ label, hint, value, onPick, onClear, onDraw, t }) {
   return (
     <View style={styles.docWrap}>
       <Text style={styles.inputLabel}>{label}</Text>
       <View style={styles.docRow}>
         {value ? (
-          <Image source={{ uri: value }} style={styles.docThumb} />
+          <View style={styles.docThumb}>
+            {String(value).startsWith('data:image/svg+xml,')
+              ? <SvgXml xml={decodeURIComponent(String(value).slice('data:image/svg+xml,'.length))} width="54" height="54" />
+              : <Image source={{ uri: value }} style={styles.docThumb} />}
+          </View>
         ) : (
           <View style={[styles.docThumb, styles.docThumbEmpty]}>
             <FileText size={20} color="#94A3B8" />
@@ -228,6 +237,12 @@ function DocPicker({ label, hint, value, onPick, onClear, t }) {
         <View style={{ flex: 1 }}>
           <Text style={styles.docHint}>{hint}</Text>
           <View style={styles.docButtons}>
+            {onDraw ? (
+              <TouchableOpacity style={styles.docBtn} onPress={onDraw}>
+                <PenLine size={13} color="#165A3E" />
+                <Text style={styles.docBtnText}>{t('ckyc.screen_sign', { defaultValue: 'Draw signature' })}</Text>
+              </TouchableOpacity>
+            ) : null}
             <TouchableOpacity style={styles.docBtn} onPress={() => onPick('camera')}>
               <Camera size={13} color="#165A3E" />
               <Text style={styles.docBtnText}>{t('ckyc.click_photo')}</Text>
@@ -249,6 +264,119 @@ function DocPicker({ label, hint, value, onPick, onClear, t }) {
   );
 }
 
+function createSignaturePanResponder({ currentPathRef, pathsRef, setCurrentPath, setPaths, point }) {
+  return PanResponder.create({
+    onStartShouldSetPanResponder: () => true,
+    onMoveShouldSetPanResponder: () => true,
+    onPanResponderGrant: (event) => {
+      currentPathRef.current = `M ${point(event)}`;
+      setCurrentPath(currentPathRef.current);
+    },
+    onPanResponderMove: (event) => {
+      currentPathRef.current = `${currentPathRef.current} L ${point(event)}`;
+      setCurrentPath(currentPathRef.current);
+    },
+    onPanResponderRelease: () => {
+      if (currentPathRef.current) {
+        pathsRef.current = [...pathsRef.current, currentPathRef.current];
+        setPaths(pathsRef.current);
+      }
+      currentPathRef.current = '';
+      setCurrentPath('');
+    },
+    onPanResponderTerminate: () => {
+      currentPathRef.current = '';
+      setCurrentPath('');
+    }
+  });
+}
+
+function SignaturePadModal({ visible, onClose, onSave, t }) {
+  const [paths, setPaths] = useState([]);
+  const [currentPath, setCurrentPath] = useState('');
+  const [canvasWidth, setCanvasWidth] = useState(0);
+  const pathsRef = useRef([]);
+  const currentPathRef = useRef('');
+
+  const point = useCallback((event) => {
+    const { locationX, locationY } = event.nativeEvent;
+    return `${Math.max(0, Math.min(canvasWidth, locationX)).toFixed(1)} ${Math.max(0, Math.min(160, locationY)).toFixed(1)}`;
+  }, [canvasWidth]);
+
+  // oxlint-disable-next-line react/refs -- the responder reads refs only in touch callbacks.
+  const panResponder = useMemo(() => createSignaturePanResponder({
+    currentPathRef,
+    pathsRef,
+    setCurrentPath,
+    setPaths,
+    point
+  }), [point]);
+
+  const clear = () => {
+    pathsRef.current = [];
+    currentPathRef.current = '';
+    setPaths([]);
+    setCurrentPath('');
+  };
+
+  const save = () => {
+    if (!paths.length || !canvasWidth) return;
+    const pathMarkup = paths.map((path) => (
+      `<path d="${path}" fill="none" stroke="#111827" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>`
+    )).join('');
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${canvasWidth} 160">${pathMarkup}</svg>`;
+    onSave(`data:image/svg+xml,${encodeURIComponent(svg)}`);
+    onClose();
+  };
+
+  return (
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={styles.signatureBackdrop}>
+        <View style={styles.signatureSheet}>
+          <Text style={styles.signatureTitle}>{t('ckyc.signature', { defaultValue: 'Signature / thumbprint' })}</Text>
+          <Text style={styles.signatureHint}>{t('ckyc.signature_hint', { defaultValue: 'Draw with your finger or stylus, or use the camera/gallery instead.' })}</Text>
+          <View
+            style={styles.signatureCanvas}
+            onLayout={(event) => setCanvasWidth(event.nativeEvent.layout.width)}
+            {...panResponder.panHandlers}
+          >
+            {canvasWidth > 0 ? (
+              <Svg width="100%" height="160" viewBox={`0 0 ${canvasWidth} 160`}>
+                {[...paths, currentPath].filter(Boolean).map((path, index) => (
+                  <Path
+                    key={index}
+                    d={path}
+                    fill="none"
+                    stroke="#111827"
+                    strokeWidth={4}
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                ))}
+              </Svg>
+            ) : null}
+          </View>
+          <View style={styles.signatureActions}>
+            <TouchableOpacity style={styles.signatureSecondary} onPress={clear}>
+              <Text style={styles.signatureSecondaryText}>{t('common.clear', { defaultValue: 'Clear' })}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={styles.signatureSecondary} onPress={onClose}>
+              <Text style={styles.signatureSecondaryText}>{t('common.cancel', { defaultValue: 'Cancel' })}</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[styles.signatureSave, (!paths.length || !canvasWidth) && styles.signatureDisabled]}
+              onPress={save}
+              disabled={!paths.length || !canvasWidth}
+            >
+              <Text style={styles.signatureSaveText}>{t('common.save', { defaultValue: 'Save' })}</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 export default function CkycScreen() {
   const { t } = useTranslation();
   const [members, setMembers] = useState([]);
@@ -258,6 +386,8 @@ export default function CkycScreen() {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [showSignaturePad, setShowSignaturePad] = useState(false);
+  const [signaturePadVersion, setSignaturePadVersion] = useState(0);
 
   const loadMembers = useCallback(async () => {
     try {
@@ -275,6 +405,7 @@ export default function CkycScreen() {
   useFocusEffect(useCallback(() => {
     loadMembers();
   }, [loadMembers]));
+  useEffect(() => subscribeMobileSyncChanges(loadMembers), [loadMembers]);
 
   const openNew = useCallback(() => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -289,14 +420,14 @@ export default function CkycScreen() {
     setForm({
       name: member.name || '',
       guardian_name: member.guardian_name || '',
-      phone: member.phone || '',
+      phone: normalizeIndianPhone(member.phone),
       role: member.role || 'सदस्य',
       dob: member.dob || '',
       village: member.village || '',
       address: member.address || '',
       aadhaar_number: member.aadhaar_number || '',
       pan_number: member.pan_number || '',
-      has_no_pan: Boolean(member.has_no_pan),
+      has_no_pan: Boolean(member.has_no_pan || member.pan_number === 'FORM-60'),
       bank_name: member.bank_name || '',
       account_number: member.account_number || '',
       ifsc_code: member.ifsc_code || '',
@@ -335,6 +466,11 @@ export default function CkycScreen() {
     const name = form.name.trim();
     if (!name) {
       Alert.alert(t('ckyc.name_required'));
+      return;
+    }
+    const validationError = validateCkycForm(form);
+    if (validationError) {
+      Alert.alert(t(validationError));
       return;
     }
 
@@ -487,37 +623,43 @@ export default function CkycScreen() {
               value={form.name}
               onChangeText={(v) => setField('name', v)}
               placeholder={t('ckyc.name_placeholder')}
+              maxLength={100}
             />
             <Field
               label={t('ckyc.guardian_name')}
               value={form.guardian_name}
               onChangeText={(v) => setField('guardian_name', v)}
               placeholder={t('ckyc.guardian_placeholder')}
+              maxLength={100}
             />
             <Field
               label={t('ckyc.mobile_no')}
               value={form.phone}
-              onChangeText={(v) => setField('phone', v)}
+              onChangeText={(v) => setField('phone', normalizeIndianPhone(v).slice(0, 10))}
               placeholder="98765 43210"
               keyboardType="phone-pad"
+              maxLength={10}
             />
             <Field
               label={t('ckyc.role')}
               value={form.role}
               onChangeText={(v) => setField('role', v)}
               placeholder={t('ckyc.role_member')}
+              maxLength={50}
             />
             <Field
               label={t('ckyc.dob')}
               value={form.dob}
               onChangeText={(v) => setField('dob', v)}
               placeholder="YYYY-MM-DD"
+              maxLength={10}
             />
             <Field
               label={t('ckyc.village')}
               value={form.village}
               onChangeText={(v) => setField('village', v)}
               placeholder={t('members.village_label')}
+              maxLength={100}
             />
             <Field
               label={t('ckyc.address')}
@@ -525,15 +667,17 @@ export default function CkycScreen() {
               onChangeText={(v) => setField('address', v)}
               placeholder={t('ckyc.address_placeholder')}
               multiline
+              maxLength={250}
             />
 
             <Text style={styles.sectionTitle}>{t('ckyc.ovd_section')}</Text>
             <Field
               label={t('ckyc.aadhaar')}
               value={form.aadhaar_number}
-              onChangeText={(v) => setField('aadhaar_number', v)}
+              onChangeText={(v) => setField('aadhaar_number', v.replace(/\D/g, '').slice(0, 12))}
               placeholder={t('ckyc.aadhaar_placeholder')}
               keyboardType="number-pad"
+              maxLength={12}
             />
             <DocPicker
               label={t('ckyc.aadhaar')}
@@ -558,8 +702,9 @@ export default function CkycScreen() {
                 <Field
                   label={t('ckyc.pan')}
                   value={form.pan_number}
-                  onChangeText={(v) => setField('pan_number', v)}
+                  onChangeText={(v) => setField('pan_number', v.replace(/[^A-Z0-9]/gi, '').slice(0, 10).toUpperCase())}
                   placeholder={t('ckyc.pan_placeholder')}
+                  maxLength={10}
                 />
                 <DocPicker
                   label={t('ckyc.pan')}
@@ -587,6 +732,10 @@ export default function CkycScreen() {
               hint={t('ckyc.signature_hint')}
               value={form.signature_doc}
               onPick={(source) => pickDocument('signature_doc', source)}
+              onDraw={() => {
+                setSignaturePadVersion((version) => version + 1);
+                setShowSignaturePad(true);
+              }}
               onClear={() => setField('signature_doc', null)}
               t={t}
             />
@@ -597,19 +746,22 @@ export default function CkycScreen() {
               value={form.bank_name}
               onChangeText={(v) => setField('bank_name', v)}
               placeholder={t('ckyc.bank_name')}
+              maxLength={100}
             />
             <Field
               label={t('ckyc.account_no')}
               value={form.account_number}
-              onChangeText={(v) => setField('account_number', v)}
+              onChangeText={(v) => setField('account_number', v.replace(/\D/g, '').slice(0, 18))}
               placeholder={t('ckyc.account_no')}
               keyboardType="number-pad"
+              maxLength={18}
             />
             <Field
               label={t('ckyc.ifsc_code')}
               value={form.ifsc_code}
-              onChangeText={(v) => setField('ifsc_code', v.toUpperCase())}
+              onChangeText={(v) => setField('ifsc_code', v.replace(/[^A-Z0-9]/gi, '').slice(0, 11).toUpperCase())}
               placeholder={t('ckyc.ifsc_code')}
+              maxLength={11}
             />
             <DocPicker
               label={t('ckyc.passbook')}
@@ -645,6 +797,13 @@ export default function CkycScreen() {
           </ScrollView>
         </View>
       </Modal>
+      <SignaturePadModal
+        key={signaturePadVersion}
+        visible={showSignaturePad}
+        onClose={() => setShowSignaturePad(false)}
+        onSave={(signature) => setField('signature_doc', signature)}
+        t={t}
+      />
     </View>
   );
 }
@@ -860,5 +1019,36 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  verifyBtnText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' }
+  verifyBtnText: { fontSize: 13, fontWeight: '900', color: '#FFFFFF' },
+  signatureBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15,23,42,0.55)',
+    justifyContent: 'center',
+    padding: 16
+  },
+  signatureSheet: {
+    width: '100%',
+    maxWidth: 480,
+    alignSelf: 'center',
+    backgroundColor: '#FFFFFF',
+    borderRadius: 22,
+    padding: 18
+  },
+  signatureTitle: { fontSize: 16, fontWeight: '900', color: '#0F172A' },
+  signatureHint: { fontSize: 11, lineHeight: 16, color: '#64748B', marginTop: 4, marginBottom: 12 },
+  signatureCanvas: {
+    height: 160,
+    borderWidth: 1.5,
+    borderStyle: 'dashed',
+    borderColor: '#94A3B8',
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    overflow: 'hidden'
+  },
+  signatureActions: { flexDirection: 'row', justifyContent: 'flex-end', gap: 8, marginTop: 14 },
+  signatureSecondary: { paddingHorizontal: 12, paddingVertical: 9, borderRadius: 12, backgroundColor: '#F1F5F9' },
+  signatureSecondaryText: { fontSize: 11, fontWeight: '800', color: '#475569' },
+  signatureSave: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.primary },
+  signatureDisabled: { opacity: 0.45 },
+  signatureSaveText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' }
 });

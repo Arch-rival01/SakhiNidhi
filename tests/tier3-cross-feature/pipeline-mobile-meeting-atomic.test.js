@@ -178,4 +178,36 @@ describe('Tier 3: Mobile Pipeline — Atomic Meeting Transactions & Cross-Featur
     });
     expect((await getGroupSummary(1)).fundBalance).toBe(450);
   });
+
+  it('T3.MA.06 - Loan approval rechecks cash and member limits atomically before persisting', async () => {
+    await db.runAsync(
+      'INSERT INTO savings (member_id, amount, date, synced) VALUES (?, ?, ?, 0);',
+      [1, 6000, '2026-11-24']
+    );
+    const initialLoanCount = (await db.getAllAsync('SELECT * FROM loans;')).length;
+
+    await expect(disburseLoan({
+      group_id: 1,
+      member_id: 1,
+      principal: 1500,
+      tenure_months: 4
+    })).rejects.toThrow('Insufficient group fund balance');
+    expect((await db.getAllAsync('SELECT * FROM loans;'))).toHaveLength(initialLoanCount);
+
+    const loan = await disburseLoan({
+      group_id: 1,
+      member_id: 1,
+      principal: 500,
+      tenure_months: 4,
+      interest_rate: 0
+    });
+    expect(loan).toMatchObject({
+      group_id: 1,
+      member_id: 1,
+      principal: 500,
+      interest_rate: 0,
+      status: 'active'
+    });
+    expect((await getGroupSummary(1)).fundBalance).toBe(500);
+  });
 });

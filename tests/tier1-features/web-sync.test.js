@@ -1,29 +1,57 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../../src/lib/db';
-import { syncNow, isSyncConfigured, subscribeSyncStatus, fetchCloudGroups } from '../../src/lib/sync';
+import { syncNow, isSyncConfigured, subscribeSyncStatus } from '../../src/lib/sync';
 
-describe('Tier 1: Cloud Sync Engine & Schema Mappers', () => {
+const serverTime = '2026-12-06T00:00:00.000Z';
+
+function mockSyncFetch(records = []) {
+  const pushed = [];
+  globalThis.fetch = vi.fn(async (_url, options) => {
+    const body = JSON.parse(options.body);
+    if (body.action === 'push') {
+      pushed.push(...body.records);
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({ success: true, serverTime })
+      };
+    }
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ success: true, records, serverTime })
+    };
+  });
+  return pushed;
+}
+
+describe('Tier 1: Authenticated cross-device sync', () => {
   beforeEach(async () => {
     await Promise.all([
       db.groups.clear(),
       db.members.clear(),
       db.meetings.clear(),
+      db.attendance.clear(),
       db.savings.clear(),
-      db.loans.clear()
+      db.loans.clear(),
+      db.repayments.clear(),
+      db.fines.clear(),
+      db.audit_log.clear()
     ]);
     vi.restoreAllMocks();
+    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
+    localStorage.setItem('sakhinidhi_sync_group_id', '1');
     navigator.onLine = true;
   });
 
-  it('TC4.1 - Sync API Configuration and Endpoint Readiness', () => {
+  it('keeps the backend sync endpoint configured', () => {
     expect(isSyncConfigured()).toBe(true);
   });
 
-  it('TC4.2 - Offline Guard prevents sync when network is disconnected', async () => {
+  it('blocks sync while offline and reports the offline state', async () => {
     navigator.onLine = false;
-
-    let receivedState = null;
-    const unsubscribe = subscribeSyncStatus(state => {
+    let receivedState;
+    const unsubscribe = subscribeSyncStatus((state) => {
       receivedState = state;
     });
 
@@ -31,131 +59,88 @@ describe('Tier 1: Cloud Sync Engine & Schema Mappers', () => {
     expect(result.success).toBe(false);
     expect(result.reason).toBe('Device is offline');
     expect(receivedState.status).toBe('offline');
-
     unsubscribe();
   });
 
-  it('TC4.3 - Push Synchronization pushes unsynced rows and marks them synced', async () => {
-    navigator.onLine = true;
-
-    // Seed unsynced group & member
-    const gId = await db.groups.add({
-      name: 'सखी मंडल',
-      village: 'चतरा',
+  it('pushes stable IDs and relationship references, then marks sent rows synced', async () => {
+    const groupId = await db.groups.add({
+      name: 'Sakhi Group',
+      village: 'Ranchi',
       weeklySaving: 100,
-      pin: '1234',
       synced: false
     });
-
-    const mId = await db.members.add({
-      groupId: gId,
+    const memberId = await db.members.add({
+      groupId,
       name: 'Anita Devi',
       role: 'member',
-      active: true,
       synced: false
     });
-
-    // Mock backend fetch
-    let pushedData = [];
-    globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
-      if (opts && opts.body) {
-        try {
-          const body = JSON.parse(opts.body);
-          if (body.action === 'push') {
-            pushedData.push(body);
-            return Promise.resolve({
-              ok: true,
-              status: 200,
-              json: () => Promise.resolve({ success: true })
-            });
-          }
-        } catch {}
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ rows: [] })
-      });
+    const meetingId = await db.meetings.add({
+      groupId,
+      meetingNumber: 1,
+      meetingDate: '2026-12-01',
+      isLocked: true,
+      synced: false
     });
+    await db.attendance.add({ meetingId, memberId, status: 'present', synced: false });
 
+    const pushed = mockSyncFetch();
     const result = await syncNow();
+
     expect(result.success).toBe(true);
-    expect(result.syncedCount).toBeGreaterThan(0);
-
-    // Verify local records are now marked synced
-    const syncedGroup = await db.groups.get(gId);
-    const syncedMember = await db.members.get(mId);
-    expect(syncedGroup.synced).toBe(true);
-    expect(syncedMember.synced).toBe(true);
-    expect(syncedGroup.syncedAt).toBeDefined();
-
-    // Verify snake_case remote payload
-    const pushGroupCall = pushedData.find(d => d.table === 'groups');
-    expect(pushGroupCall).toBeDefined();
-    expect(pushGroupCall.payload[0].weekly_saving).toBe(100);
+    expect(result.syncedCount).toBe(4);
+    const member = pushed.find((record) => record.tableName === 'members');
+    const attendance = pushed.find((record) => record.tableName === 'attendance');
+    expect(member.syncId).toContain(':members:');
+    expect(member.refs.groupId).toBe('group:123456');
+    expect(attendance.refs.meetingId).toBe(pushed.find((record) => record.tableName === 'meetings').syncId);
+    expect(attendance.refs.memberId).toBe(member.syncId);
+    expect((await db.members.get(memberId)).synced).toBe(true);
   });
 
-  it('TC4.4 - Pull Synchronization imports remote cloud records into Dexie', async () => {
-    navigator.onLine = true;
-
-    const remoteGroups = [
+  it('imports related records using sync references instead of colliding numeric IDs', async () => {
+    await db.groups.put({
+      id: 1,
+      syncId: 'group:123456',
+      name: 'Sakhi Group',
+      village: 'Ranchi',
+      synced: true
+    });
+    const records = [
       {
-        id: 10,
-        name: 'रिमझिम महिला समूह',
-        village: 'खूंटी',
-        meeting_day: 'Friday',
-        weekly_saving: 200,
-        pin: '9999',
-        created_at: new Date().toISOString()
+        table_name: 'members',
+        sync_id: 'phone-b:members:12',
+        payload: { name: 'Remote Member', role: 'member', active: true },
+        refs: { groupId: 'group:123456' },
+        updated_at: serverTime
+      },
+      {
+        table_name: 'meetings',
+        sync_id: 'phone-b:meetings:4',
+        payload: { meeting_number: 4, meeting_date: '2026-12-01', is_locked: true },
+        refs: { groupId: 'group:123456' },
+        updated_at: serverTime
+      },
+      {
+        table_name: 'attendance',
+        sync_id: 'phone-b:attendance:21',
+        payload: { status: 'present', date: '2026-12-01' },
+        refs: { meetingId: 'phone-b:meetings:4', memberId: 'phone-b:members:12' },
+        updated_at: serverTime
       }
     ];
-
-    globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
-      if (opts && opts.body) {
-        const body = JSON.parse(opts.body);
-        if (body.action === 'pull' && body.table === 'groups') {
-          return Promise.resolve({
-            ok: true,
-            status: 200,
-            json: () => Promise.resolve({ rows: remoteGroups })
-          });
-        }
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ rows: [] })
-      });
-    });
+    mockSyncFetch(records);
 
     const result = await syncNow();
+    const member = await db.members.where('syncId').equals('phone-b:members:12').first();
+    const meeting = await db.meetings.where('syncId').equals('phone-b:meetings:4').first();
+    const attendance = await db.attendance.where('syncId').equals('phone-b:attendance:21').first();
+
     expect(result.success).toBe(true);
-
-    // Verify pulled group exists in Dexie with camelCase properties
-    const localGroup = await db.groups.get(10);
-    expect(localGroup).toBeDefined();
-    expect(localGroup.name).toBe('रिमझिम महिला समूह');
-    expect(localGroup.village).toBe('खूंटी');
-    expect(localGroup.meetingDay).toBe('Friday');
-    expect(localGroup.weeklySaving).toBe(200);
-    expect(localGroup.synced).toBe(true);
-  });
-
-  it('TC4.5 - Fetch Cloud Groups queries backend proxy for discovery', async () => {
-    const mockGroups = [
-      { id: 1, name: 'Group A', village: 'Ranchi', weekly_saving: 100 },
-      { id: 2, name: 'Group B', village: 'Dumka', weekly_saving: 150 }
-    ];
-
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 200,
-      json: () => Promise.resolve(mockGroups)
-    });
-
-    const groups = await fetchCloudGroups();
-    expect(groups).toHaveLength(2);
-    expect(groups[0].name).toBe('Group A');
-    expect(groups[0].weeklySaving).toBe(100);
+    expect(member.groupId).toBe(1);
+    expect(meeting.groupId).toBe(1);
+    expect(attendance.meetingId).toBe(meeting.id);
+    expect(attendance.memberId).toBe(member.id);
+    expect(attendance.synced).toBe(true);
   });
 });

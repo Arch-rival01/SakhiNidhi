@@ -15,6 +15,8 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
       db.audit_log.clear()
     ]);
     vi.restoreAllMocks();
+    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
+    localStorage.setItem('sakhinidhi_sync_group_id', '1');
   });
 
   it('TC4.W2 - Complete meeting conducted in network blindspot syncs cleanly when connectivity returns', async () => {
@@ -75,18 +77,18 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
         try {
           const body = JSON.parse(opts.body);
           if (body.action === 'push') {
-            totalPushedRecords += body.payload.length;
+            totalPushedRecords += body.records.length;
             return Promise.resolve({
               ok: true,
               status: 200,
-              json: () => Promise.resolve({ success: true, count: body.payload.length })
+              json: () => Promise.resolve({ success: true, count: body.records.length, serverTime: new Date().toISOString() })
             });
           }
           if (body.action === 'pull') {
             return Promise.resolve({
               ok: true,
               status: 200,
-              json: () => Promise.resolve({ rows: [] })
+              json: () => Promise.resolve({ records: [], serverTime: new Date().toISOString() })
             });
           }
         } catch {}
@@ -94,7 +96,7 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
       return Promise.resolve({
         ok: true,
         status: 200,
-        json: () => Promise.resolve({ rows: [] })
+        json: () => Promise.resolve({ records: [], serverTime: new Date().toISOString() })
       });
     });
 

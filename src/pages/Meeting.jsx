@@ -9,7 +9,7 @@ import BigButton from '../components/BigButton';
 import ConfirmDialog from '../components/ConfirmDialog';
 import TripleConfirmationModal from '../components/TripleConfirmationModal';
 import { db, logAudit } from '../lib/db';
-import { splitRepayment, calculateMonthlyInterest } from '../lib/finance';
+import { splitRepayment, calculateAccruedInterestDue, getLoanRemainingPrincipal } from '../lib/finance';
 import { showToast } from '../lib/toast';
 import { triggerHaptic, speak, stopSpeaking, playChime, startVoiceRecognition, stopVoiceRecognition, parseMeetingVoiceCommand } from '../lib/voice';
 import confetti from 'canvas-confetti';
@@ -30,6 +30,7 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
 
   const [members, setMembers] = useState([]);
   const [activeLoans, setActiveLoans] = useState([]);
+  const [repaymentHistory, setRepaymentHistory] = useState([]);
 
   // Attendance state: { memberId: 'present' | 'absent' }
   const [attendanceMap, setAttendanceMap] = useState({});
@@ -60,9 +61,10 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
   useEffect(() => {
     async function loadData() {
       const targetGroupId = group?.id;
-      const [rawMembers, rawLoans] = await Promise.all([
+      const [rawMembers, rawLoans, rawRepayments] = await Promise.all([
         db.members.toArray(),
-        db.loans.toArray()
+        db.loans.toArray(),
+        db.repayments.toArray()
       ]);
 
       const allMembers = targetGroupId != null
@@ -75,6 +77,7 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
 
       setMembers(allMembers);
       setActiveLoans(allLoans);
+      setRepaymentHistory(rawRepayments);
 
       const initialAtt = {};
       const initialSav = {};
@@ -288,8 +291,10 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
   // Step 3: Open keypad for loan repayment
   const handleOpenRepayKeypad = (loan, member) => {
     playChime('tap');
-    const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
-    const suggestedEmi = Math.round(loan.principal / (loan.tenureMonths || 4)) + monthlyInt;
+    const loanRepayments = repaymentHistory.filter((repayment) => String(repayment.loanId) === String(loan.id) && !repayment.reversed);
+    const remainingPrincipal = getLoanRemainingPrincipal(loan, loanRepayments);
+    const monthlyInt = calculateAccruedInterestDue(loan, loanRepayments);
+    const suggestedEmi = Math.round(remainingPrincipal / (loan.tenureMonths || 4)) + monthlyInt;
 
     setKeypadConfig({
       type: 'repay',
@@ -303,8 +308,10 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
 
   const handleConfirmRepayment = (amt) => {
     const { loan, member } = keypadConfig;
-    const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
-    const split = splitRepayment(amt, loan.principal, monthlyInt, loan.status === 'overdue' ? 20 : 0);
+    const loanRepayments = repaymentHistory.filter((repayment) => String(repayment.loanId) === String(loan.id) && !repayment.reversed);
+    const remainingPrincipal = getLoanRemainingPrincipal(loan, loanRepayments);
+    const monthlyInt = calculateAccruedInterestDue(loan, loanRepayments);
+    const split = splitRepayment(amt, remainingPrincipal, monthlyInt, loan.status === 'overdue' ? 20 : 0);
 
     setRepaymentsMap(prev => ({
       ...prev,
@@ -652,8 +659,10 @@ export default function Meeting({ group, initialStep = 1, onFinish }) {
             <div className="space-y-3">
               {activeLoans.map((loan) => {
                 const borrower = members.find(m => m.id === loan.memberId) || { name: 'सदस्य' };
-                const monthlyInt = calculateMonthlyInterest(loan.principal, loan.interestRate || 2);
-                const suggestedEmi = Math.round(loan.principal / (loan.tenureMonths || 4)) + monthlyInt;
+                const loanRepayments = repaymentHistory.filter((repayment) => String(repayment.loanId) === String(loan.id) && !repayment.reversed);
+                const remainingPrincipal = getLoanRemainingPrincipal(loan, loanRepayments);
+                const monthlyInt = calculateAccruedInterestDue(loan, loanRepayments);
+                const suggestedEmi = Math.round(remainingPrincipal / (loan.tenureMonths || 4)) + monthlyInt;
                 const repaymentDone = Boolean(repaymentsMap[loan.id]);
 
                 return (

@@ -12,6 +12,7 @@ CREATE TABLE IF NOT EXISTS public.groups (
     late_fine NUMERIC DEFAULT 10,
     max_loan_multiple INT DEFAULT 3,
     pin TEXT,
+    shg_code TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     synced_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -105,7 +106,25 @@ CREATE TABLE IF NOT EXISTS public.audit_log (
     timestamp TIMESTAMPTZ DEFAULT NOW()
 );
 
--- Enable Row Level Security (RLS) but allow anonymous access with API key for SHG sync
+-- Group-scoped synchronization records use stable cross-device IDs rather than
+-- local numeric primary keys. Apply the migration file after this base schema.
+CREATE TABLE IF NOT EXISTS public.sync_records (
+    group_id BIGINT NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+    table_name TEXT NOT NULL CHECK (
+        table_name IN ('groups', 'members', 'meetings', 'attendance', 'savings', 'fines', 'loans', 'repayments', 'audit_log')
+    ),
+    sync_id TEXT NOT NULL,
+    payload JSONB NOT NULL,
+    refs JSONB NOT NULL DEFAULT '{}'::JSONB,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (group_id, table_name, sync_id)
+);
+
+CREATE INDEX IF NOT EXISTS sync_records_group_updated_idx
+    ON public.sync_records (group_id, updated_at);
+
+-- Enable RLS without public client policies. The backend uses a service-role key
+-- and checks the group's PIN-issued, group-scoped access token on every request.
 ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meetings ENABLE ROW LEVEL SECURITY;
@@ -114,29 +133,7 @@ ALTER TABLE public.savings ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.loans ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.repayments ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.audit_log ENABLE ROW LEVEL SECURITY;
-
--- Allow anon public operations (Read, Insert, Update) via API key (Idempotent: drop before create)
-DROP POLICY IF EXISTS "Allow public read-write for groups" ON public.groups;
-CREATE POLICY "Allow public read-write for groups" ON public.groups FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for members" ON public.members;
-CREATE POLICY "Allow public read-write for members" ON public.members FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for meetings" ON public.meetings;
-CREATE POLICY "Allow public read-write for meetings" ON public.meetings FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for attendance" ON public.attendance;
-CREATE POLICY "Allow public read-write for attendance" ON public.attendance FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for savings" ON public.savings;
-CREATE POLICY "Allow public read-write for savings" ON public.savings FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for loans" ON public.loans;
-CREATE POLICY "Allow public read-write for loans" ON public.loans FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for repayments" ON public.repayments;
-CREATE POLICY "Allow public read-write for repayments" ON public.repayments FOR ALL USING (true) WITH CHECK (true);
-
-DROP POLICY IF EXISTS "Allow public read-write for audit_log" ON public.audit_log;
-CREATE POLICY "Allow public read-write for audit_log" ON public.audit_log FOR ALL USING (true) WITH CHECK (true);
+ALTER TABLE public.sync_records ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.sync_records FROM anon, authenticated;
+GRANT ALL ON public.sync_records TO service_role;
 

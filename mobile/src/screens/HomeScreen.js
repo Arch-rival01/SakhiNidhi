@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
@@ -26,7 +26,7 @@ import {
   X
 } from 'lucide-react-native';
 import { getGroupSummary, addMember } from '../services/db';
-import { syncMobileWithCloud } from '../services/sync';
+import { subscribeMobileSyncChanges, syncMobileWithCloud } from '../services/sync';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 
@@ -57,6 +57,7 @@ export default function HomeScreen({ navigation }) {
   useFocusEffect(useCallback(() => {
     loadData();
   }, [loadData]));
+  useEffect(() => subscribeMobileSyncChanges(loadData), [loadData]);
 
   const onRefresh = async () => {
     setRefreshing(true);

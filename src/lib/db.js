@@ -28,7 +28,20 @@ db.version(2).stores({
   sync_queue: '++id, table, recordId, action, payload, createdAt'
 });
 
-const CORE_TABLES = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'fines'];
+db.version(3).stores({
+  groups: '++id, name, village, synced, syncId',
+  members: '++id, groupId, name, phone, role, active, ckycStatus, synced, syncId',
+  meetings: '++id, groupId, meetingDate, meetingNumber, locked, synced, syncId',
+  attendance: '++id, meetingId, memberId, status, synced, syncId',
+  savings: '++id, groupId, meetingId, memberId, date, synced, reversed, syncId',
+  loans: '++id, groupId, memberId, status, dueDate, synced, syncId',
+  repayments: '++id, groupId, loanId, memberId, meetingId, date, synced, reversed, syncId',
+  fines: '++id, groupId, meetingId, memberId, date, synced, syncId',
+  audit_log: '++id, groupId, action, entity, timestamp, syncId',
+  sync_queue: '++id, table, recordId, action, payload, createdAt'
+});
+
+const CORE_TABLES = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'fines', 'audit_log'];
 const dbChangeListeners = new Set();
 const pendingTxChanges = new WeakMap();
 
@@ -65,11 +78,17 @@ function scheduleDbNotify(table, action) {
 for (const tableName of CORE_TABLES) {
   const table = db[tableName];
   if (table && typeof table.hook === 'function') {
-    table.hook('creating', () => {
+    table.hook('creating', (_primaryKey, obj) => {
+      if (obj.synced !== true) obj.synced = false;
       scheduleDbNotify(tableName, 'creating');
     });
-    table.hook('updating', () => {
+    table.hook('updating', (modifications) => {
+      const metadataOnly = Object.keys(modifications).every((key) =>
+        ['syncId', 'synced', 'syncedAt', 'syncUpdatedAt'].includes(key)
+      );
+      if (!metadataOnly && modifications.synced !== true) modifications.synced = false;
       scheduleDbNotify(tableName, 'updating');
+      return modifications;
     });
     table.hook('deleting', () => {
       scheduleDbNotify(tableName, 'deleting');

@@ -1,5 +1,7 @@
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
+  ActivityIndicator,
+  AppState,
   Platform,
   Image,
   Modal,
@@ -8,7 +10,8 @@ import {
   ScrollView,
   TouchableOpacity,
   StyleSheet,
-  Alert
+  Alert,
+  useWindowDimensions
 } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
@@ -27,6 +30,10 @@ import {
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i18n';
+import { getAppSetting } from '../services/db';
+import { getSecret } from '../services/secureStorage';
+import { startMobileRealtimeSync, syncMobileWithCloud } from '../services/sync';
+import JoinGroupScreen from '../screens/JoinGroupScreen';
 import HomeScreen from '../screens/HomeScreen';
 import MeetingScreen from '../screens/MeetingScreen';
 import LoansScreen from '../screens/LoansScreen';
@@ -37,6 +44,8 @@ const Tab = createBottomTabNavigator();
 
 function LanguageMenu() {
   const { t, i18n } = useTranslation();
+  const insets = useSafeAreaInsets();
+  const { width, height } = useWindowDimensions();
   const [open, setOpen] = useState(false);
   const [isChanging, setIsChanging] = useState(false);
   const current = normalizeLanguageCode(i18n.language);
@@ -69,7 +78,7 @@ function LanguageMenu() {
         style={styles.headerLangBtn}
       >
         <Languages size={18} color={colors.primary} strokeWidth={2.4} />
-        <Text style={styles.headerLangText}>
+        <Text numberOfLines={1} ellipsizeMode="tail" style={styles.headerLangText}>
           {LANGUAGE_OPTIONS.find((l) => l.code === current)?.label || 'हिन्दी'}
         </Text>
       </TouchableOpacity>
@@ -80,14 +89,20 @@ function LanguageMenu() {
         animationType="fade"
         onRequestClose={() => setOpen(false)}
       >
-        <View style={styles.modalBackdrop}>
+        <View style={[
+          styles.modalBackdrop,
+          {
+            paddingTop: Math.max(16, insets.top + 8),
+            paddingBottom: Math.max(16, insets.bottom + 8)
+          }
+        ]}>
           <Pressable
             style={StyleSheet.absoluteFill}
             accessibilityRole="button"
             accessibilityLabel={t('common.close', { defaultValue: 'Close language menu' })}
             onPress={() => setOpen(false)}
           />
-          <View style={styles.modalSheet}>
+          <View style={[styles.modalSheet, { maxWidth: Math.min(420, width - 32), maxHeight: height - insets.top - insets.bottom - 32 }]}>
             <Text style={styles.modalTitle}>{t('onboarding.select_lang_title')}</Text>
             <Text style={styles.modalSub}>{t('onboarding.select_lang_desc')}</Text>
             <ScrollView
@@ -129,6 +144,58 @@ export default function RootNavigator() {
   const insets = useSafeAreaInsets();
   const { t } = useTranslation();
   const bottomInset = Math.max(insets.bottom, Platform.OS === 'android' ? 10 : 16);
+  const [access, setAccess] = useState('checking');
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([getSecret('auth_token'), getAppSetting('sync_group_id')])
+      .then(([token, groupId]) => {
+        if (active) setAccess(token && groupId === '1' ? 'authorized' : 'join');
+      })
+      .catch((error) => {
+        console.error('Unable to restore SHG access.', error);
+        if (active) setAccess('join');
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (access !== 'authorized') return undefined;
+    let active = true;
+    const sync = async () => {
+      try {
+        const result = await syncMobileWithCloud();
+        if (active && result.unauthorized) setAccess('join');
+      } catch (error) {
+        console.warn('Foreground sync failed.', error.message);
+      }
+    };
+    const stopRealtime = startMobileRealtimeSync(() => {
+      if (active) setAccess('join');
+    });
+    const appStateSubscription = AppState.addEventListener('change', (state) => {
+      if (state === 'active') sync();
+    });
+    return () => {
+      active = false;
+      stopRealtime();
+      appStateSubscription.remove();
+    };
+  }, [access]);
+
+  if (access === 'checking') {
+    return (
+      <View style={styles.accessLoading}>
+        <ActivityIndicator size="large" color={colors.primary} />
+        <Text style={styles.accessLoadingText}>सखीनिधि</Text>
+      </View>
+    );
+  }
+  if (access !== 'authorized') {
+    return <JoinGroupScreen onJoined={() => setAccess('authorized')} />;
+  }
 
   return (
     <NavigationContainer>
@@ -217,24 +284,27 @@ export default function RootNavigator() {
 }
 
 const styles = StyleSheet.create({
+  accessLoading: { flex: 1, backgroundColor: '#FFF9F0', alignItems: 'center', justifyContent: 'center', gap: 12 },
+  accessLoadingText: { color: colors.primary, fontSize: 16, fontWeight: '900' },
   headerLangBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
-    marginRight: 14,
-    paddingHorizontal: 10,
+    marginRight: 8,
+    paddingHorizontal: 8,
     paddingVertical: 6,
     borderRadius: 14,
-    backgroundColor: colors.primarySurface
+    backgroundColor: colors.primarySurface,
+    maxWidth: 170
   },
-  headerLangText: { fontSize: 12, fontWeight: '800', color: colors.primary },
+  headerLangText: { fontSize: 12, fontWeight: '800', color: colors.primary, flexShrink: 1, maxWidth: 125 },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.45)',
     justifyContent: 'center',
     alignItems: 'center',
-    paddingHorizontal: 24,
-    paddingVertical: 24
+    paddingHorizontal: 16,
+    paddingVertical: 16
   },
   modalSheet: {
     backgroundColor: '#FFFFFF',
@@ -242,7 +312,7 @@ const styles = StyleSheet.create({
     padding: 20,
     width: '100%',
     maxWidth: 420,
-    maxHeight: '85%',
+    flexShrink: 1,
     overflow: 'hidden'
   },
   modalTitle: { fontSize: 17, fontWeight: '900', color: '#0F172A' },

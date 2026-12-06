@@ -266,6 +266,11 @@ vi.mock('expo-sqlite', async () => {
   return await import('./mocks/expo-sqlite.mock.js');
 });
 
+vi.mock('expo-file-system', () => ({
+  EncodingType: { Base64: 'base64' },
+  readAsStringAsync: vi.fn()
+}));
+
 vi.mock('expo-secure-store', async () => {
   return await import('./mocks/expo-secure-store.mock.js');
 });

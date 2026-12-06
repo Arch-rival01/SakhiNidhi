@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo, useEffect } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   View,
@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
+import { subscribeMobileSyncChanges } from '../services/sync';
 import { Plus, Clock, X, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import {
   getDatabase,
@@ -21,7 +22,7 @@ import {
   getLoansWithRemaining,
   disburseLoan
 } from '../services/db';
-import { calculateMonthlyInterest } from '../services/finance';
+import { calculateMonthlyInterest, evaluateLoanEligibility, generateRepaymentSchedule } from '../services/finance';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 
@@ -30,8 +31,13 @@ const PURPOSE_KEYS = ['farming', 'livestock', 'shop', 'tools', 'school', 'other'
 
 const LoanCardItem = React.memo(({ item, t }) => {
   const remaining = Number(item.remaining_principal ?? item.principal) || 0;
-  const interest = calculateMonthlyInterest(remaining, item.interest_rate || 2);
-  const monthlyEmi = Math.round(remaining / (item.tenure_months || 4)) + interest;
+  const interest = calculateMonthlyInterest(remaining, item.interest_rate ?? 2);
+  const monthlyEmi = generateRepaymentSchedule(
+    remaining,
+    item.interest_rate ?? 2,
+    item.tenure_months || 4,
+    item.disbursed_date
+  )[0]?.totalDue || 0;
   const status = item.status || 'active';
   const badgeKey = status === 'overdue' ? 'loans.overdue_badge' : status === 'paid' || status === 'closed' ? 'loans.paid_badge' : 'loans.active_badge';
 
@@ -81,6 +87,8 @@ export default function LoansScreen() {
   const [loans, setLoans] = useState([]);
   const [members, setMembers] = useState([]);
   const [fundBalance, setFundBalance] = useState(0);
+  const [interestRate, setInterestRate] = useState(2);
+  const [maxLoanMultiple, setMaxLoanMultiple] = useState(3);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
@@ -107,11 +115,20 @@ export default function LoansScreen() {
         [GROUP_ID]
       );
       const savingRows = await db.getAllAsync('SELECT member_id, amount FROM savings;');
+      const overdueRows = await db.getAllAsync(
+        'SELECT member_id FROM loans WHERE group_id = ? AND status = ?;',
+        [GROUP_ID, 'overdue']
+      );
+      const overdueMemberIds = new Set(overdueRows.map((loan) => String(loan.member_id)));
       const savingMap = {};
       savingRows.forEach((s) => {
         savingMap[s.member_id] = (savingMap[s.member_id] || 0) + (Number(s.amount) || 0);
       });
-      setMembers(all.map((m) => ({ ...m, total_savings: savingMap[m.id] || 0 })));
+      setMembers(all.map((m) => ({
+        ...m,
+        total_savings: savingMap[m.id] || 0,
+        has_overdue_loan: overdueMemberIds.has(String(m.id))
+      })));
     } catch (e) {
       console.warn('Members load error:', e);
     }
@@ -121,6 +138,8 @@ export default function LoansScreen() {
     try {
       const summary = await getGroupSummary(GROUP_ID);
       setFundBalance(Number(summary.fundBalance) || 0);
+      setInterestRate(Number(summary.group?.interest_rate ?? 2));
+      setMaxLoanMultiple(Number(summary.group?.max_loan_multiple ?? 3));
     } catch (e) {
       console.warn('Fund load error:', e);
     }
@@ -131,17 +150,36 @@ export default function LoansScreen() {
     loadMembers();
     loadFund();
   }, [loadFund, loadLoans, loadMembers]));
+  useEffect(() => subscribeMobileSyncChanges(() => {
+    loadLoans();
+    loadMembers();
+    loadFund();
+  }), [loadFund, loadLoans, loadMembers]);
 
   const selectedMember = useMemo(
     () => members.find((m) => m.id === form.memberId) || null,
     [form.memberId, members]
   );
 
-  const maxEligible = selectedMember
-    ? Math.floor((Number(selectedMember.total_savings) || 0) * 3)
-    : 0;
+  const eligibility = selectedMember
+    ? evaluateLoanEligibility(
+        selectedMember.total_savings,
+        maxLoanMultiple,
+        selectedMember.has_overdue_loan
+      )
+    : null;
+  const maxEligible = eligibility?.maxAmount || 0;
   const principalValue = Number(form.principal) || 0;
-  const amountValid = principalValue > 0 && principalValue <= maxEligible && principalValue <= fundBalance;
+  const amountValid = Boolean(
+    eligibility?.isEligible &&
+    Number.isSafeInteger(principalValue) &&
+    principalValue > 0 &&
+    principalValue <= maxEligible &&
+    principalValue <= fundBalance
+  );
+  const repaymentPreview = amountValid
+    ? generateRepaymentSchedule(principalValue, interestRate, Number(form.tenureMonths))
+    : [];
 
   const resetForm = () => {
     setForm({ memberId: null, principal: '', tenureMonths: '4', purpose: 'farming' });
@@ -162,16 +200,22 @@ export default function LoansScreen() {
       Alert.alert(t('loans.no_eligible_members'));
       return;
     }
-    if (!Number.isFinite(principal) || principal <= 0) {
+    if (!Number.isSafeInteger(principal) || principal <= 0) {
       Alert.alert(t('loans.invalid_amount_error'));
       return;
     }
     if (principal > maxEligible) {
-      Alert.alert(t('loans.max_limit_error'), t('loans.eligibility_error'));
+      Alert.alert(
+        t('loans.max_limit_error', { amount: maxEligible }),
+        t('loans.eligibility_error')
+      );
       return;
     }
     if (principal > fundBalance) {
-      Alert.alert(t('loans.insufficient_fund_error'));
+      Alert.alert(
+        t('loans.insufficient_fund_error', { balance: fundBalance }),
+        t('loans.insufficient_fund_details', { available: fundBalance })
+      );
       return;
     }
 
@@ -306,6 +350,11 @@ export default function LoansScreen() {
                 </Text>
               </View>
             ) : null}
+              {selectedMember?.has_overdue_loan ? (
+                <Text style={[styles.helperText, { color: '#DC2626', marginTop: 6 }]}>
+                  {t('loans.eligibility_error')}
+                </Text>
+              ) : null}
 
             <Text style={styles.inputLabel}>{t('loans.tenure_months')}</Text>
             <View style={styles.tenureRow}>
@@ -341,6 +390,30 @@ export default function LoansScreen() {
                   </TouchableOpacity>
                 );
               })}
+            </View>
+
+            <View style={styles.schedulePreview}>
+              <Text style={styles.previewLabel}>
+                {t('loans.schedule_estimate', { defaultValue: 'Repayment estimate' })}
+              </Text>
+              {repaymentPreview.length > 0 ? (
+                <>
+                  <Text style={styles.previewValue}>
+                    {t('loans.first_installment', { defaultValue: 'First installment' })}: ₹{repaymentPreview[0].totalDue.toLocaleString('en-IN')}
+                  </Text>
+                  <Text style={styles.previewHint}>
+                    {t('loans.reducing_balance_hint', { defaultValue: 'Monthly interest on reducing principal; estimate only.' })}
+                  </Text>
+                </>
+              ) : (
+                <Text style={styles.previewHint}>
+                  {selectedMember?.has_overdue_loan
+                    ? t('loans.eligibility_error')
+                    : principalValue > fundBalance
+                      ? t('loans.insufficient_fund_error', { balance: fundBalance })
+                      : t('loans.enter_amount_hint', { defaultValue: 'Enter an amount within the savings limit and available group fund.' })}
+                </Text>
+              )}
             </View>
 
             <TouchableOpacity
@@ -470,6 +543,17 @@ const styles = StyleSheet.create({
     backgroundColor: '#F8FAFC'
   },
   helperText: { fontSize: 11, color: '#64748B', fontWeight: '600', flexShrink: 1 },
+  schedulePreview: {
+    marginTop: 14,
+    padding: 12,
+    borderRadius: 14,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0'
+  },
+  previewLabel: { fontSize: 11, fontWeight: '800', color: '#475569' },
+  previewValue: { fontSize: 14, fontWeight: '900', color: colors.primary, marginTop: 4 },
+  previewHint: { fontSize: 10, fontWeight: '600', color: '#64748B', marginTop: 3 },
   eligibilityRow: { flexDirection: 'row', alignItems: 'center', gap: 5, marginTop: 8 },
   memberChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   memberChip: {

@@ -2,7 +2,9 @@ import * as SQLite from 'expo-sqlite';
 import {
   calculateFundBalance,
   calculateLoanEligibility,
-  splitRepayment
+  calculateAccruedInterestDue,
+  splitRepayment,
+  addMonthsToDate
 } from './finance';
 
 let dbInstance = null;
@@ -124,6 +126,17 @@ async function initSchema(db) {
       synced INTEGER DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS fines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_id INTEGER,
+      meeting_id INTEGER,
+      member_id INTEGER,
+      amount INTEGER NOT NULL,
+      reason TEXT,
+      date TEXT NOT NULL,
+      synced INTEGER DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS audit_log (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       group_id INTEGER,
@@ -158,8 +171,45 @@ async function initSchema(db) {
   await ensureColumn(db, 'members', 'village', 'TEXT');
   await ensureColumn(db, 'members', 'verified_by', 'TEXT');
   await ensureColumn(db, 'members', 'verified_at', 'TEXT');
+  await ensureColumn(db, 'members', 'gender', 'TEXT');
+  await ensureColumn(db, 'members', 'active', 'INTEGER DEFAULT 1');
+  await ensureColumn(db, 'members', 'joined_date', 'TEXT');
+  await ensureColumn(db, 'meetings', 'locked_at', 'TEXT');
+  await ensureColumn(db, 'attendance', 'date', 'TEXT');
+  await ensureColumn(db, 'savings', 'group_id', 'INTEGER');
+  await ensureColumn(db, 'savings', 'reversed', 'INTEGER DEFAULT 0');
+  await ensureColumn(db, 'savings', 'reversal_reason', 'TEXT');
+  await ensureColumn(db, 'savings', 'reversed_at', 'TEXT');
+  await ensureColumn(db, 'repayments', 'fine_paid', 'INTEGER DEFAULT 0');
+  await ensureColumn(db, 'repayments', 'reversed', 'INTEGER DEFAULT 0');
+  await ensureColumn(db, 'repayments', 'group_id', 'INTEGER');
+  await ensureColumn(db, 'audit_log', 'actor', 'TEXT');
   await ensureColumn(db, 'loans', 'purpose', 'TEXT');
   await ensureColumn(db, 'loans', 'due_date', 'TEXT');
+
+  const syncTables = ['groups', 'members', 'meetings', 'attendance', 'savings', 'loans', 'repayments', 'fines', 'audit_log'];
+  await db.execAsync(`
+    CREATE TABLE IF NOT EXISTS sync_control (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      importing INTEGER NOT NULL DEFAULT 0
+    );
+    INSERT OR IGNORE INTO sync_control (id, importing) VALUES (1, 0);
+  `);
+  for (const tableName of syncTables) {
+    await ensureColumn(db, tableName, 'sync_id', 'TEXT');
+    await ensureColumn(db, tableName, 'sync_updated_at', 'TEXT');
+    await db.execAsync(`
+      CREATE UNIQUE INDEX IF NOT EXISTS ${tableName}_sync_id_unique
+      ON ${tableName} (sync_id) WHERE sync_id IS NOT NULL;
+      CREATE TRIGGER IF NOT EXISTS ${tableName}_sync_dirty_update
+      AFTER UPDATE ON ${tableName}
+      WHEN (SELECT importing FROM sync_control WHERE id = 1) = 0
+        AND NEW.synced = OLD.synced
+      BEGIN
+        UPDATE ${tableName} SET synced = 0 WHERE id = NEW.id;
+      END;
+    `);
+  }
 
   // Seed default group if empty
   const groupCount = await db.getFirstAsync('SELECT COUNT(*) as count FROM groups;');
@@ -533,14 +583,7 @@ export async function getGroupSummary(groupId = 1) {
 }
 
 function computeDueDate(disbursedDate, tenureMonths) {
-  const base = new Date(disbursedDate);
-  if (isNaN(base.getTime())) {
-    const fallback = new Date();
-    fallback.setMonth(fallback.getMonth() + tenureMonths);
-    return fallback.toISOString().slice(0, 10);
-  }
-  base.setMonth(base.getMonth() + tenureMonths);
-  return base.toISOString().slice(0, 10);
+  return addMonthsToDate(disbursedDate, tenureMonths) || addMonthsToDate(new Date(), tenureMonths);
 }
 
 export async function disburseLoan(loanData) {
@@ -555,8 +598,8 @@ export async function disburseLoan(loanData) {
   if (!memberId) {
     throw new Error('Borrower member_id is required');
   }
-  if (!Number.isFinite(principal) || principal <= 0) {
-    throw new Error('Loan principal must be greater than 0');
+  if (!Number.isSafeInteger(principal) || principal <= 0) {
+    throw new Error('Loan principal must be a whole-rupee amount greater than 0');
   }
 
   const db = await getDatabase();
@@ -567,28 +610,39 @@ export async function disburseLoan(loanData) {
   }
 
   const summary = await getGroupSummary(groupId);
-  if (principal > summary.fundBalance) {
-    throw new Error(`Insufficient group fund balance (available: ₹${summary.fundBalance}, requested: ₹${principal})`);
+  const parsedInterestRate = Number(loanData?.interest_rate ?? loanData?.interestRate ?? summary.group?.interest_rate ?? 2.0);
+  if (!Number.isFinite(parsedInterestRate) || parsedInterestRate < 0) {
+    throw new Error('Monthly interest rate must be a non-negative number');
   }
-
-  const memberLoans = await db.getAllAsync('SELECT * FROM loans WHERE member_id = ?;', [memberId]);
-  if (memberLoans.some((l) => l.status === 'overdue')) {
-    throw new Error('Member is ineligible: has an overdue loan');
-  }
-
-  const memberSavingsRows = await db.getAllAsync('SELECT * FROM savings WHERE member_id = ?;', [memberId]);
-  const memberSavings = memberSavingsRows.reduce((sum, s) => sum + (Number(s.amount) || 0), 0);
-  const maxMultiple = Number(summary.group?.max_loan_multiple) || 3;
-  const maxEligible = calculateLoanEligibility(memberSavings, maxMultiple);
-  if (memberSavings <= 0 || principal > maxEligible) {
-    throw new Error(`Loan exceeds member eligibility limit (max: ₹${maxEligible})`);
-  }
-
-  const interestRate = Number(loanData?.interest_rate ?? loanData?.interestRate ?? summary.group?.interest_rate ?? 2.0) || 2.0;
+  const interestRate = parsedInterestRate;
   const nowIso = new Date().toISOString();
 
   let insertedId = null;
   await db.withTransactionAsync(async () => {
+    const currentSummary = await getGroupSummary(groupId);
+    const memberLoans = await db.getAllAsync(
+      'SELECT * FROM loans WHERE member_id = ? AND group_id = ?;',
+      [memberId, groupId]
+    );
+    if (memberLoans.some((loan) => loan.status === 'overdue')) {
+      throw new Error('Member is ineligible: has an overdue loan');
+    }
+
+    const memberSavingsRows = await db.getAllAsync(
+      'SELECT amount FROM savings WHERE member_id = ?;',
+      [memberId]
+    );
+    const memberSavings = memberSavingsRows.reduce((sum, saving) => sum + (Number(saving.amount) || 0), 0);
+    const maxMultipleValue = Number(currentSummary.group?.max_loan_multiple);
+    const maxMultiple = Number.isFinite(maxMultipleValue) ? maxMultipleValue : 3;
+    const maxEligible = calculateLoanEligibility(memberSavings, maxMultiple);
+    if (memberSavings <= 0 || principal > maxEligible) {
+      throw new Error(`Loan exceeds member eligibility limit (max: ₹${maxEligible})`);
+    }
+    if (principal > currentSummary.fundBalance) {
+      throw new Error(`Insufficient group fund balance (available: ₹${currentSummary.fundBalance}, requested: ₹${principal})`);
+    }
+
     const res = await db.runAsync(
       `INSERT INTO loans (
         group_id, member_id, principal, interest_rate, tenure_months,
@@ -615,8 +669,8 @@ export async function recordLoanRepayment(loanId, amount, options = {}) {
   if (!id) {
     throw new Error('Valid loanId is required');
   }
-  if (!Number.isFinite(payAmount) || payAmount <= 0) {
-    throw new Error('Repayment amount must be greater than 0');
+  if (!Number.isSafeInteger(payAmount) || payAmount <= 0) {
+    throw new Error('Repayment amount must be a whole-rupee amount greater than 0');
   }
 
   const db = await getDatabase();
@@ -639,7 +693,8 @@ export async function recordLoanRepayment(loanId, amount, options = {}) {
     const alreadyPrincipalPaid = existingReps.reduce((sum, r) => sum + (Number(r.principal_paid) || 0), 0);
     const currentRemaining = Math.max(0, (Number(loan.principal) || 0) - alreadyPrincipalPaid);
 
-    const split = splitRepayment(payAmount, currentRemaining, loan.interest_rate ?? 2);
+    const interestDue = calculateAccruedInterestDue(loan, existingReps, dateStr);
+    const split = splitRepayment(payAmount, currentRemaining, loan.interest_rate ?? 2, interestDue);
 
     const repRes = await db.runAsync(
       `INSERT INTO repayments (loan_id, member_id, meeting_id, amount, principal_paid, interest_paid, date, synced)
@@ -772,7 +827,8 @@ export async function lockMeetingAtomic({
       const existingReps = await db.getAllAsync('SELECT * FROM repayments WHERE loan_id = ?;', [loanId]);
       const alreadyPrincipalPaid = existingReps.reduce((sum, r) => sum + (Number(r.principal_paid) || 0), 0);
       const currentRemaining = Math.max(0, (Number(loan.principal) || 0) - alreadyPrincipalPaid);
-      const split = splitRepayment(amount, currentRemaining, loan.interest_rate ?? 2);
+      const interestDue = calculateAccruedInterestDue(loan, existingReps, meetingDate);
+      const split = splitRepayment(amount, currentRemaining, loan.interest_rate ?? 2, interestDue);
 
       await db.runAsync(
         `INSERT INTO repayments (loan_id, member_id, meeting_id, amount, principal_paid, interest_paid, date, synced)
