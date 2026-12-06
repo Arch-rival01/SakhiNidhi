@@ -234,7 +234,7 @@ export default function LoansScreen() {
       await Promise.all([loadLoans(), loadFund()]);
       Alert.alert(t('loans.disburse_success'));
     } catch (e) {
-      Alert.alert(t('loans.issue_error'), e?.message || String(e));
+      Alert.alert(t('loans.issue_error'));
     } finally {
       setSaving(false);
     }

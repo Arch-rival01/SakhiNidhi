@@ -526,7 +526,7 @@ export default function CkycScreen() {
         name
       );
     } catch (e) {
-      Alert.alert(t('common.save_error'), e?.message || String(e));
+      Alert.alert(t('common.save_error'));
     } finally {
       setSaving(false);
     }

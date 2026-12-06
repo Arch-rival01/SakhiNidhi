@@ -1,5 +1,5 @@
 import React from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 
 import { colors as COLORS } from '../theme/colors';
 
@@ -32,8 +32,7 @@ export function setupGlobalErrorHandler() {
 export function FallbackView({
   title = 'कुछ गलत हो गया (Something went wrong)',
   retryLabel = 'पुनः प्रयास करें (Try Again)',
-  onRetry,
-  error
+  onRetry
 }) {
   return React.createElement(
     View,
@@ -52,16 +51,6 @@ export function FallbackView({
         { style: styles.subtitle },
         'एप्लिकेशन में एक अप्रत्याशित समस्या आई है। चिंता न करें, आपका डेटा सुरक्षित है।'
       ),
-      error ? React.createElement(
-        ScrollView,
-        { style: styles.errorBox, showsVerticalScrollIndicator: false },
-        React.createElement(
-          Text,
-          { style: styles.errorText },
-          error.name ? `${error.name}: ` : '',
-          error.message || String(error)
-        )
-      ) : null,
       React.createElement(
         TouchableOpacity,
         {
@@ -127,8 +116,7 @@ export class GlobalErrorBoundary extends React.Component {
       return React.createElement(FallbackView, {
         title: 'कुछ गलत हो गया (Something went wrong)',
         retryLabel: 'पुनः प्रयास करें (Try Again)',
-        onRetry: this.handleRetry,
-        error: this.state.error
+        onRetry: this.handleRetry
       });
     }
 
@@ -185,21 +173,6 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginBottom: 16,
     lineHeight: 20
-  },
-  errorBox: {
-    maxHeight: 120,
-    width: '100%',
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-    marginBottom: 20
-  },
-  errorText: {
-    fontSize: 12,
-    color: COLORS.danger,
-    fontFamily: 'monospace'
   },
   retryButton: {
     backgroundColor: COLORS.primary,

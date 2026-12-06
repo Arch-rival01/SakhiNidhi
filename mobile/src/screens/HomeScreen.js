@@ -108,7 +108,7 @@ export default function HomeScreen({ navigation }) {
       await loadData();
       Alert.alert(t('members.added_success', { name }));
     } catch (e) {
-      Alert.alert(t('common.save_error'), e?.message || String(e));
+      Alert.alert(t('common.save_error'));
     } finally {
       setSavingMember(false);
     }

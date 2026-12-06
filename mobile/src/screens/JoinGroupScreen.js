@@ -13,7 +13,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Text from '../components/LocalizedText';
 import { colors } from '../theme/colors';
 import { changeAppLanguage, LANGUAGE_OPTIONS, normalizeLanguageCode } from '../i18n';
-import { joinSharedGroup, syncMobileWithCloud } from '../services/sync';
+import {
+  clearSharedGroupAuthorization,
+  joinSharedGroup,
+  syncMobileWithCloud
+} from '../services/sync';
 
 export default function JoinGroupScreen({ onJoined }) {
   const { t, i18n } = useTranslation();
@@ -58,7 +62,15 @@ export default function JoinGroupScreen({ onJoined }) {
       }
       onJoined(group);
     } catch (joinError) {
-      setError(joinError.message || t('groupJoin.joinFailed', { defaultValue: 'Could not join this SHG. Check your connection and try again.' }));
+      console.warn('SHG join or initial sync failed.', joinError);
+      setAuthorizedGroup(null);
+      setPin('');
+      try {
+        await clearSharedGroupAuthorization();
+      } catch (cleanupError) {
+        console.error('Unable to clear failed SHG authorization.', cleanupError);
+      }
+      setError(t('groupJoin.joinFailed', { defaultValue: 'Could not join this SHG. Check your connection and try again.' }));
     } finally {
       setLoading(false);
     }

@@ -395,6 +395,12 @@ export async function joinSharedGroup(shgCode, pin) {
   return group;
 }
 
+export async function clearSharedGroupAuthorization() {
+  await deleteSecret('auth_token');
+  await setAppSetting('sync_group_id', null);
+  await setAppSetting('shg_code', null);
+}
+
 export async function getPendingSyncCount() {
   const db = await getDatabase();
   let total = 0;

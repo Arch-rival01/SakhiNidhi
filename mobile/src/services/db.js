@@ -37,6 +37,7 @@ async function initSchema(db) {
 
     CREATE TABLE IF NOT EXISTS groups (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
+      group_code TEXT,
       name TEXT NOT NULL,
       village TEXT NOT NULL,
       meeting_day TEXT DEFAULT 'Thursday',
@@ -166,6 +167,7 @@ async function initSchema(db) {
   }
 
   // Idempotent additive migrations for CKYC and Loan fields
+  await ensureColumn(db, 'groups', 'group_code', 'TEXT');
   await ensureColumn(db, 'members', 'dob', 'TEXT');
   await ensureColumn(db, 'members', 'address', 'TEXT');
   await ensureColumn(db, 'members', 'village', 'TEXT');

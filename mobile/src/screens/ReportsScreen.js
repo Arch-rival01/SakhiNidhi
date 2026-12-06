@@ -238,7 +238,7 @@ export default function ReportsScreen() {
       }
     } catch (error) {
       console.warn('PDF error:', error);
-      Alert.alert(t('reports.backup_error'), error?.message || String(error));
+      Alert.alert(t('reports.backup_error'));
     } finally {
       setGenerating(false);
     }

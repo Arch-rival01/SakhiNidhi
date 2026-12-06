@@ -201,7 +201,7 @@ export default function MeetingScreen({ navigation, route }) {
       );
       return result;
     } catch (e) {
-      Alert.alert(t('meeting.save_error'), e?.message || String(e));
+      Alert.alert(t('meeting.save_error'));
     } finally {
       lockInFlightRef.current = false;
     }
