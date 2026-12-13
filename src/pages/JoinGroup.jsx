@@ -42,6 +42,8 @@ export default function JoinGroup({ onComplete }) {
   const [selectedRole, setSelectedRole] = useState(null);
   const [roleId, setRoleId] = useState('');
   const [rolePassword, setRolePassword] = useState('');
+  const [memberName, setMemberName] = useState('');
+  const [memberPin, setMemberPin] = useState('');
   const [authorizedGroup, setAuthorizedGroup] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -73,15 +75,11 @@ export default function JoinGroup({ onComplete }) {
   };
 
   const handleSelectRole = (option) => {
-    if (option.role === 'member') {
-      setSelectedRole(option);
-      setError('');
-      handleJoin(option);
-      return;
-    }
     setSelectedRole(option);
     setRoleId('');
     setRolePassword('');
+    setMemberName('');
+    setMemberPin('');
     setError('');
   };
 
@@ -93,6 +91,11 @@ export default function JoinGroup({ onComplete }) {
         setError(t('groupJoin.roleCredentialsRequired', { defaultValue: 'Enter your role ID and password.' }));
         return;
       }
+    } else if (!memberName.trim() || !/^\d{6,12}$/.test(memberPin)) {
+      setError(t('groupJoin.memberCredentialsRequired', {
+        defaultValue: 'Enter your name as registered and the personal PIN given by the President.'
+      }));
+      return;
     }
 
     setLoading(true);
@@ -101,7 +104,9 @@ export default function JoinGroup({ onComplete }) {
       const group = authorizedGroup || await authorizeGroup(shgCode, pin, {
         role,
         roleId,
-        rolePassword
+        rolePassword,
+        memberName,
+        memberPin
       });
       setAuthorizedGroup(group);
       const result = await syncNow();
@@ -212,7 +217,7 @@ export default function JoinGroup({ onComplete }) {
               {t('groupJoin.roleDescription', { defaultValue: 'Choose the post you hold in this SHG. President, Treasurer, and Sachiv need their own private ID and password.' })}
             </p>
 
-            {!selectedRole || !isPrivilegedRole(selectedRole.role) ? (
+            {!selectedRole ? (
               <div className="space-y-2">
                 {ROLE_OPTIONS.map((option) => {
                   const Icon = ROLE_ICONS[option.role] || UserRound;
@@ -236,6 +241,73 @@ export default function JoinGroup({ onComplete }) {
                   );
                 })}
               </div>
+            ) : !isPrivilegedRole(selectedRole.role) ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  handleJoin(selectedRole);
+                }}
+                className="space-y-3"
+              >
+                <div className="rounded-xl bg-emerald-50 px-3 py-2 text-sm font-extrabold text-[#165A3E]">
+                  {t('groupJoin.enteringAs', { defaultValue: 'Entering as {{role}}', role: roleLabel(selectedRole) })}
+                </div>
+                <p className="text-xs leading-5 text-slate-500">
+                  {t('groupJoin.memberLoginHint', {
+                    defaultValue: 'Use the name registered by your President and your own private member PIN.'
+                  })}
+                </p>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-extrabold text-slate-700">
+                    {t('groupJoin.memberName', { defaultValue: 'Your registered member name' })}
+                  </span>
+                  <input
+                    autoComplete="name"
+                    value={memberName}
+                    onChange={(event) => setMemberName(event.target.value)}
+                    className="min-h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-base font-bold tracking-wide focus:border-[#165A3E] focus:outline-none"
+                    aria-label={t('groupJoin.memberName', { defaultValue: 'Your registered member name' })}
+                  />
+                </label>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-extrabold text-slate-700">
+                    {t('groupJoin.memberPin', { defaultValue: 'Personal member PIN' })}
+                  </span>
+                  <input
+                    type="password"
+                    inputMode="numeric"
+                    maxLength={12}
+                    autoComplete="current-password"
+                    value={memberPin}
+                    onChange={(event) => setMemberPin(event.target.value.replace(/\D/g, '').slice(0, 12))}
+                    className="min-h-12 w-full rounded-xl border-2 border-slate-200 px-4 text-base font-bold tracking-widest focus:border-[#165A3E] focus:outline-none"
+                    aria-label={t('groupJoin.memberPin', { defaultValue: 'Personal member PIN' })}
+                  />
+                </label>
+                {error ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
+                <button
+                  type="submit"
+                  disabled={loading}
+                  className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-[#165A3E] px-4 font-extrabold text-white disabled:opacity-60"
+                >
+                  {loading
+                    ? t('groupJoin.connecting', { defaultValue: 'Connecting...' })
+                    : t('groupJoin.enterAsMember', { defaultValue: 'Continue as member' })}
+                  {!loading ? <ArrowRight size={18} /> : null}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedRole(null);
+                    setMemberName('');
+                    setMemberPin('');
+                    setError('');
+                  }}
+                  className="w-full text-center text-sm font-bold text-slate-500"
+                >
+                  {t('groupJoin.chooseDifferentRole', { defaultValue: 'Choose a different role' })}
+                </button>
+              </form>
             ) : (
               <form
                 onSubmit={(event) => {
@@ -297,11 +369,7 @@ export default function JoinGroup({ onComplete }) {
               </form>
             )}
 
-            {error && (!selectedRole || !isPrivilegedRole(selectedRole.role)) ? (
-              <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p>
-            ) : null}
-
-            {!selectedRole || !isPrivilegedRole(selectedRole.role) ? (
+            {!selectedRole ? (
               <button
                 type="button"
                 onClick={() => {

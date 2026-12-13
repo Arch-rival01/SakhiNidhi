@@ -456,6 +456,9 @@ export async function authorizeGroup(shgCode, pin, roleOptions = {}) {
   if (requestedRole !== 'member') {
     body.roleId = String(roleOptions.roleId || '').trim();
     body.rolePassword = String(roleOptions.rolePassword || '');
+  } else {
+    body.memberName = String(roleOptions.memberName || '').trim();
+    body.memberPin = String(roleOptions.memberPin || '');
   }
   const { data: result, error: joinError } = await supabase.functions.invoke('join-group', { body });
   if (joinError) {
@@ -481,7 +484,18 @@ export async function authorizeGroup(shgCode, pin, roleOptions = {}) {
   if (authError) throw new Error(authError.message || 'Unable to establish SHG access.');
 
   const grantedRole = normalizeRole(result.role || requestedRole);
+  if (grantedRole === 'member' && !result.memberSyncId) {
+    throw new Error('Member sign-in was not linked to a roster record.');
+  }
   const access = saveFinancialAccess(grantedRole, result.financialKey);
+  const storage = getStorage();
+  if (storage) {
+    if (grantedRole === 'member' && result.memberSyncId) {
+      storage.setItem('sakhinidhi_self_member_sync_id', String(result.memberSyncId));
+    } else {
+      storage.removeItem('sakhinidhi_self_member_sync_id');
+    }
+  }
   const group = {
     ...result.group,
     role: grantedRole,
@@ -492,7 +506,6 @@ export async function authorizeGroup(shgCode, pin, roleOptions = {}) {
   };
   setLocalDemoMode(false);
   await db.groups.put(group);
-  const storage = getStorage();
   storage?.setItem(GROUP_ID_KEY, String(group.id));
   storage?.setItem('sakhinidhi_selected_group_id', String(group.id));
   return group;

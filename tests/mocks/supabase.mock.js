@@ -16,6 +16,7 @@ export const supabaseMockState = {
   serverTime: '2026-12-09T00:00:00.000Z',
   joinResult: null,
   joinError: null,
+  authorized: true,
   verifyOtpArgs: null,
   invokeArgs: null
 };
@@ -30,6 +31,7 @@ export function resetSupabaseMock() {
   supabaseMockState.serverTime = '2026-12-09T00:00:00.000Z';
   supabaseMockState.joinResult = null;
   supabaseMockState.joinError = null;
+  supabaseMockState.authorized = true;
   supabaseMockState.verifyOtpArgs = null;
   supabaseMockState.invokeArgs = null;
 }
@@ -101,7 +103,10 @@ const client = {
   from() {
     return createQuery();
   },
-  async rpc() {
+  async rpc(fnName) {
+    if (fnName === 'check_shg_member_access') {
+      return { data: supabaseMockState.authorized, error: null };
+    }
     return { data: supabaseMockState.serverTime, error: null };
   },
   channel() {

@@ -19,7 +19,7 @@ import Svg, { Path, SvgXml } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useTranslation } from 'react-i18next';
-import { subscribeMobileSyncChanges } from '../services/sync';
+import { setMemberAccessPin, subscribeMobileSyncChanges } from '../services/sync';
 import { normalizeIndianPhone, validateCkycForm } from '../services/ckycValidation';
 import {
   UserCheck,
@@ -37,8 +37,10 @@ import {
   getDatabase,
   addMember,
   updateMemberCkyc,
+  removeMember,
   isMemberStrictlyVerified
 } from '../services/db';
+import { getMemberAccessContext } from '../services/memberIdentity';
 import { requestCameraPermission, requestMediaLibraryPermission } from '../services/permissions';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
@@ -47,6 +49,7 @@ const GROUP_ID = 1;
 
 const emptyForm = {
   name: '',
+  memberPin: '',
   guardian_name: '',
   phone: '',
   role: 'सदस्य',
@@ -68,7 +71,7 @@ const emptyForm = {
   is_sachiv_verified: false
 };
 
-const CkycHeader = React.memo(({ totalCount, verifiedCount, t, filter, onFilterChange, search, onSearchChange }) => {
+const CkycHeader = React.memo(({ totalCount, verifiedCount, t, filter, onFilterChange, search, onSearchChange, showMetrics = true }) => {
   const percent = totalCount > 0 ? Math.round((verifiedCount / totalCount) * 100) : 0;
   const filters = [
     { key: 'all', label: t('ckyc.filter_all') },
@@ -89,20 +92,29 @@ const CkycHeader = React.memo(({ totalCount, verifiedCount, t, filter, onFilterC
           </View>
         </View>
 
-        <View style={styles.metricsRow}>
-          <View style={styles.metricItem}>
-            <Text style={styles.metricLabel}>{t('ckyc.total_members')}</Text>
-            <Text style={styles.metricVal}>{totalCount}</Text>
+        {showMetrics ? (
+          <View style={styles.metricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>{t('ckyc.total_members')}</Text>
+              <Text style={styles.metricVal}>{totalCount}</Text>
+            </View>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>{t('ckyc.verified')}</Text>
+              <Text style={[styles.metricVal, { color: '#FBBF24' }]}>{verifiedCount}</Text>
+            </View>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>{t('ckyc.bank_ready')}</Text>
+              <Text style={[styles.metricVal, { color: '#34D399' }]}>{percent}%</Text>
+            </View>
           </View>
-          <View style={styles.metricItem}>
-            <Text style={styles.metricLabel}>{t('ckyc.verified')}</Text>
-            <Text style={[styles.metricVal, { color: '#FBBF24' }]}>{verifiedCount}</Text>
+        ) : (
+          <View style={styles.metricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricLabel}>{t('ckyc.total_members')}</Text>
+              <Text style={styles.metricVal}>{totalCount}</Text>
+            </View>
           </View>
-          <View style={styles.metricItem}>
-            <Text style={styles.metricLabel}>{t('ckyc.bank_ready')}</Text>
-            <Text style={[styles.metricVal, { color: '#34D399' }]}>{percent}%</Text>
-          </View>
-        </View>
+        )}
       </View>
 
       <View style={styles.searchWrap}>
@@ -146,9 +158,45 @@ const DocBadge = ({ label, ok }) => (
   </View>
 );
 
-const CkycMemberItem = React.memo(({ item, onEdit, t }) => {
+const CkycMemberItem = React.memo(({ item, onEdit, t, mode = 'privileged', isSelf = false }) => {
   const verified = isMemberStrictlyVerified(item);
   const hasPan = Boolean(item.has_no_pan) || Boolean(item.pan_doc);
+
+  // Normal members see every other person as a name only. Their own card can
+  // show basic contact details, but never financial or document data.
+  if (mode === 'member') {
+    return (
+      <View style={[styles.memberCard, isSelf && { borderColor: colors.primary }]}>
+        <View style={styles.cardTop}>
+          <View style={styles.memberLeft}>
+            <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
+              <Text style={styles.avatarText}>{item.name?.substring(0, 2)}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.memberName}>{item.name}</Text>
+              {isSelf ? (
+                <>
+                  <Text style={styles.memberRole}>{item.phone || '—'}</Text>
+                  {item.address || item.village ? (
+                    <Text style={styles.memberAddress} numberOfLines={1}>
+                      {[item.village, item.address].filter(Boolean).join(', ')}
+                    </Text>
+                  ) : null}
+                </>
+              ) : null}
+            </View>
+          </View>
+          {isSelf ? (
+            <View style={[styles.statusBadge, styles.verifiedBadge]}>
+              <Text style={[styles.statusBadgeText, { color: '#065F46' }]}>
+                {t('ckyc.you', { defaultValue: 'You' })}
+              </Text>
+            </View>
+          ) : null}
+        </View>
+      </View>
+    );
+  }
 
   return (
     <TouchableOpacity activeOpacity={0.85} style={styles.memberCard} onPress={() => onEdit(item)}>
@@ -200,7 +248,7 @@ const CkycMemberItem = React.memo(({ item, onEdit, t }) => {
   );
 });
 
-function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength }) {
+function Field({ label, value, onChangeText, placeholder, keyboardType, multiline, maxLength, secureTextEntry }) {
   return (
     <View style={styles.fieldWrap}>
       <Text style={styles.inputLabel}>{label}</Text>
@@ -213,6 +261,7 @@ function Field({ label, value, onChangeText, placeholder, keyboardType, multilin
         keyboardType={keyboardType || 'default'}
         multiline={Boolean(multiline)}
         maxLength={maxLength}
+        secureTextEntry={Boolean(secureTextEntry)}
       />
     </View>
   );
@@ -388,12 +437,20 @@ export default function CkycScreen() {
   const [saving, setSaving] = useState(false);
   const [showSignaturePad, setShowSignaturePad] = useState(false);
   const [signaturePadVersion, setSignaturePadVersion] = useState(0);
+  const [access, setAccess] = useState({
+    isMember: false,
+    isPresident: false,
+    isPrivileged: true,
+    selfMemberId: null
+  });
 
   const loadMembers = useCallback(async () => {
     try {
+      const context = await getMemberAccessContext(GROUP_ID);
+      setAccess(context);
       const db = await getDatabase();
       const all = await db.getAllAsync(
-        'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+        'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
         [GROUP_ID]
       );
       setMembers(all);
@@ -408,17 +465,22 @@ export default function CkycScreen() {
   useEffect(() => subscribeMobileSyncChanges(loadMembers), [loadMembers]);
 
   const openNew = useCallback(() => {
+    if (!access.isPresident) {
+      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setEditing(null);
     setForm(emptyForm);
     setShowForm(true);
-  }, []);
+  }, [access.isPresident, t]);
 
   const openEdit = useCallback((member) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setEditing(member);
     setForm({
       name: member.name || '',
+      memberPin: '',
       guardian_name: member.guardian_name || '',
       phone: normalizeIndianPhone(member.phone),
       role: member.role || 'सदस्य',
@@ -509,12 +571,26 @@ export default function CkycScreen() {
       return;
     }
 
+    if (!editing?.id && !access.isPresident) {
+      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+      return;
+    }
+    if ((!editing?.id || form.memberPin) && !/^\d{6,12}$/.test(form.memberPin)) {
+      Alert.alert(t('members.member_pin_required', {
+        defaultValue: 'Set a personal PIN with 6–12 digits for this member.'
+      }));
+      return;
+    }
+
     setSaving(true);
     try {
       if (editing?.id) {
         await updateMemberCkyc(editing.id, payload);
+        if (form.memberPin) await setMemberAccessPin(editing.id, form.memberPin);
       } else {
-        await addMember(payload);
+        const member = await addMember(payload);
+        setEditing(member);
+        await setMemberAccessPin(member.id, form.memberPin);
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowForm(false);
@@ -526,11 +602,43 @@ export default function CkycScreen() {
         name
       );
     } catch (e) {
-      Alert.alert(t('common.save_error'));
+      Alert.alert(t('common.save_error'), e.message);
     } finally {
       setSaving(false);
     }
-  }, [editing, form, loadMembers, t]);
+  }, [access.isPresident, editing, form, loadMembers, t]);
+
+  const handleRemove = useCallback((member) => {
+    if (!access.isPresident || !member?.id) return;
+    Alert.alert(
+      t('members.remove_title', { defaultValue: 'Remove member?' }),
+      t('members.remove_confirm', {
+        defaultValue: `Remove ${member.name} from the active member list? Their past savings, attendance, and loan history will be kept.`
+      }),
+      [
+        { text: t('common.cancel', { defaultValue: 'Cancel' }), style: 'cancel' },
+        {
+          text: t('members.remove', { defaultValue: 'Remove' }),
+          style: 'destructive',
+          onPress: async () => {
+            try {
+              await removeMember(member.id);
+              Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              setShowForm(false);
+              setEditing(null);
+              setForm(emptyForm);
+              await loadMembers();
+            } catch (removeError) {
+              Alert.alert(
+                t('common.save_error', { defaultValue: 'Could not save. Please try again.' }),
+                removeError.message
+              );
+            }
+          }
+        }
+      ]
+    );
+  }, [access.isPresident, loadMembers, t]);
 
   const visibleMembers = useMemo(() => {
     const term = search.trim().toLowerCase();
@@ -539,17 +647,26 @@ export default function CkycScreen() {
       if (filter === 'verified' && !verified) return false;
       if (filter === 'pending' && verified) return false;
       if (!term) return true;
-      return [m.name, m.phone, m.village, m.address, m.aadhaar_number]
+      const searchable = access.isMember
+        ? [m.name]
+        : [m.name, m.phone, m.village, m.address, m.aadhaar_number];
+      return searchable
         .filter(Boolean)
         .some((v) => String(v).toLowerCase().includes(term));
     });
-  }, [filter, members, search]);
+  }, [access.isMember, filter, members, search]);
 
   const verifiedCount = members.filter((m) => isMemberStrictlyVerified(m)).length;
   const keyExtractor = useCallback((item) => String(item.id), []);
   const renderItem = useCallback(({ item }) => (
-    <CkycMemberItem item={item} onEdit={openEdit} t={t} />
-  ), [openEdit, t]);
+    <CkycMemberItem
+      item={item}
+      onEdit={openEdit}
+      t={t}
+      mode={access.isMember ? 'member' : 'privileged'}
+      isSelf={access.isMember && Number(item.id) === Number(access.selfMemberId)}
+    />
+  ), [access.isMember, access.selfMemberId, openEdit, t]);
 
   const getItemLayout = useCallback((data, index) => ({
     length: 192,
@@ -582,11 +699,14 @@ export default function CkycScreen() {
               onFilterChange={setFilter}
               search={search}
               onSearchChange={setSearch}
+              showMetrics={!access.isMember}
             />
-            <TouchableOpacity style={styles.addMemberBtn} onPress={openNew}>
-              <Plus size={16} color="#FFFFFF" strokeWidth={3} />
-              <Text style={styles.addMemberBtnText}>{t('ckyc.add_member')}</Text>
-            </TouchableOpacity>
+            {access.isPresident ? (
+              <TouchableOpacity style={styles.addMemberBtn} onPress={openNew}>
+                <Plus size={16} color="#FFFFFF" strokeWidth={3} />
+                <Text style={styles.addMemberBtnText}>{t('ckyc.add_member')}</Text>
+              </TouchableOpacity>
+            ) : null}
           </View>
         }
         ListEmptyComponent={
@@ -625,6 +745,19 @@ export default function CkycScreen() {
               placeholder={t('ckyc.name_placeholder')}
               maxLength={100}
             />
+            {access.isPresident ? (
+              <Field
+                label={t('members.member_pin', { defaultValue: 'Personal member PIN (6–12 digits)' })}
+                value={form.memberPin}
+                onChangeText={(value) => setField('memberPin', value.replace(/\D/g, '').slice(0, 12))}
+                placeholder={editing
+                  ? t('members.member_pin_reset', { defaultValue: 'Enter a new PIN to reset it (optional)' })
+                  : t('members.member_pin_hint', { defaultValue: 'Give this PIN privately to the member' })}
+                keyboardType="number-pad"
+                maxLength={12}
+                secureTextEntry
+              />
+            ) : null}
             <Field
               label={t('ckyc.guardian_name')}
               value={form.guardian_name}
@@ -773,6 +906,18 @@ export default function CkycScreen() {
             />
 
             <Text style={styles.declaration}>{t('ckyc.declaration_text')}</Text>
+
+            {editing?.id && access.isPresident ? (
+              <TouchableOpacity
+                style={styles.removeMemberBtn}
+                onPress={() => handleRemove(editing)}
+                disabled={saving}
+              >
+                <Text style={styles.removeMemberBtnText}>
+                  {t('members.remove_member', { defaultValue: 'Remove member from group' })}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
 
             <View style={styles.modalActions}>
               <TouchableOpacity
@@ -1000,6 +1145,16 @@ const styles = StyleSheet.create({
     marginTop: 16,
     lineHeight: 15
   },
+  removeMemberBtn: {
+    marginTop: 16,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FECACA',
+    backgroundColor: '#FEF2F2',
+    paddingVertical: 12,
+    alignItems: 'center'
+  },
+  removeMemberBtnText: { fontSize: 13, fontWeight: '900', color: '#B91C1C' },
   modalActions: { flexDirection: 'row', gap: 10, marginTop: 18 },
   draftBtn: {
     flex: 1,

@@ -86,6 +86,7 @@ describe('Tier 1: Authenticated cross-device sync', () => {
       email: 'shg-1-member@sakhinidhi.invalid',
       tokenHash: 'member-token-hash',
       role: 'member',
+      memberSyncId: 'member-1',
       financialKey: null,
       group: {
         id: 1,
@@ -100,11 +101,17 @@ describe('Tier 1: Authenticated cross-device sync', () => {
       }
     };
 
-    const group = await authorizeGroup('123456', '123456', { role: 'member' });
+    const group = await authorizeGroup('123456', '123456', {
+      role: 'member',
+      memberName: 'Sita Hansda',
+      memberPin: '112233'
+    });
     expect(supabaseMockState.invokeArgs.options.body).toEqual({
       shgCode: '123456',
       pin: '123456',
-      role: 'member'
+      role: 'member',
+      memberName: 'Sita Hansda',
+      memberPin: '112233'
     });
     expect(group.role).toBe('member');
     expect(group.canViewFinancials).toBe(false);

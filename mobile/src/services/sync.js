@@ -110,6 +110,103 @@ async function setImporting(db, importing) {
   await db.runAsync('UPDATE sync_control SET importing = ? WHERE id = 1;', [importing ? 1 : 0]);
 }
 
+async function sanitizeMemberCache(db, selfMemberSyncId) {
+  const selfRows = selfMemberSyncId
+    ? await db.getAllAsync(
+        'SELECT id FROM members WHERE group_id = ? AND sync_id = ? LIMIT 1;',
+        [LOCAL_GROUP_ID, selfMemberSyncId]
+      )
+    : [];
+  const selfMemberId = selfRows[0]?.id ?? null;
+  await setImporting(db, true);
+  try {
+    if (selfMemberId === null) {
+      for (const table of ['attendance', 'savings', 'loans', 'repayments', 'fines']) {
+        await db.runAsync(`DELETE FROM ${table};`);
+      }
+    } else {
+      for (const table of ['attendance', 'savings', 'loans', 'fines']) {
+        await db.runAsync(
+          `DELETE FROM ${table} WHERE member_id IS NULL OR member_id <> ?;`,
+          [selfMemberId]
+        );
+      }
+      await db.runAsync(
+        `DELETE FROM repayments
+         WHERE (member_id IS NULL OR member_id <> ?)
+           AND loan_id NOT IN (SELECT id FROM loans WHERE member_id = ?);`,
+        [selfMemberId, selfMemberId]
+      );
+    }
+
+    await db.runAsync(
+      `UPDATE members SET
+        guardian_name = NULL, phone = NULL, dob = NULL, gender = NULL,
+        address = NULL, village = NULL, aadhaar_number = NULL, pan_number = NULL,
+        has_no_pan = 0, bank_name = NULL, account_number = NULL, ifsc_code = NULL,
+        ckyc_number = NULL, ckyc_status = 'pending', photo_doc = NULL,
+        aadhaar_doc = NULL, pan_doc = NULL, signature_doc = NULL,
+        bank_passbook_doc = NULL, is_sachiv_verified = 0, verified_by = NULL,
+        verified_at = NULL, role = 'सदस्य', synced = 1
+       WHERE group_id = ? AND (sync_id IS NULL OR sync_id <> ?);`,
+      [LOCAL_GROUP_ID, selfMemberSyncId || '']
+    );
+    await db.runAsync(
+      'UPDATE meetings SET total_attendance = 0, total_savings = 0, total_repayments = 0 WHERE group_id = ?;',
+      [LOCAL_GROUP_ID]
+    );
+    await db.runAsync('DELETE FROM audit_log;');
+  } finally {
+    await setImporting(db, false);
+  }
+}
+
+export async function clearUnverifiedMemberCache() {
+  const db = await getDatabase();
+  await sanitizeMemberCache(db, null);
+}
+
+async function refreshMemberNameRoster(db, groupId, selfMemberSyncId) {
+  const { data: roster, error } = await supabase
+    .from('member_roster')
+    .select('sync_id,name,active,updated_at')
+    .eq('group_id', groupId)
+    .eq('active', true)
+    .order('name', { ascending: true });
+  if (error) throw new Error(error.message || 'Unable to load the member name list.');
+
+  await setImporting(db, true);
+  try {
+    await db.runAsync(
+      'UPDATE members SET active = 0, synced = 1 WHERE group_id = ? AND sync_id <> ?;',
+      [LOCAL_GROUP_ID, selfMemberSyncId]
+    );
+    for (const member of roster || []) {
+      if (member.sync_id === selfMemberSyncId) continue;
+      const existing = await db.getFirstAsync(
+        'SELECT id FROM members WHERE group_id = ? AND sync_id = ? LIMIT 1;',
+        [LOCAL_GROUP_ID, member.sync_id]
+      );
+      if (existing) {
+        await db.runAsync(
+          `UPDATE members SET name = ?, role = 'सदस्य', active = 1,
+             sync_updated_at = ?, synced = 1
+           WHERE id = ?;`,
+          [member.name, member.updated_at || null, existing.id]
+        );
+      } else {
+        await db.runAsync(
+          `INSERT INTO members (group_id, name, role, active, sync_id, sync_updated_at, synced)
+           VALUES (?, ?, 'सदस्य', 1, ?, ?, 1);`,
+          [LOCAL_GROUP_ID, member.name, member.sync_id, member.updated_at || null]
+        );
+      }
+    }
+  } finally {
+    await setImporting(db, false);
+  }
+}
+
 function createDeviceId() {
   const random = globalThis.crypto?.randomUUID?.();
   return random || `mobile-${Date.now()}-${Math.random().toString(36).slice(2)}`;
@@ -461,6 +558,9 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   if (requestedRole !== 'member') {
     requestBody.roleId = String(roleOptions.roleId || '').trim();
     requestBody.rolePassword = String(roleOptions.rolePassword || '');
+  } else {
+    requestBody.memberName = String(roleOptions.memberName || '').trim();
+    requestBody.memberPin = String(roleOptions.memberPin || '');
   }
   const { data: result, error: joinError } = await supabase.functions.invoke('join-group', {
     body: requestBody
@@ -489,8 +589,23 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   setMobileLocalDemoMode(false);
 
   const grantedRole = normalizeRole(result.role || requestedRole);
+  if (grantedRole === 'member' && !result.memberSyncId) {
+    throw new Error('Member sign-in was not linked to a roster record.');
+  }
   const access = await saveFinancialAccess(grantedRole, result.financialKey);
   const db = await getDatabase();
+  if (grantedRole === 'member') {
+    await Promise.all([
+      setAppSetting('self_member_sync_id', result.memberSyncId),
+      setAppSetting('verified_self_member_sync_id', result.memberSyncId)
+    ]);
+    await sanitizeMemberCache(db, result.memberSyncId);
+  } else {
+    await Promise.all([
+      setAppSetting('self_member_sync_id', null),
+      setAppSetting('verified_self_member_sync_id', null)
+    ]);
+  }
   const group = {
     ...result.group,
     role: grantedRole,
@@ -526,7 +641,45 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   await deleteSecret('auth_token');
   await setAppSetting('sync_group_id', String(LOCAL_GROUP_ID));
   await setAppSetting('shg_code', String(shgCode));
+  await setAppSetting(`sync_cursor_${LOCAL_GROUP_ID}`, null);
   return group;
+}
+
+export async function setMemberAccessPin(memberId, memberPin) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  if (!/^\d{6,12}$/.test(String(memberPin || ''))) {
+    throw new Error('Member PIN must contain 6–12 digits.');
+  }
+  const syncResult = await syncMobileWithCloud();
+  if (!syncResult.success) throw new Error(syncResult.error || 'Could not sync the member before setting its PIN.');
+
+  const db = await getDatabase();
+  const member = await db.getFirstAsync(
+    'SELECT sync_id FROM members WHERE id = ? AND group_id = ? AND COALESCE(active, 1) = 1;',
+    [Number(memberId), LOCAL_GROUP_ID]
+  );
+  if (!member?.sync_id) throw new Error('Sync the member record before setting its PIN.');
+
+  const { error } = await supabase.functions.invoke('join-group', {
+    body: {
+      action: 'set_member_pin',
+      memberSyncId: member.sync_id,
+      memberPin: String(memberPin)
+    }
+  });
+  if (error) {
+    let message = error.message || 'Unable to set this member PIN.';
+    const response = error.context;
+    if (response && typeof response.clone === 'function') {
+      try {
+        const body = await response.clone().json();
+        if (typeof body?.error === 'string') message = body.error;
+      } catch (readError) {
+        console.warn('Unable to read the member PIN response.', readError.message);
+      }
+    }
+    throw new Error(message);
+  }
 }
 
 export async function clearSharedGroupAuthorization() {
@@ -538,6 +691,8 @@ export async function clearSharedGroupAuthorization() {
   await setAppSetting('shg_code', null);
   await setAppSetting('member_role', null);
   await setAppSetting('can_view_financials', null);
+  await setAppSetting('self_member_sync_id', null);
+  await setAppSetting('verified_self_member_sync_id', null);
   if (supabase) {
     const { error } = await supabase.auth.signOut({ scope: 'local' });
     if (error) throw error;
@@ -664,11 +819,33 @@ async function performSync() {
       unauthorized: true
     };
   }
+  const { data: stillAuthorized, error: authorizationError } = await supabase.rpc(
+    'check_shg_member_access',
+    { p_group_id: groupId }
+  );
+  if (authorizationError) {
+    return { success: false, error: authorizationError.message || 'Unable to verify SHG access.' };
+  }
+  if (!stillAuthorized) {
+    try {
+      await clearSharedGroupAuthorization();
+    } catch (error) {
+      console.error('Unable to clear revoked SHG access.', error);
+    }
+    return { success: false, error: 'SHG access was revoked. Sign in again.', unauthorized: true };
+  }
   const db = await getDatabase();
   try {
+    const access = await loadFinancialAccess();
+    const selfMemberSyncId = access.role === 'member'
+      ? await getAppSetting('self_member_sync_id')
+      : null;
+    if (access.role === 'member' && !selfMemberSyncId) {
+      return { success: false, error: 'Member sign-in is not linked to a roster record.', unauthorized: true };
+    }
+    if (access.role === 'member') await sanitizeMemberCache(db, selfMemberSyncId);
     const rows = await getGroupRows(db, groupId);
     const idMaps = await assignSyncIds(db, rows, groupId);
-    const access = await loadFinancialAccess();
     const pending = [];
     for (const table of TABLES) {
       for (const row of rows[table]) {
@@ -756,6 +933,9 @@ async function performSync() {
     let importedCount = 0;
     for (const record of syncRecords) {
       if (await applyRemoteRecord(db, record, groupId)) importedCount += 1;
+    }
+    if (access.role === 'member') {
+      await refreshMemberNameRoster(db, groupId, selfMemberSyncId);
     }
     if (serverTime) await setAppSetting(`sync_cursor_${groupId}`, serverTime);
     if (importedCount > 0) notifySyncedChanges();

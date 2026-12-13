@@ -32,6 +32,7 @@ import Text from '../components/LocalizedText';
 import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i18n';
 import {
   clearSharedGroupAuthorization,
+  clearUnverifiedMemberCache,
   hasSharedGroupAuthorization,
   setMobileLocalDemoMode,
   startMobileRealtimeSync,
@@ -43,6 +44,7 @@ import MeetingScreen from '../screens/MeetingScreen';
 import LoansScreen from '../screens/LoansScreen';
 import CkycScreen from '../screens/CkycScreen';
 import ReportsScreen from '../screens/ReportsScreen';
+import { getMemberAccessContext } from '../services/memberIdentity';
 
 const Tab = createBottomTabNavigator();
 const LOCAL_DEMO_BUILD = (typeof __DEV__ !== 'undefined' && __DEV__)
@@ -173,8 +175,21 @@ export default function RootNavigator() {
     }
 
     hasSharedGroupAuthorization()
-      .then((authorized) => {
-        if (active) setAccess(authorized ? 'authorized' : 'join');
+      .then(async (authorized) => {
+        if (!active) return;
+        if (!authorized) {
+          setAccess('join');
+          return;
+        }
+        const context = await getMemberAccessContext();
+        if (!active) return;
+        if (context.isMember && !context.selfMember) {
+          await clearUnverifiedMemberCache();
+          await clearSharedGroupAuthorization();
+          if (active) setAccess('join');
+          return;
+        }
+        setAccess('authorized');
       })
       .catch((error) => {
         console.error('Unable to restore SHG access.', error);

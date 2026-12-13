@@ -43,7 +43,8 @@
     "hear_amount": "टका आयोम",
     "replay_confirmation": "दोबारा आयोम मे",
     "language_selected": "मुण्डारी भाषा बाछाव जाना",
-    "save_error": "सांचाव रे त्रुटि"
+    "save_error": "सांचाव रे त्रुटि",
+    "retry": "Retry"
   },
   "voice": {
     "assistant_title": "कजी सहायक",
@@ -81,7 +82,12 @@
     "save_member": "सोहेद सांचाव",
     "added_success": "{{name}} समिति रे जोड़ाव जाना!",
     "name_required": "दया कते सोहेद नुतूम ओल मे",
-    "total_count": "{{count}} सोहेद"
+    "total_count": "{{count}} सोहेद",
+    "president_only": "Only the President can add or remove members.",
+    "remove_title": "Remove member?",
+    "remove_confirm": "Remove {{name}} from the active member list? Their past savings, attendance, and loan history will be kept.",
+    "remove": "Remove",
+    "remove_member": "Remove member from group"
   },
   "onboarding": {
     "select_group_title": "समिति बाछाव मे",
@@ -147,7 +153,9 @@
     "start_action": "एहोब",
     "view_deposits": "जमा नेल",
     "emi_account": "किस्ती खाता",
-    "balance_speech": "समिति रेनाः कुल जमा {{fundBalance}} टका मेनाः। कुल बचत {{totalSavings}} टका आर बाकी ऋण {{loansOutstanding}} टका मेनाः।"
+    "balance_speech": "समिति रेनाः कुल जमा {{fundBalance}} टका मेनाः। कुल बचत {{totalSavings}} टका आर बाकी ऋण {{loansOutstanding}} टका मेनाः।",
+    "my_savings": "My savings",
+    "my_loan_outstanding": "My loan"
   },
   "meeting": {
     "step_attendance": "हाजिरी",
@@ -194,7 +202,9 @@
     "edit_saving_title": "बचत टका दर्ज मे",
     "custom_saving_hint": "नी सोहेद लागी अलग बचत टका ओल मे (₹)",
     "apply_saving": "बचत सांचाव",
-    "member_saving_updated": "{{name}} आः ₹{{amount}} बचत जमा जाना"
+    "member_saving_updated": "{{name}} आः ₹{{amount}} बचत जमा जाना",
+    "my_history": "My attendance & savings",
+    "no_records": "No records yet."
   },
   "loans": {
     "new_loan": "नावा ऋण एम",
@@ -240,7 +250,9 @@
     "schedule_estimate": "Repayment estimate",
     "first_installment": "First installment",
     "reducing_balance_hint": "Monthly interest on declining principal; estimate only.",
-    "enter_amount_hint": "Enter an amount within the savings limit and available group fund."
+    "enter_amount_hint": "Enter an amount within the savings limit and available group fund.",
+    "my_loans": "My loans",
+    "members_cannot_lend": "Only the President, Treasurer, or Sachiv can record a new loan."
   },
   "score": {
     "title": "समिति क्रेडिट स्कोर",
@@ -297,7 +309,11 @@
     "sync_success": "क्लाउड सिंक चाबा जाना! डेटा सुरक्षित मेनाः।",
     "sync_offline": "ऑफलाइन सुरक्षित (डेटा फोन रे सुरक्षित मेनाः)",
     "generating": "PDF रिपोर्ट तयार तना...",
-    "no_data": "अभी जाना डेटा बानोःआ।"
+    "no_data": "अभी जाना डेटा बानोःआ।",
+    "my_passbook": "My passbook",
+    "my_passbook_desc": "Your own savings, loan balance, and CKYC status only.",
+    "my_loans": "My loans",
+    "my_loans_desc": "Your own loan register only."
   },
   "download": {
     "heading": "सखीनिधि Android APK डाउनलोड",
@@ -432,7 +448,8 @@
       "pan": "Enter a valid 10-character PAN.",
       "account": "Account number must contain 6 to 18 digits.",
       "ifsc": "Enter a valid 11-character IFSC code."
-    }
+    },
+    "you": "You"
   },
   "permissions": {
     "prompt": "मोबाइल स्पीकर, माइक आर कैमरा चालू मे",
@@ -475,6 +492,11 @@
     "chooseDifferentRole": "Choose a different role",
     "retrySync": "Retry sync",
     "demoHintTitle": "Demo login",
-    "demoRoles": "Role IDs & passwords"
+    "demoRoles": "Role IDs & passwords",
+    "selectYourName": "Which member are you?",
+    "selectYourNameHint": "Your device will show only your savings, loans, attendance, and credit score. Other members are listed by name only.",
+    "selectYourNamePrivacy": "Financial data (Aadhaar, bank account, CKYC) is visible only to the President, Treasurer, and Sachiv.",
+    "notOnRoster": "Your name is not in the group yet. Ask the President to add you, then tap Retry.",
+    "rosterError": "Could not load the member list. Ask your President to add you, then retry."
   }
 }

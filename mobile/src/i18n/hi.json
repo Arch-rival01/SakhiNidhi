@@ -43,7 +43,8 @@
     "hear_amount": "राशि सुनें",
     "replay_confirmation": "पुष्टि दोबारा सुनें",
     "language_selected": "हिन्दी भाषा चुनी गई",
-    "save_error": "सहेजने में त्रुटि"
+    "save_error": "सहेजने में त्रुटि",
+    "retry": "फिर कोशिश करें"
   },
   "voice": {
     "assistant_title": "वॉइस सहायक",
@@ -81,7 +82,12 @@
     "save_member": "सदस्य जोड़ें",
     "added_success": "{{name}} को समूह में जोड़ा गया!",
     "name_required": "कृपया सदस्य का नाम दर्ज करें",
-    "total_count": "{{count}} सदस्य"
+    "total_count": "{{count}} सदस्य",
+    "president_only": "केवल अध्यक्ष ही सदस्य जोड़ या हटा सकते हैं।",
+    "remove_title": "सदस्य हटाएं?",
+    "remove_confirm": "{{name}} को सक्रिय सदस्य सूची से हटाएं? उनकी पुरानी बचत, उपस्थिति और ऋण का रिकॉर्ड सुरक्षित रहेगा।",
+    "remove": "हटाएं",
+    "remove_member": "समूह से सदस्य हटाएं"
   },
   "onboarding": {
     "select_group_title": "सखी मंडल चुनें",
@@ -136,6 +142,8 @@
     "credit_score_badge": "समूह क्रेडिट स्कोर",
     "total_savings": "कुल बचत",
     "loans_outstanding": "बकाया ऋण",
+    "my_savings": "मेरी बचत",
+    "my_loan_outstanding": "मेरा ऋण",
     "weekly_meeting": "साप्ताहिक बैठक",
     "record_savings": "बचत दर्ज करें",
     "new_loan_emi": "नया ऋण व किस्त",
@@ -194,7 +202,9 @@
     "edit_saving_title": "सदस्य की बचत राशि दर्ज करें",
     "custom_saving_hint": "इस सदस्य के लिए अलग बचत राशि लिखें (₹)",
     "apply_saving": "बचत अपडेट करें",
-    "member_saving_updated": "{{name}} की ₹{{amount}} बचत दर्ज हुई"
+    "member_saving_updated": "{{name}} की ₹{{amount}} बचत दर्ज हुई",
+    "my_history": "मेरी उपस्थिति और बचत",
+    "no_records": "अभी कोई रिकॉर्ड नहीं है।"
   },
   "loans": {
     "new_loan": "नया ऋण दें",
@@ -240,7 +250,9 @@
     "schedule_estimate": "किस्त का अनुमान",
     "first_installment": "पहली किस्त",
     "reducing_balance_hint": "ब्याज घटते हुए मूलधन पर मासिक रूप से लगाया जाता है; यह केवल अनुमान है।",
-    "enter_amount_hint": "बचत सीमा और समूह कोष के भीतर राशि दर्ज करें।"
+    "enter_amount_hint": "बचत सीमा और समूह कोष के भीतर राशि दर्ज करें।",
+    "my_loans": "मेरे ऋण",
+    "members_cannot_lend": "केवल अध्यक्ष, कोषाध्यक्ष या सचिव ही नया ऋण दर्ज कर सकते हैं।"
   },
   "score": {
     "title": "SHG क्रेडिट स्थिति (ऐप का अनुमान)",
@@ -297,7 +309,11 @@
     "sync_success": "क्लाउड सिंक पूरा हुआ! सभी डेटा सुरक्षित है।",
     "sync_offline": "ऑफ़लाइन सुरक्षित (डेटा डिवाइस पर सुरक्षित है)",
     "generating": "PDF रिपोर्ट तैयार हो रही है...",
-    "no_data": "अभी कोई डेटा उपलब्ध नहीं है।"
+    "no_data": "अभी कोई डेटा उपलब्ध नहीं है।",
+    "my_passbook": "मेरी पासबुक",
+    "my_passbook_desc": "केवल आपकी बचत, ऋण बकाया और CKYC स्थिति।",
+    "my_loans": "मेरे ऋण",
+    "my_loans_desc": "केवल आपका ऋण रिकॉर्ड।"
   },
   "download": {
     "heading": "सखीनिधि Android APK डाउनलोड करें",
@@ -432,7 +448,8 @@
     "verified_by_label": "सत्यापनकर्ता",
     "verified_at_label": "सत्यापन तिथि",
     "strict_pending_note": "सत्यापित स्थिति के लिए आधार, पैन/फॉर्म 60, फोटो, हस्ताक्षर अपलोड करें व सचिव घोषणा चुनें।",
-    "select_source_title": "दस्तावेज चुनने का माध्यम"
+    "select_source_title": "दस्तावेज चुनने का माध्यम",
+    "you": "आप"
   },
   "permissions": {
     "prompt": "मोबाइल स्पीकर, माइक व कैमरा चालू करें",
@@ -475,6 +492,11 @@
     "chooseDifferentRole": "दूसरा पद चुनें",
     "retrySync": "फिर सिंक करें",
     "demoHintTitle": "डेमो लॉगिन",
-    "demoRoles": "पद ID और पासवर्ड"
+    "demoRoles": "पद ID और पासवर्ड",
+    "selectYourName": "आप कौन से सदस्य हैं?",
+    "selectYourNameHint": "यह डिवाइस केवल आपकी बचत, ऋण, उपस्थिति और क्रेडिट स्कोर दिखाएगा। अन्य सदस्य केवल नाम से दिखेंगे।",
+    "selectYourNamePrivacy": "वित्तीय जानकारी (आधार, बैंक खाता, CKYC) केवल अध्यक्ष, कोषाध्यक्ष और सचिव देख सकते हैं।",
+    "notOnRoster": "आपका नाम अभी समूह में नहीं है। अध्यक्ष से जोड़ने के लिए कहें, फिर पुनः प्रयास करें।",
+    "rosterError": "सदस्य सूची लोड नहीं हो सकी। अध्यक्ष से जोड़ने के लिए कहें, फिर पुनः प्रयास करें।"
   }
 }

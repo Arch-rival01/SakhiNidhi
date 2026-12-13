@@ -21,6 +21,7 @@ import {
   Mic
 } from 'lucide-react-native';
 import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic } from '../services/db';
+import { getMemberAccessContext } from '../services/memberIdentity';
 import { listenForVoiceCommand } from '../services/voice';
 import { calculateAccruedInterestDue } from '../services/finance';
 import { colors } from '../theme/colors';
@@ -102,11 +103,38 @@ export default function MeetingScreen({ navigation, route }) {
   const [currentFundBalance, setCurrentFundBalance] = useState(0);
   const [listening, setListening] = useState(false);
   const [pendingLockConfirmation, setPendingLockConfirmation] = useState(false);
+  const [access, setAccess] = useState({ isMember: false, selfMember: null });
+  const [memberHistory, setMemberHistory] = useState({ attendance: [], savings: [] });
   const lastSavingMemberRef = useRef(null);
   const lockInFlightRef = useRef(false);
 
   const loadData = useCallback(async () => {
     const db = await getDatabase();
+    const context = await getMemberAccessContext(GROUP_ID);
+    setAccess(context);
+    if (context.isMember) {
+      // Normal members get a read-only personal history, never the
+      // group-wide attendance/savings recording wizard.
+      if (!context.selfMember) {
+        setMemberHistory({ attendance: [], savings: [] });
+        return;
+      }
+      const memberId = context.selfMember.id;
+      const ownAttendance = await db.getAllAsync(
+        `SELECT a.id, a.status, a.date, m.meeting_number, m.date AS meeting_date
+         FROM attendance a JOIN meetings m ON m.id = a.meeting_id
+         WHERE a.member_id = ? ORDER BY m.date DESC;`,
+        [memberId]
+      );
+      const ownSavings = await db.getAllAsync(
+        `SELECT s.id, s.amount, s.date, m.meeting_number, m.date AS meeting_date
+         FROM savings s LEFT JOIN meetings m ON m.id = s.meeting_id
+         WHERE s.member_id = ? ORDER BY s.date DESC;`,
+        [memberId]
+      );
+      setMemberHistory({ attendance: ownAttendance, savings: ownSavings });
+      return;
+    }
     const allMembers = await db.getAllAsync(
       'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
       [GROUP_ID]
@@ -200,8 +228,8 @@ export default function MeetingScreen({ navigation, route }) {
         ]
       );
       return result;
-    } catch (e) {
-      Alert.alert(t('meeting.save_error'));
+    } catch (error) {
+      Alert.alert(t('meeting.save_error'), error.message);
     } finally {
       lockInFlightRef.current = false;
     }
@@ -384,6 +412,80 @@ export default function MeetingScreen({ navigation, route }) {
       </Text>
     </TouchableOpacity>
   );
+
+  if (access.isMember) {
+    const ownSavingsTotal = memberHistory.savings.reduce(
+      (sum, entry) => sum + (Number(entry.amount) || 0),
+      0
+    );
+    const presentCount = memberHistory.attendance.filter(
+      (entry) => entry.status === 'present'
+    ).length;
+    return (
+      <ScrollView style={styles.container} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false}>
+        <Text style={styles.stepTitle}>
+          {t('meeting.my_history', { defaultValue: 'My attendance & savings' })}
+        </Text>
+        <View style={styles.summaryCard}>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>{t('ckyc.full_name')}</Text>
+            <Text style={styles.summaryValue}>{access.selfMember?.name || '—'}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>{t('home.my_savings', { defaultValue: 'My savings' })}</Text>
+            <Text style={styles.summaryValue}>₹{ownSavingsTotal.toLocaleString('en-IN')}</Text>
+          </View>
+          <View style={styles.summaryRow}>
+            <Text style={styles.summaryLabel}>{t('meeting.step_attendance')}</Text>
+            <Text style={styles.summaryValue}>
+              {presentCount} / {memberHistory.attendance.length}
+            </Text>
+          </View>
+        </View>
+
+        <Text style={styles.listTitle}>
+          {t('meeting.step_attendance', { defaultValue: 'Attendance' })}
+        </Text>
+        {memberHistory.attendance.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>{t('meeting.no_records', { defaultValue: 'No records yet.' })}</Text>
+          </View>
+        ) : memberHistory.attendance.map((entry) => (
+          <View key={`att-${entry.id}`} style={styles.loanCard}>
+            <View>
+              <Text style={styles.loanBorrower}>
+                #{entry.meeting_number} · {entry.meeting_date || entry.date || '—'}
+              </Text>
+            </View>
+            <Text style={[
+              styles.statusText,
+              { color: entry.status === 'present' ? '#065F46' : '#991B1B' }
+            ]}>
+              {entry.status === 'present'
+                ? t('meeting.mark_present', { defaultValue: 'Present' })
+                : t('meeting.mark_absent', { defaultValue: 'Absent' })}
+            </Text>
+          </View>
+        ))}
+
+        <Text style={[styles.listTitle, { marginTop: 14 }]}>
+          {t('meeting.step_savings', { defaultValue: 'Savings' })}
+        </Text>
+        {memberHistory.savings.length === 0 ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>{t('meeting.no_records', { defaultValue: 'No records yet.' })}</Text>
+          </View>
+        ) : memberHistory.savings.map((entry) => (
+          <View key={`sav-${entry.id}`} style={styles.loanCard}>
+            <Text style={styles.loanBorrower}>
+              {entry.date || entry.meeting_date || '—'}
+            </Text>
+            <Text style={styles.summaryValue}>₹{(Number(entry.amount) || 0).toLocaleString('en-IN')}</Text>
+          </View>
+        ))}
+      </ScrollView>
+    );
+  }
 
   return (
     <View style={styles.container}>
@@ -642,6 +744,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4
   },
   stepTitle: { fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 },
+  listTitle: { fontSize: 15, fontWeight: '800', color: '#1E293B', marginBottom: 8, marginTop: 4 },
   presentBadge: { fontSize: 12, fontWeight: '800', color: colors.primary },
   voiceRow: {
     flexDirection: 'row',

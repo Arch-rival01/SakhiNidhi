@@ -1,3 +1,38 @@
+/**
+ * Personal credit score for a normal member. It deliberately reuses the group
+ * formula over a one-person slice so the score is derived only from that
+ * member's own attendance, savings, and repayment behaviour.
+ */
+export function calculateMemberCreditScore({
+  member,
+  meetings = [],
+  attendance = [],
+  savings = [],
+  loans = []
+} = {}) {
+  if (!member) return calculateGroupCreditScore();
+  const memberAttendance = attendance.filter(
+    (entry) => Number(entry.member_id) === Number(member.id)
+  );
+  const memberSavings = savings.filter(
+    (entry) => Number(entry.member_id) === Number(member.id)
+  );
+  const memberLoans = loans.filter(
+    (loan) => Number(loan.member_id) === Number(member.id)
+  );
+  const meetingIds = new Set([
+    ...memberAttendance.map((entry) => Number(entry.meeting_id)),
+    ...memberSavings.map((entry) => Number(entry.meeting_id))
+  ].filter((id) => Number.isFinite(id) && id > 0));
+  return calculateGroupCreditScore({
+    members: [member],
+    meetings: meetings.filter((meeting) => meetingIds.has(Number(meeting.id))),
+    attendance: memberAttendance,
+    savings: memberSavings,
+    loans: memberLoans
+  });
+}
+
 export function calculateGroupCreditScore({
   members = [],
   meetings = [],

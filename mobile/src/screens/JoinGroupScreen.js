@@ -29,8 +29,7 @@ import {
   syncMobileWithCloud
 } from '../services/sync';
 import {
-  ROLE_OPTIONS,
-  isPrivilegedRole
+  ROLE_OPTIONS
 } from '../constants/demoAccess';
 
 const ROLE_ICONS = {
@@ -49,6 +48,8 @@ export default function JoinGroupScreen({ onJoined }) {
   const [selectedRole, setSelectedRole] = useState(null);
   const [roleId, setRoleId] = useState('');
   const [rolePassword, setRolePassword] = useState('');
+  const [memberName, setMemberName] = useState('');
+  const [memberPin, setMemberPin] = useState('');
   const [authorizedGroup, setAuthorizedGroup] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -86,6 +87,12 @@ export default function JoinGroupScreen({ onJoined }) {
       setError(t('groupJoin.roleCredentialsRequired', { defaultValue: 'Enter your role ID and password.' }));
       return;
     }
+    if (role === 'member' && (!memberName.trim() || !/^\d{6,12}$/.test(memberPin))) {
+      setError(t('groupJoin.memberCredentialsRequired', {
+        defaultValue: 'Enter your name as registered and the personal PIN given by the President.'
+      }));
+      return;
+    }
     if (!authorizedGroup && !/^\d{6,12}$/.test(pin)) {
       setError(t('groupJoin.invalidPin', { defaultValue: 'Enter the group PIN (6–12 digits).' }));
       setStep(2);
@@ -100,7 +107,9 @@ export default function JoinGroupScreen({ onJoined }) {
       group = group || await joinSharedGroup(shgCode, pin, {
         role,
         roleId,
-        rolePassword
+        rolePassword,
+        memberName,
+        memberPin
       });
       authorizationEstablished = true;
       setAuthorizedGroup(group);
@@ -235,7 +244,7 @@ export default function JoinGroupScreen({ onJoined }) {
                 {t('groupJoin.roleDescription', { defaultValue: 'Choose the post you hold in this SHG. President, Treasurer, and Sachiv need their own private ID and password.' })}
               </Text>
 
-              {!selectedRole || !isPrivilegedRole(selectedRole.role) ? (
+              {!selectedRole ? (
                 <>
                   <View style={styles.roleList}>
                     {ROLE_OPTIONS.map((option) => {
@@ -248,8 +257,9 @@ export default function JoinGroupScreen({ onJoined }) {
                               setSelectedRole(option);
                               setRoleId('');
                               setRolePassword('');
+                              setMemberName('');
+                              setMemberPin('');
                               setError('');
-                              handleJoin(option);
                               return;
                             }
                             setSelectedRole(option);
@@ -276,6 +286,65 @@ export default function JoinGroupScreen({ onJoined }) {
                   {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
                   <TouchableOpacity onPress={() => setStep(2)} style={styles.backButton}>
                     <Text style={styles.backText}>{t('common.back', { defaultValue: 'Back' })}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : selectedRole.role === 'member' ? (
+                <>
+                  <View style={styles.roleBanner}>
+                    <Text style={styles.roleBannerText}>
+                      {t('groupJoin.enteringAs', { defaultValue: 'Entering as {{role}}', role: roleLabel(selectedRole) })}
+                    </Text>
+                  </View>
+                  <Text style={styles.description}>
+                    {t('groupJoin.memberLoginHint', {
+                      defaultValue: 'Use the name registered by your President and your own private member PIN.'
+                    })}
+                  </Text>
+                  <Text style={styles.label}>{t('groupJoin.memberName', { defaultValue: 'Your registered member name' })}</Text>
+                  <TextInput
+                    accessibilityLabel={t('groupJoin.memberName', { defaultValue: 'Your registered member name' })}
+                    value={memberName}
+                    onChangeText={setMemberName}
+                    autoCapitalize="words"
+                    autoCorrect={false}
+                    editable={!loading}
+                    style={styles.input}
+                  />
+                  <Text style={styles.label}>{t('groupJoin.memberPin', { defaultValue: 'Personal member PIN' })}</Text>
+                  <View style={styles.pinInputWrap}>
+                    <LockKeyhole size={18} color={colors.textMuted} />
+                    <TextInput
+                      accessibilityLabel={t('groupJoin.memberPin', { defaultValue: 'Personal member PIN' })}
+                      value={memberPin}
+                      onChangeText={(value) => setMemberPin(value.replace(/\D/g, '').slice(0, 12))}
+                      keyboardType="number-pad"
+                      secureTextEntry
+                      maxLength={12}
+                      editable={!loading}
+                      style={styles.pinInput}
+                    />
+                  </View>
+                  {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                  <TouchableOpacity
+                    onPress={() => handleJoin(selectedRole)}
+                    disabled={loading}
+                    style={[styles.joinButton, loading && styles.disabled]}
+                  >
+                    {loading
+                      ? <ActivityIndicator color="#FFFFFF" />
+                      : <Text style={styles.joinText}>{t('groupJoin.enterAsMember', { defaultValue: 'Continue as member' })}</Text>}
+                    {!loading ? <ArrowRight size={19} color="#FFFFFF" /> : null}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedRole(null);
+                      setMemberName('');
+                      setMemberPin('');
+                      setError('');
+                    }}
+                    style={styles.backButton}
+                  >
+                    <Text style={styles.backText}>{t('groupJoin.chooseDifferentRole', { defaultValue: 'Choose a different role' })}</Text>
                   </TouchableOpacity>
                 </>
               ) : (

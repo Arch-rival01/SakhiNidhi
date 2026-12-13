@@ -119,11 +119,12 @@ Authenticated web builds (`npm run build:authenticated`) and Android release bui
    - `supabase_migrations/20261207_sync_realtime.sql`
    - `supabase_migrations/20261209_direct_supabase_access.sql`
    - `supabase_migrations/20261213_role_login_financial_encryption.sql`
+   - `supabase_migrations/20261214_member_scoped_access.sql`
 3. Deploy the Edge Function using the Supabase CLI:
    ```bash
    supabase functions deploy join-group
    ```
-   The role migration seeds the demo SHG (`123456`/`123456`) with a salted PIN hash, the per-group financial key, and the three role credentials above, so no PIN secret is required for the demo group. Optional environment fallbacks remain available for a custom group:
+   The role migration seeds the demo SHG (`123456`/`123456`) with a salted PIN hash, the per-group financial key, and the three role credentials above. The member-scoped migration adds per-member PIN credentials and row-level access; after applying it, President devices must sync each member and set a personal PIN before that member can sign in. Optional environment fallbacks remain available for a custom group:
    ```bash
    supabase secrets set SHG_JOIN_CODE=123456 SHG_DATABASE_GROUP_ID=1 SHG_JOIN_PIN=<private-6-to-12-digit-pin>
    ```
@@ -131,7 +132,7 @@ Authenticated web builds (`npm run build:authenticated`) and Android release bui
 4. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 5. For mobile development, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile/.env`. The root `.env` is not uploaded to EAS/GitHub Actions, and unprefixed `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` values are not automatically used by mobile builds. Add the public values to EAS `preview` and `production` environments, and as repository Actions **variables** with those exact `EXPO_PUBLIC_...` names; the GitHub APK workflow stops if either is missing.
 
-Only the anon/publishable key is shipped to clients. Supabase Auth sessions, RLS on `sync_records`, and Realtime policies enforce group access. Keep the service-role key server-side in Supabase's secret store. The group PIN and role passwords are stored only as salted SHA-256 hashes, and the financial key is issued to privileged roles by the `join-group` function after verification. Each device joins with the same SHG ID/PIN, then syncs local changes and receives other devices' changes from the shared Supabase database.
+Only the anon/publishable key is shipped to clients. Supabase Auth sessions and RLS enforce group and member access; normal members receive their own financial records and a separate names-only roster, while President, Treasurer, and Sachiv retain group financial access. Only the President can add or remove members. Keep the service-role key server-side in Supabase's secret store. The group PIN, role passwords, and member PINs are stored only as salted SHA-256 hashes, and the financial key is issued only to privileged roles by the `join-group` function after verification.
 
 ---
 

@@ -14,7 +14,8 @@ import * as Sharing from 'expo-sharing';
 import { useTranslation } from 'react-i18next';
 import { FileText, Download } from 'lucide-react-native';
 import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified } from '../services/db';
-import { calculateGroupCreditScore } from '../services/score';
+import { calculateGroupCreditScore, calculateMemberCreditScore } from '../services/score';
+import { getMemberAccessContext } from '../services/memberIdentity';
 import { subscribeMobileSyncChanges } from '../services/sync';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
@@ -79,27 +80,46 @@ export default function ReportsScreen() {
   const [generating, setGenerating] = useState(false);
   const [data, setData] = useState({ members: [], loans: [], meetings: [] });
   const [scoreData, setScoreData] = useState(null);
+  const [access, setAccess] = useState({ isMember: false, selfMember: null });
 
   const loadData = useCallback(async () => {
     try {
       const db = await getDatabase();
-      const members = await db.getAllAsync(
-        'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+      const context = await getMemberAccessContext(GROUP_ID);
+      setAccess(context);
+      const allMembers = await db.getAllAsync(
+        'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
         [GROUP_ID]
       );
-      const savings = await db.getAllAsync('SELECT * FROM savings;');
-      const attendance = await db.getAllAsync('SELECT * FROM attendance;');
-      const repayments = await db.getAllAsync('SELECT * FROM repayments;');
-      const loans = await getLoansWithRemaining(GROUP_ID);
+      // Normal members never receive other people's rows. Their score uses
+      // only their own savings, attendance, and loans.
+      const members = context.isMember
+        ? allMembers.filter((member) => Number(member.id) === Number(context.selfMemberId))
+        : allMembers;
+      const allSavings = await db.getAllAsync('SELECT * FROM savings;');
+      const allAttendance = await db.getAllAsync('SELECT * FROM attendance;');
+      const ownMemberId = Number(context.selfMemberId);
+      const savings = context.isMember
+        ? allSavings.filter((entry) => Number(entry.member_id) === ownMemberId)
+        : allSavings;
+      const attendance = context.isMember
+        ? allAttendance.filter((entry) => Number(entry.member_id) === ownMemberId)
+        : allAttendance;
+      const allLoans = await getLoansWithRemaining(GROUP_ID);
+      const loans = context.isMember
+        ? allLoans.filter((loan) => Number(loan.member_id) === ownMemberId)
+        : allLoans;
       const meetings = await db.getAllAsync(
         'SELECT * FROM meetings WHERE group_id = ? ORDER BY meeting_number DESC;',
         [GROUP_ID]
       );
       const memberIds = new Set(members.map((m) => Number(m.id)));
       const meetingIds = new Set(meetings.map((m) => Number(m.id)));
-      const groupAttendance = attendance.filter(
-        (entry) => memberIds.has(Number(entry.member_id)) || meetingIds.has(Number(entry.meeting_id))
-      );
+      const groupAttendance = context.isMember
+        ? attendance.filter((entry) => Number(entry.member_id) === ownMemberId)
+        : attendance.filter(
+            (entry) => memberIds.has(Number(entry.member_id)) || meetingIds.has(Number(entry.meeting_id))
+          );
       const groupSavings = savings.filter((entry) => memberIds.has(Number(entry.member_id)));
       const savingsByMember = {};
       groupSavings
@@ -123,25 +143,36 @@ export default function ReportsScreen() {
         loans,
         meetings
       });
-      setScoreData(calculateGroupCreditScore({
-        members,
-        meetings: meetings.map((meeting) => ({
+      const scoreMeetings = meetings.map((meeting) => ({
           ...meeting,
           locked: meeting.status === 'locked'
-        })),
-        attendance: groupAttendance.map((entry) => ({
+        }));
+      const scoreAttendance = groupAttendance.map((entry) => ({
           ...entry,
           status: entry.status || 'present'
-        })),
-        savings: groupSavings.map((entry) => ({
+        }));
+      const scoreSavings = groupSavings.map((entry) => ({
           ...entry,
           reversed: Boolean(entry.reversed)
-        })),
-        loans,
-        repayments: repayments.filter(
-          (entry) => memberIds.has(Number(entry.member_id)) || loans.some((loan) => Number(loan.id) === Number(entry.loan_id))
-        )
-      }));
+        }));
+      const scoreLoans = loans.filter(
+        (loan) => memberIds.has(Number(loan.member_id))
+      );
+      setScoreData(context.isMember
+        ? calculateMemberCreditScore({
+            member: context.selfMember,
+            meetings: scoreMeetings,
+            attendance: scoreAttendance,
+            savings: scoreSavings,
+            loans: scoreLoans
+          })
+        : calculateGroupCreditScore({
+            members,
+            meetings: scoreMeetings,
+            attendance: scoreAttendance,
+            savings: scoreSavings,
+            loans: scoreLoans
+          }));
     } catch (e) {
       console.warn('Reports load error:', e);
     } finally {
@@ -154,32 +185,51 @@ export default function ReportsScreen() {
   }, [loadData]));
   useEffect(() => subscribeMobileSyncChanges(loadData), [loadData]);
 
-  const reportDefinitions = [
-    {
-      id: 'passbook',
-      title: t('reports.passbook'),
-      desc: t('reports.cash_book_desc'),
-      badge: t('reports.offline_db_badge')
-    },
-    {
-      id: 'ledger',
-      title: t('reports.cash_book'),
-      desc: t('reports.cash_book_desc'),
-      badge: t('reports.bank_scan_badge')
-    },
-    {
-      id: 'loans',
-      title: t('reports.loan_register'),
-      desc: t('reports.loan_reg_desc'),
-      badge: t('reports.loan_register')
-    },
-    {
-      id: 'attendance',
-      title: t('reports.attendance_register'),
-      desc: t('reports.att_reg_desc'),
-      badge: t('reports.attendance_register')
-    }
-  ];
+  // Normal members can only download their own statement; group-wide registers
+  // stay with the President, Treasurer, and Sachiv.
+  const reportDefinitions = access.isMember
+    ? [
+        {
+          id: 'passbook',
+          title: t('reports.my_passbook', { defaultValue: 'My passbook' }),
+          desc: t('reports.my_passbook_desc', {
+            defaultValue: 'Your own savings, loan balance, and CKYC status only.'
+          }),
+          badge: t('reports.offline_db_badge')
+        },
+        {
+          id: 'loans',
+          title: t('reports.my_loans', { defaultValue: 'My loans' }),
+          desc: t('reports.my_loans_desc', { defaultValue: 'Your own loan register only.' }),
+          badge: t('reports.loan_register')
+        }
+      ]
+    : [
+        {
+          id: 'passbook',
+          title: t('reports.passbook'),
+          desc: t('reports.cash_book_desc'),
+          badge: t('reports.offline_db_badge')
+        },
+        {
+          id: 'ledger',
+          title: t('reports.cash_book'),
+          desc: t('reports.cash_book_desc'),
+          badge: t('reports.bank_scan_badge')
+        },
+        {
+          id: 'loans',
+          title: t('reports.loan_register'),
+          desc: t('reports.loan_reg_desc'),
+          badge: t('reports.loan_register')
+        },
+        {
+          id: 'attendance',
+          title: t('reports.attendance_register'),
+          desc: t('reports.att_reg_desc'),
+          badge: t('reports.attendance_register')
+        }
+      ];
 
   const generatePdf = async (definition) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);

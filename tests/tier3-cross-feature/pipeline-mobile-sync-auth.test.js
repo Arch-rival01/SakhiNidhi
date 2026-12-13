@@ -16,6 +16,7 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
     setMobileLocalDemoMode(false);
     db = await getDatabase();
     await setAppSetting('sync_group_id', '1');
+    await setAppSetting('member_role', 'treasurer');
   });
 
   it('keeps local demo changes off Supabase', async () => {
@@ -45,8 +46,11 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
   it('verifies a generated magic link using only its token hash and type', async () => {
     supabaseMockState.joinError = null;
     supabaseMockState.joinResult = {
-      email: 'shg-1@sakhinidhi.invalid',
+      email: 'shg-1-treasurer@sakhinidhi.invalid',
       tokenHash: 'generated-token-hash',
+      role: 'treasurer',
+      financialKey: 'test-financial-key',
+      canViewFinancials: true,
       group: {
         id: 1,
         shgCode: '123456',
@@ -60,12 +64,45 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
       }
     };
 
-    await joinSharedGroup('123456', '654321');
+    await joinSharedGroup('123456', '654321', {
+      role: 'treasurer',
+      roleId: 'treasurer',
+      rolePassword: 'secret'
+    });
 
     expect(supabaseMockState.verifyOtpArgs).toEqual({
       token_hash: 'generated-token-hash',
       type: 'magiclink'
     });
+  });
+
+  it('requires a linked roster record when signing in as a normal member', async () => {
+    supabaseMockState.joinError = null;
+    supabaseMockState.joinResult = {
+      email: 'shg-1-member-abc@sakhinidhi.invalid',
+      tokenHash: 'member-token-hash',
+      role: 'member',
+      memberSyncId: null,
+      canViewFinancials: false,
+      financialKey: null,
+      group: {
+        id: 1,
+        shgCode: '123456',
+        name: 'Sakhi Group',
+        village: 'Ranchi',
+        meetingDay: 'Thursday',
+        weeklySaving: 100,
+        interestRate: 2,
+        lateFine: 10,
+        maxLoanMultiple: 3
+      }
+    };
+
+    await expect(joinSharedGroup('123456', '654321', {
+      role: 'member',
+      memberName: 'Sita Hansda',
+      memberPin: '112233'
+    })).rejects.toThrow('Member sign-in was not linked to a roster record.');
   });
 
   it('T3.MS.01 - Cloud sync writes group-scoped records through the authenticated Supabase client', async () => {

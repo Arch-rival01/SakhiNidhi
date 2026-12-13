@@ -43,7 +43,8 @@
     "hear_amount": "Hear Amount",
     "replay_confirmation": "Tap to Replay Sound",
     "language_selected": "Language changed to English",
-    "save_error": "Error saving data"
+    "save_error": "Error saving data",
+    "retry": "Retry"
   },
   "voice": {
     "assistant_title": "Voice Assistant",
@@ -81,7 +82,12 @@
     "save_member": "Save Member",
     "added_success": "{{name}} added to the group!",
     "name_required": "Please enter member name",
-    "total_count": "{{count}} Members"
+    "total_count": "{{count}} Members",
+    "president_only": "Only the President can add or remove members.",
+    "remove_title": "Remove member?",
+    "remove_confirm": "Remove {{name}} from the active member list? Their past savings, attendance, and loan history will be kept.",
+    "remove": "Remove",
+    "remove_member": "Remove member from group"
   },
   "onboarding": {
     "select_group_title": "Select Your Samiti",
@@ -136,6 +142,8 @@
     "credit_score_badge": "SHG Credit Score",
     "total_savings": "Total Savings",
     "loans_outstanding": "Loans Outstanding",
+    "my_savings": "My savings",
+    "my_loan_outstanding": "My loan",
     "weekly_meeting": "Weekly Meeting",
     "record_savings": "Record Savings",
     "new_loan_emi": "New Loan & EMI",
@@ -194,7 +202,9 @@
     "edit_saving_title": "Enter Custom Saving Amount",
     "custom_saving_hint": "Enter different saving amount for this member (₹)",
     "apply_saving": "Update Saving",
-    "member_saving_updated": "Saved ₹{{amount}} for {{name}}"
+    "member_saving_updated": "Saved ₹{{amount}} for {{name}}",
+    "my_history": "My attendance & savings",
+    "no_records": "No records yet."
   },
   "loans": {
     "new_loan": "Give New Loan",
@@ -240,7 +250,9 @@
     "schedule_estimate": "Repayment estimate",
     "first_installment": "First installment",
     "reducing_balance_hint": "Monthly interest on declining principal; estimate only.",
-    "enter_amount_hint": "Enter an amount within the savings limit and available group fund."
+    "enter_amount_hint": "Enter an amount within the savings limit and available group fund.",
+    "my_loans": "My loans",
+    "members_cannot_lend": "Only the President, Treasurer, or Sachiv can record a new loan."
   },
   "score": {
     "title": "SHG Credit Health (App Estimate)",
@@ -297,7 +309,11 @@
     "sync_success": "Cloud sync complete! All data is safe.",
     "sync_offline": "Offline safe (data saved on device)",
     "generating": "Generating PDF report...",
-    "no_data": "No records available yet."
+    "no_data": "No records available yet.",
+    "my_passbook": "My passbook",
+    "my_passbook_desc": "Your own savings, loan balance, and CKYC status only.",
+    "my_loans": "My loans",
+    "my_loans_desc": "Your own loan register only."
   },
   "download": {
     "heading": "Download SakhiNidhi Android APK",
@@ -432,7 +448,8 @@
     "verified_by_label": "Verified By",
     "verified_at_label": "Verified On",
     "strict_pending_note": "Upload Aadhaar, PAN/Form 60, Photo, Signature & check Sachiv declaration for verified status.",
-    "select_source_title": "Select Document Source"
+    "select_source_title": "Select Document Source",
+    "you": "You"
   },
   "permissions": {
     "prompt": "Enable speaker, microphone & camera for mobile",
@@ -468,7 +485,12 @@
     "chooseDifferentRole": "Choose a different role",
     "retrySync": "Retry sync",
     "demoHintTitle": "Demo login",
-    "demoRoles": "Role IDs & passwords"
+    "demoRoles": "Role IDs & passwords",
+    "selectYourName": "Which member are you?",
+    "selectYourNameHint": "Your device will show only your savings, loans, attendance, and credit score. Other members are listed by name only.",
+    "selectYourNamePrivacy": "Financial data (Aadhaar, bank account, CKYC) is visible only to the President, Treasurer, and Sachiv.",
+    "notOnRoster": "Your name is not in the group yet. Ask the President to add you, then tap Retry.",
+    "rosterError": "Could not load the member list. Ask your President to add you, then retry."
   },
   "narration": {
     "home": "SakhiNidhi Home Screen. Check total group fund balance and key activities.",

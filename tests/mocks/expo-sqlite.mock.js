@@ -346,6 +346,16 @@ export class MockSQLiteDatabase {
         const val = strippedCond.match(/^name\s*=\s*['"]([^'"]+)['"]$/i)[1];
         if (row.name !== val) return false;
       }
+      // COALESCE(<col>, <default>) = <val>
+      else if (strippedCond.match(/^coalesce\(\s*(\w+)\s*,\s*([^)]+)\)\s*=\s*(.+)$/i)) {
+        const m = strippedCond.match(/^coalesce\(\s*(\w+)\s*,\s*([^)]+)\)\s*=\s*(.+)$/i);
+        const col = m[1].toLowerCase();
+        const fallbackVal = parseSqlLiteral(m[2].trim());
+        const rawRhs = m[3].trim();
+        const target = rawRhs === '?' ? params[paramIdx++] : parseSqlLiteral(rawRhs);
+        const actual = row[col] !== undefined && row[col] !== null ? row[col] : fallbackVal;
+        if (actual !== target) return false;
+      }
       // Generic: <col> IS NULL / IS NOT NULL
       else if (strippedCond.match(/^(\w+)\s+is\s+null$/i)) {
         const col = strippedCond.match(/^(\w+)\s+is\s+null$/i)[1].toLowerCase();
@@ -521,6 +531,9 @@ export class MockSQLiteDatabase {
         const newRow = {};
         if (tableName !== 'app_settings') {
           newRow.synced = 0;
+        }
+        if (tableName === 'members') {
+          newRow.active = 1;
         }
 
         if (match[2]) {

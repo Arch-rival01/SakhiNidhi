@@ -22,6 +22,7 @@ import {
   getLoansWithRemaining,
   disburseLoan
 } from '../services/db';
+import { getMemberAccessContext } from '../services/memberIdentity';
 import { calculateMonthlyInterest, evaluateLoanEligibility, generateRepaymentSchedule } from '../services/finance';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
@@ -91,6 +92,7 @@ export default function LoansScreen() {
   const [maxLoanMultiple, setMaxLoanMultiple] = useState(3);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [access, setAccess] = useState({ isMember: false, isPresident: false, selfMember: null });
   const [form, setForm] = useState({
     memberId: null,
     principal: '',
@@ -100,8 +102,15 @@ export default function LoansScreen() {
 
   const loadLoans = useCallback(async () => {
     try {
+      const context = await getMemberAccessContext(GROUP_ID);
+      setAccess(context);
       const allLoans = await getLoansWithRemaining(GROUP_ID);
-      setLoans(allLoans);
+      // Normal members only ever see their own borrowings.
+      setLoans(
+        context.isMember
+          ? allLoans.filter((loan) => Number(loan.member_id) === Number(context.selfMemberId))
+          : allLoans
+      );
     } catch (e) {
       console.warn('Loans load error:', e);
     }
@@ -111,7 +120,7 @@ export default function LoansScreen() {
     try {
       const db = await getDatabase();
       const all = await db.getAllAsync(
-        'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+        'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
         [GROUP_ID]
       );
       const savingRows = await db.getAllAsync('SELECT member_id, amount FROM savings;');
@@ -186,6 +195,12 @@ export default function LoansScreen() {
   };
 
   const openForm = () => {
+    if (access.isMember) {
+      Alert.alert(t('loans.members_cannot_lend', {
+        defaultValue: 'Only the President, Treasurer, or Sachiv can record a new loan.'
+      }));
+      return;
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     resetForm();
     setShowForm(true);
@@ -233,8 +248,8 @@ export default function LoansScreen() {
       resetForm();
       await Promise.all([loadLoans(), loadFund()]);
       Alert.alert(t('loans.disburse_success'));
-    } catch (e) {
-      Alert.alert(t('loans.issue_error'));
+    } catch (error) {
+      Alert.alert(t('loans.issue_error'), error.message);
     } finally {
       setSaving(false);
     }
@@ -266,16 +281,26 @@ export default function LoansScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={{ flex: 1 }}>
-              <Text style={styles.title}>{t('loans.active_loans')}</Text>
+              <Text style={styles.title}>
+                {access.isMember
+                  ? t('loans.my_loans', { defaultValue: 'My loans' })
+                  : t('loans.active_loans')}
+              </Text>
               <Text style={styles.sub}>
-                {t('home.group_balance')}: ₹{fundBalance.toLocaleString('en-IN')}
+                {access.isMember
+                  ? `${t('loans.balance_principal')}: ₹${loans
+                      .reduce((sum, loan) => sum + (Number(loan.remaining_principal ?? loan.principal) || 0), 0)
+                      .toLocaleString('en-IN')}`
+                  : `${t('home.group_balance')}: ₹${fundBalance.toLocaleString('en-IN')}`}
               </Text>
             </View>
 
-            <TouchableOpacity style={styles.addBtn} onPress={openForm}>
-              <Plus size={16} color="#FFFFFF" strokeWidth={3} />
-              <Text style={styles.addBtnText}>{t('loans.new_loan')}</Text>
-            </TouchableOpacity>
+            {access.isMember ? null : (
+              <TouchableOpacity style={styles.addBtn} onPress={openForm}>
+                <Plus size={16} color="#FFFFFF" strokeWidth={3} />
+                <Text style={styles.addBtnText}>{t('loans.new_loan')}</Text>
+              </TouchableOpacity>
+            )}
           </View>
         }
         ListEmptyComponent={

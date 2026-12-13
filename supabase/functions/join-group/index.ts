@@ -38,6 +38,12 @@ function normalizeRole(value: unknown): Role {
   return PRIVILEGED_ROLES.includes(role) ? (role as Role) : 'member';
 }
 
+function memberIsActive(payload: Record<string, unknown> | null | undefined) {
+  const active = payload?.active;
+  return active == null
+    || (active !== false && active !== 0 && active !== '0' && active !== 'false');
+}
+
 async function sha256Hex(value: string) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
@@ -78,11 +84,15 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
   }
 
   let input: {
+    action?: unknown;
     shgCode?: unknown;
     pin?: unknown;
     role?: unknown;
     roleId?: unknown;
     rolePassword?: unknown;
+    memberName?: unknown;
+    memberPin?: unknown;
+    memberSyncId?: unknown;
   };
   try {
     input = await request.json();
@@ -126,6 +136,69 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
   if (!/^\d{6}$/.test(expectedCode)) {
     console.error('No valid 6-digit SHG code is configured.');
     return jsonResponse(503, { error: 'SHG access is not configured. Apply the latest database migration.' });
+  }
+
+  if (input.action === 'set_member_pin') {
+    const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const memberSyncId = typeof input.memberSyncId === 'string' ? input.memberSyncId.trim() : '';
+    const memberPin = typeof input.memberPin === 'string' ? input.memberPin : '';
+    if (!bearer || !memberSyncId || !/^\d{6,12}$/.test(memberPin)) {
+      return jsonResponse(400, { error: 'A member and a 6–12 digit PIN are required.' });
+    }
+
+    const { data: userData, error: userError } = await admin.auth.getUser(bearer);
+    if (userError || !userData.user) {
+      return jsonResponse(401, { error: 'President authorization is required.' });
+    }
+    const { data: membership, error: membershipLookupError } = await admin
+      .from('group_memberships')
+      .select('role')
+      .eq('user_id', userData.user.id)
+      .eq('group_id', groupId)
+      .maybeSingle();
+    if (membershipLookupError) {
+      console.error('Unable to verify member PIN administrator.', membershipLookupError.message);
+      return jsonResponse(503, { error: 'Unable to verify President access right now.' });
+    }
+    if (membership?.role !== 'president') {
+      return jsonResponse(403, { error: 'Only the President can set a member PIN.' });
+    }
+
+    const { data: memberRecord, error: memberError } = await admin
+      .from('sync_records')
+      .select('payload')
+      .eq('group_id', groupId)
+      .eq('table_name', 'members')
+      .eq('sync_id', memberSyncId)
+      .maybeSingle();
+    if (memberError) {
+      console.error('Unable to verify the member PIN target.', memberError.message);
+      return jsonResponse(503, { error: 'Unable to load this member right now.' });
+    }
+    if (!memberRecord || !memberIsActive(memberRecord.payload)) {
+      return jsonResponse(404, { error: 'Active member not found.' });
+    }
+
+    const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+    const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const { error: credentialError } = await admin
+      .from('member_credentials')
+      .upsert(
+        {
+          group_id: groupId,
+          member_sync_id: memberSyncId,
+          pin_salt: salt,
+          pin_hash: await sha256Hex(`${salt}${memberPin}`),
+          active: true,
+          updated_at: new Date().toISOString()
+        },
+        { onConflict: 'group_id,member_sync_id' }
+      );
+    if (credentialError) {
+      console.error('Unable to save member PIN credentials.', credentialError.message);
+      return jsonResponse(503, { error: 'Unable to save this member PIN right now.' });
+    }
+    return jsonResponse(200, { success: true });
   }
 
   const pinSalt = typeof group.pin_salt === 'string' ? group.pin_salt : '';
@@ -173,6 +246,57 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
   }
 
   const role = normalizeRole(input.role);
+  let memberSyncId: string | null = null;
+  if (role === 'member') {
+    const memberName = typeof input.memberName === 'string' ? input.memberName.trim() : '';
+    const memberPin = typeof input.memberPin === 'string' ? input.memberPin : '';
+    if (!memberName || !/^\d{6,12}$/.test(memberPin)) {
+      return jsonResponse(401, { error: 'Enter your member name and personal PIN.' });
+    }
+
+    const { data: memberRecords, error: memberRecordsError } = await admin
+      .from('sync_records')
+      .select('sync_id,payload')
+      .eq('group_id', groupId)
+      .eq('table_name', 'members')
+      .limit(2000);
+    if (memberRecordsError) {
+      console.error('Unable to load member sign-in records.', memberRecordsError.message);
+      return jsonResponse(503, { error: 'Unable to verify member access right now.' });
+    }
+    const candidates = (memberRecords || []).filter(
+      (record) =>
+        String(record.payload?.name || '').trim().toLowerCase() === memberName.toLowerCase()
+        && memberIsActive(record.payload)
+    );
+    if (candidates.length === 0) {
+      return jsonResponse(401, { error: 'Invalid member name or personal PIN.' });
+    }
+
+    const { data: credentials, error: credentialError } = await admin
+      .from('member_credentials')
+      .select('member_sync_id,pin_salt,pin_hash')
+      .eq('group_id', groupId)
+      .eq('active', true)
+      .in('member_sync_id', candidates.map((record) => record.sync_id));
+    if (credentialError) {
+      console.error('Unable to load member PIN credentials.', credentialError.message);
+      return jsonResponse(503, { error: 'Member sign-in is not configured. Ask the President to set your PIN.' });
+    }
+
+    const matches = [];
+    for (const credential of credentials || []) {
+      const submittedHash = await sha256Hex(`${credential.pin_salt}${memberPin}`);
+      if (constantTimeEqual(submittedHash, String(credential.pin_hash || '').toLowerCase())) {
+        matches.push(credential);
+      }
+    }
+    if (matches.length !== 1) {
+      return jsonResponse(401, { error: 'Invalid member name or personal PIN.' });
+    }
+    memberSyncId = matches[0].member_sync_id;
+  }
+
   if (role !== 'member') {
     const loginId = typeof input.roleId === 'string' ? input.roleId.trim() : '';
     const rolePassword = typeof input.rolePassword === 'string' ? input.rolePassword : '';
@@ -209,10 +333,12 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
     }
   }
 
-  // Use a distinct auth account per role so RLS can trust the membership role.
-  // All devices signing in with the same post share that post's capability set,
-  // while a normal member device never inherits a privileged membership.
-  const email = `shg-${groupId}-${role}@sakhinidhi.invalid`;
+  const memberAccountId = role === 'member'
+    ? (await sha256Hex(`${groupId}:${memberSyncId}`)).slice(0, 24)
+    : '';
+  const email = role === 'member'
+    ? `shg-${groupId}-member-${memberAccountId}@sakhinidhi.invalid`
+    : `shg-${groupId}-${role}@sakhinidhi.invalid`;
   let { data: linkData, error: linkError } = await admin.auth.admin.generateLink({
     type: 'magiclink',
     email
@@ -221,7 +347,7 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
     const { error: createError } = await admin.auth.admin.createUser({
       email,
       email_confirm: true,
-      user_metadata: { group_id: groupId }
+      user_metadata: { group_id: groupId, role, member_sync_id: memberSyncId }
     });
     if (createError && createError.code !== 'email_exists') {
       console.error('Unable to create the SHG auth account.', createError.message);
@@ -239,7 +365,7 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
   const { error: membershipError } = await admin
     .from('group_memberships')
     .upsert(
-      { user_id: linkData.user.id, group_id: groupId, role },
+      { user_id: linkData.user.id, group_id: groupId, role, member_sync_id: memberSyncId },
       { onConflict: 'user_id,group_id' }
     );
   if (membershipError) {
@@ -256,6 +382,7 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
     email,
     tokenHash: linkData.properties.hashed_token,
     role,
+    memberSyncId,
     canViewFinancials,
     financialKey: canViewFinancials ? financialKey : null,
     group: {

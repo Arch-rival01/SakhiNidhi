@@ -9,6 +9,12 @@ import {
 
 let dbInstance = null;
 
+// The founding demo members only belong to the offline local-demo build. In a
+// cloud-authenticated build the roster arrives from Supabase, so seeding it
+// locally would upload duplicate people on every fresh install.
+const LOCAL_DEMO_SEED = (typeof __DEV__ !== 'undefined' && __DEV__)
+  || process.env.EXPO_PUBLIC_LOCAL_DEMO_MODE === 'true';
+
 export async function getDatabase() {
   if (!dbInstance) {
     dbInstance = await SQLite.openDatabaseAsync('sakhinidhi.db');
@@ -222,7 +228,7 @@ async function initSchema(db) {
     `);
 
     // Seed 10 founding SHG tribal members
-    const membersList = [
+    const membersList = LOCAL_DEMO_SEED ? [
       ['सीता सोरेन', 'लीडर (अध्यक्ष)', '#165A3E', '9876543210'],
       ['पार्वती मुर्मू', 'सचिव', '#E8892B', '9876543211'],
       ['सुनीता हांसदा', 'कोषाध्यक्ष', '#2563EB', '9876543212'],
@@ -233,7 +239,7 @@ async function initSchema(db) {
       ['मीना मरांडी', 'सदस्य', '#0891B2', '9876543217'],
       ['आरती बेसरा', 'सदस्य', '#4F46E5', '9876543218'],
       ['रीता चौड़े', 'सदस्य', '#65A30D', '9876543219']
-    ];
+    ] : [];
 
     for (const [name, role, color, phone] of membersList) {
       await db.runAsync(`
@@ -242,11 +248,13 @@ async function initSchema(db) {
       `, [name, role, color, phone]);
     }
 
-    // Seed initial active loan
-    await db.runAsync(`
-      INSERT INTO loans (group_id, member_id, principal, interest_rate, tenure_months, disbursed_date, status)
-      VALUES (1, 3, 5000, 2.0, 4, date('now', '-30 days'), 'active');
-    `);
+    // Seed initial active loan only in the offline demo build.
+    if (LOCAL_DEMO_SEED) {
+      await db.runAsync(`
+        INSERT INTO loans (group_id, member_id, principal, interest_rate, tenure_months, disbursed_date, status)
+        VALUES (1, 3, 5000, 2.0, 4, date('now', '-30 days'), 'active');
+      `);
+    }
   }
 }
 
@@ -281,12 +289,16 @@ export async function setAppSetting(key, value) {
   return strVal;
 }
 
-export async function getMembers(groupId = 1) {
+export async function getMembers(groupId = 1, { includeInactive = false } = {}) {
   const db = await getDatabase();
+  const activeClause = includeInactive ? '' : ' AND active = 1';
   if (groupId !== null && groupId !== undefined) {
-    return await db.getAllAsync('SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;', [Number(groupId)]);
+    return await db.getAllAsync(
+      `SELECT * FROM members WHERE group_id = ?${activeClause} ORDER BY id ASC;`,
+      [Number(groupId)]
+    );
   }
-  return await db.getAllAsync('SELECT * FROM members ORDER BY id ASC;');
+  return await db.getAllAsync(`SELECT * FROM members WHERE 1 = 1${activeClause} ORDER BY id ASC;`);
 }
 
 export function isMemberStrictlyVerified(member) {
@@ -496,6 +508,39 @@ export async function updateMemberCkyc(memberId, ckycData = {}) {
   return updatedRows[0] || null;
 }
 
+/**
+ * Soft-removes a member from the active roster. The row is kept (and synced)
+ * with active = 0 so historical attendance, savings, and loan records still
+ * resolve their member reference. Only the President may call this from the UI.
+ */
+export async function removeMember(memberId) {
+  const id = Number(memberId);
+  if (!id) {
+    throw new Error('Valid memberId is required');
+  }
+  const db = await getDatabase();
+  const existingRows = await db.getAllAsync('SELECT * FROM members WHERE id = ?;', [id]);
+  const existing = existingRows[0];
+  if (!existing) {
+    throw new Error(`Member ${id} not found`);
+  }
+
+  const nowIso = new Date().toISOString();
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'UPDATE members SET active = 0, synced = 0 WHERE id = ?;',
+      [id]
+    );
+    await db.runAsync(
+      `INSERT INTO audit_log (group_id, action, table_name, record_id, details, timestamp, synced)
+       VALUES (?, 'REMOVE_MEMBER', 'members', ?, ?, ?, 0);`,
+      [existing.group_id || 1, id, JSON.stringify({ name: existing.name }), nowIso]
+    );
+  });
+
+  return { ...existing, active: 0 };
+}
+
 export async function getLoansWithRemaining(groupId = 1) {
   const db = await getDatabase();
   const loans = groupId !== null && groupId !== undefined
@@ -543,7 +588,10 @@ export async function getGroupSummary(groupId = 1) {
 
   const groupRows = await db.getAllAsync('SELECT * FROM groups WHERE id = ?;', [gId]);
   const group = groupRows[0] || null;
-  const members = await db.getAllAsync('SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;', [gId]);
+  const members = await db.getAllAsync(
+    'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
+    [gId]
+  );
   const loans = await db.getAllAsync('SELECT * FROM loans WHERE group_id = ?;', [gId]);
   const allSavings = await db.getAllAsync('SELECT * FROM savings;');
   const allRepayments = await db.getAllAsync('SELECT * FROM repayments;');

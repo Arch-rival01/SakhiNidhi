@@ -6,7 +6,8 @@ import {
   addMember,
   getDatabase,
   getMembers,
-  isMemberStrictlyVerified
+  isMemberStrictlyVerified,
+  removeMember
 } from '../../mobile/src/services/db.js';
 import { resetMockDatabase } from '../mocks/expo-sqlite.mock.js';
 
@@ -162,5 +163,18 @@ describe('Tier 1: Mobile SQLite Database Engine & Relational Schema', () => {
       signature_doc: 'file://signature.jpg'
     });
     expect(isMemberStrictlyVerified(stored)).toBe(true);
+  });
+
+  it('keeps a removed member out of the active roster while preserving the record', async () => {
+    const member = await addMember({ group_id: 1, name: 'Roster Removal Test' });
+
+    await removeMember(member.id);
+
+    expect(await getMembers(1)).not.toContainEqual(
+      expect.objectContaining({ id: member.id })
+    );
+    expect(await getMembers(1, { includeInactive: true })).toContainEqual(
+      expect.objectContaining({ id: member.id, active: 0 })
+    );
   });
 });

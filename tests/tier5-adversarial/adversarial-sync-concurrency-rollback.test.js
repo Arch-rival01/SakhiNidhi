@@ -85,6 +85,7 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
   describe('Offline Synchronization Network Failure & Conflict Resilience', () => {
     it('T5.SC.03 - Mobile sync gracefully handles Supabase network failures without marking records synced', async () => {
       await setAppSetting('sync_group_id', '1');
+      await setAppSetting('member_role', 'treasurer');
 
       // Seed 2 unsynced meetings
       const m1 = await sqliteDb.runAsync(`

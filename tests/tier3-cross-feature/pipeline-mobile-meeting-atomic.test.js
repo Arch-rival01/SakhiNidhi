@@ -1,5 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+vi.hoisted(() => {
+  process.env.EXPO_PUBLIC_LOCAL_DEMO_MODE = 'true';
+});
+
 vi.mock('expo-sqlite', () => import('../mocks/expo-sqlite.mock.js'));
 vi.mock('expo-av', () => import('../mocks/expo-av.mock.js'));
 

@@ -43,7 +43,8 @@
     "hear_amount": "ᱴᱟᱠᱟ ᱟᱸᱡᱚᱢ",
     "replay_confirmation": "ᱟᱲᱟᱝ ᱫᱚᱦᱲᱟ ᱟᱸᱡᱚᱢ",
     "language_selected": "ᱥᱟᱱᱛᱟᱲᱤ ᱯᱟᱹᱨᱥᱤ ᱵᱟᱪᱷᱟᱣ ᱮᱱᱟ",
-    "save_error": "ᱥᱟᱧᱪᱟᱣ ᱨᱮ ᱵᱷᱩᱞ"
+    "save_error": "ᱥᱟᱧᱪᱟᱣ ᱨᱮ ᱵᱷᱩᱞ",
+    "retry": "Retry"
   },
   "voice": {
     "assistant_title": "ᱨᱚᱲ ᱜᱚᱲᱚ",
@@ -81,7 +82,12 @@
     "save_member": "ᱥᱚᱦᱮᱫ ᱥᱟᱧᱪᱟᱣ",
     "added_success": "{{name}} ᱜᱟᱶᱛᱟ ᱨᱮ ᱥᱮᱞᱮᱫ ᱮᱱᱟ!",
     "name_required": "ᱫᱟᱭᱟᱠᱟᱛᱮ ᱥᱚᱦᱮᱫ ᱧᱩᱛᱩᱢ ᱚᱞ ᱢᱮ",
-    "total_count": "{{count}} ᱥᱚᱦᱮᱫ"
+    "total_count": "{{count}} ᱥᱚᱦᱮᱫ",
+    "president_only": "Only the President can add or remove members.",
+    "remove_title": "Remove member?",
+    "remove_confirm": "Remove {{name}} from the active member list? Their past savings, attendance, and loan history will be kept.",
+    "remove": "Remove",
+    "remove_member": "Remove member from group"
   },
   "onboarding": {
     "select_group_title": "ᱟᱢᱟᱜ ᱜᱟᱶᱛᱟ ᱵᱟᱪᱷᱟᱣ ᱢᱮ",
@@ -147,7 +153,9 @@
     "start_action": "ᱮᱦᱚᱵ",
     "view_deposits": "ᱡᱚᱢᱟ ᱧᱮᱞ",
     "emi_account": "ᱠᱤᱥᱛᱤ ᱠᱷᱟᱛᱟ",
-    "balance_speech": "ᱜᱟᱶᱛᱟ ᱨᱮᱱᱟᱜ ᱡᱚᱢᱟ ᱯᱩᱸᱡᱤ {{fundBalance}} ᱴᱟᱠᱟ ᱠᱟᱱᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ {{totalSavings}} ᱴᱟᱠᱟ ᱟᱨ ᱵᱟᱹᱠᱤ ᱨᱤᱬ {{loansOutstanding}} ᱴᱟᱠᱟ ᱾"
+    "balance_speech": "ᱜᱟᱶᱛᱟ ᱨᱮᱱᱟᱜ ᱡᱚᱢᱟ ᱯᱩᱸᱡᱤ {{fundBalance}} ᱴᱟᱠᱟ ᱠᱟᱱᱟ ᱾ ᱢᱩᱴᱷ ᱵᱟᱪᱟᱣ {{totalSavings}} ᱴᱟᱠᱟ ᱟᱨ ᱵᱟᱹᱠᱤ ᱨᱤᱬ {{loansOutstanding}} ᱴᱟᱠᱟ ᱾",
+    "my_savings": "My savings",
+    "my_loan_outstanding": "My loan"
   },
   "meeting": {
     "step_attendance": "ᱦᱟᱡᱤᱨᱤ",
@@ -194,7 +202,9 @@
     "edit_saving_title": "ᱵᱟᱪᱟᱣ ᱴᱟᱠᱟ ᱚᱞ ᱢᱮ",
     "custom_saving_hint": "ᱱᱩᱭ ᱥᱚᱦᱮᱫ ᱞᱟᱹᱜᱤᱫ ᱵᱷᱮᱜᱟᱨ ᱵᱟᱪᱟᱣ ᱴᱟᱠᱟ ᱚᱞ ᱢᱮ (₹)",
     "apply_saving": "ᱵᱟᱪᱟᱣ ᱥᱟᱧᱪᱟᱣ",
-    "member_saving_updated": "{{name}} ᱟᱜ ₹{{amount}} ᱵᱟᱪᱟᱣ ᱚᱞ ᱮᱱᱟ"
+    "member_saving_updated": "{{name}} ᱟᱜ ₹{{amount}} ᱵᱟᱪᱟᱣ ᱚᱞ ᱮᱱᱟ",
+    "my_history": "My attendance & savings",
+    "no_records": "No records yet."
   },
   "loans": {
     "new_loan": "ᱱᱟᱣᱟ ᱨᱤᱬ ᱮᱢ",
@@ -240,7 +250,9 @@
     "schedule_estimate": "Repayment estimate",
     "first_installment": "First installment",
     "reducing_balance_hint": "Monthly interest on declining principal; estimate only.",
-    "enter_amount_hint": "Enter an amount within the savings limit and available group fund."
+    "enter_amount_hint": "Enter an amount within the savings limit and available group fund.",
+    "my_loans": "My loans",
+    "members_cannot_lend": "Only the President, Treasurer, or Sachiv can record a new loan."
   },
   "score": {
     "title": "ᱜᱟᱶᱛᱟ ᱥᱠᱳᱨ",
@@ -297,7 +309,11 @@
     "sync_success": "ᱠᱞᱟᱣᱩᱰ ᱥᱤᱸᱠ ᱯᱩᱨᱟᱹᱣ ᱮᱱᱟ!",
     "sync_offline": "ᱚᱯᱷᱞᱟᱭᱤᱱ ᱡᱚᱛᱚᱱ (ᱯᱷᱳᱱ ᱨᱮ ᱥᱟᱧᱪᱟᱣ ᱢᱮᱱᱟᱜ-ᱟ)",
     "generating": "PDF ᱨᱤᱯᱳᱨᱴ ᱛᱮᱭᱟᱨᱚᱜ ᱠᱟᱱᱟ...",
-    "no_data": "ᱱᱤᱛᱚᱜ ᱪᱮᱫ ᱰᱮᱴᱟ ᱦᱚᱸ ᱵᱟᱹᱱᱩᱜ-ᱟ ᱾"
+    "no_data": "ᱱᱤᱛᱚᱜ ᱪᱮᱫ ᱰᱮᱴᱟ ᱦᱚᱸ ᱵᱟᱹᱱᱩᱜ-ᱟ ᱾",
+    "my_passbook": "My passbook",
+    "my_passbook_desc": "Your own savings, loan balance, and CKYC status only.",
+    "my_loans": "My loans",
+    "my_loans_desc": "Your own loan register only."
   },
   "download": {
     "heading": "ᱥᱟᱠᱷᱤᱱᱤᱫᱷᱤ Android APK ᱰᱟᱣᱩᱱᱞᱳᱰ",
@@ -432,7 +448,8 @@
       "pan": "Enter a valid 10-character PAN.",
       "account": "Account number must contain 6 to 18 digits.",
       "ifsc": "Enter a valid 11-character IFSC code."
-    }
+    },
+    "you": "You"
   },
   "permissions": {
     "prompt": "ᱢᱳᱵᱟᱭᱤᱞ ᱥᱯᱤᱠᱟᱨ, ᱢᱟᱭᱤᱠ ᱟᱨ ᱠᱮᱢᱮᱨᱟ ᱪᱟᱹᱞᱩ ᱢᱮ",
@@ -475,6 +492,11 @@
     "chooseDifferentRole": "Choose a different role",
     "retrySync": "Retry sync",
     "demoHintTitle": "Demo login",
-    "demoRoles": "Role IDs & passwords"
+    "demoRoles": "Role IDs & passwords",
+    "selectYourName": "Which member are you?",
+    "selectYourNameHint": "Your device will show only your savings, loans, attendance, and credit score. Other members are listed by name only.",
+    "selectYourNamePrivacy": "Financial data (Aadhaar, bank account, CKYC) is visible only to the President, Treasurer, and Sachiv.",
+    "notOnRoster": "Your name is not in the group yet. Ask the President to add you, then tap Retry.",
+    "rosterError": "Could not load the member list. Ask your President to add you, then retry."
   }
 }

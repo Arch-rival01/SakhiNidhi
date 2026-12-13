@@ -25,8 +25,13 @@ import {
   UserPlus,
   X
 } from 'lucide-react-native';
-import { getGroupSummary, addMember } from '../services/db';
-import { subscribeMobileSyncChanges, syncMobileWithCloud } from '../services/sync';
+import { getGroupSummary, addMember, getDatabase } from '../services/db';
+import {
+  setMemberAccessPin,
+  subscribeMobileSyncChanges,
+  syncMobileWithCloud
+} from '../services/sync';
+import { getMemberAccessContext } from '../services/memberIdentity';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 
@@ -35,13 +40,60 @@ const GROUP_ID = 1;
 export default function HomeScreen({ navigation }) {
   const { t } = useTranslation();
   const [balance, setBalance] = useState({ fund: 0, savings: 0, loans: 0, members: 0 });
+  const [access, setAccess] = useState({ isMember: false, isPresident: false, selfMember: null });
   const [refreshing, setRefreshing] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
   const [savingMember, setSavingMember] = useState(false);
-  const [memberForm, setMemberForm] = useState({ name: '', phone: '', village: '', address: '' });
+  const [memberForm, setMemberForm] = useState({
+    memberId: null,
+    name: '',
+    phone: '',
+    village: '',
+    address: '',
+    memberPin: ''
+  });
 
   const loadData = useCallback(async () => {
     try {
+      const context = await getMemberAccessContext(GROUP_ID);
+      setAccess(context);
+
+      if (context.isMember) {
+        // Normal members only see their own money figures, never group totals.
+        if (!context.selfMember) {
+          setBalance({ fund: 0, savings: 0, loans: 0, members: 0 });
+          return;
+        }
+        const db = await getDatabase();
+        const memberId = context.selfMember.id;
+        const savingRows = await db.getAllAsync(
+          'SELECT amount FROM savings WHERE member_id = ?;',
+          [memberId]
+        );
+        const loanRows = await db.getAllAsync(
+          'SELECT principal FROM loans WHERE member_id = ? AND status != ?;',
+          [memberId, 'cancelled']
+        );
+        const repaidRows = await db.getAllAsync(
+          'SELECT r.principal_paid FROM repayments r JOIN loans l ON l.id = r.loan_id WHERE l.member_id = ?;',
+          [memberId]
+        );
+        const savings = savingRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
+        const disbursed = loanRows.reduce((sum, row) => sum + (Number(row.principal) || 0), 0);
+        const repaid = repaidRows.reduce((sum, row) => sum + (Number(row.principal_paid) || 0), 0);
+        const memberRows = await db.getAllAsync(
+          'SELECT COUNT(*) AS count FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1;',
+          [GROUP_ID]
+        );
+        setBalance({
+          fund: savings,
+          savings,
+          loans: Math.max(0, disbursed - repaid),
+          members: Number(memberRows[0]?.count) || 0
+        });
+        return;
+      }
+
       const summary = await getGroupSummary(GROUP_ID);
       setBalance({
         fund: Number(summary.fundBalance) || 0,
@@ -84,37 +136,55 @@ export default function HomeScreen({ navigation }) {
   };
 
   const resetMemberForm = () => {
-    setMemberForm({ name: '', phone: '', village: '', address: '' });
+    setMemberForm({ memberId: null, name: '', phone: '', village: '', address: '', memberPin: '' });
   };
 
   const handleSaveMember = async () => {
+    if (!access.isPresident) {
+      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+      return;
+    }
     const name = memberForm.name.trim();
     if (!name) {
       Alert.alert(t('members.name_required'));
       return;
     }
+    if (!/^\d{6,12}$/.test(memberForm.memberPin)) {
+      Alert.alert(t('members.member_pin_required', {
+        defaultValue: 'Set a personal PIN with 6–12 digits for this member.'
+      }));
+      return;
+    }
     setSavingMember(true);
     try {
-      await addMember({
-        group_id: GROUP_ID,
-        name,
-        phone: memberForm.phone.trim() || null,
-        village: memberForm.village.trim() || null,
-        address: memberForm.address.trim() || null
-      });
+      let memberId = memberForm.memberId;
+      if (!memberId) {
+        const member = await addMember({
+          group_id: GROUP_ID,
+          name,
+          phone: memberForm.phone.trim() || null,
+          village: memberForm.village.trim() || null,
+          address: memberForm.address.trim() || null
+        });
+        memberId = member.id;
+        setMemberForm((previous) => ({ ...previous, memberId }));
+      }
+      await setMemberAccessPin(memberId, memberForm.memberPin);
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowAddMember(false);
       resetMemberForm();
       await loadData();
       Alert.alert(t('members.added_success', { name }));
     } catch (e) {
-      Alert.alert(t('common.save_error'));
+      Alert.alert(t('common.save_error'), e.message);
     } finally {
       setSavingMember(false);
     }
   };
 
-  const fundLabel = t('home.group_balance');
+  const fundLabel = access.isMember
+    ? t('home.my_savings', { defaultValue: 'My savings' })
+    : t('home.group_balance');
 
   return (
     <ScrollView
@@ -150,15 +220,29 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <View style={[styles.statDot, { backgroundColor: '#34D399' }]} />
-              <Text style={styles.statLabel}>{t('home.total_savings')}: </Text>
-              <Text style={styles.statValue}>₹{balance.savings.toLocaleString('en-IN')}</Text>
+              <Text style={styles.statLabel}>
+                {access.isMember
+                  ? `${t('home.my_loan_outstanding', { defaultValue: 'My loan' })}: `
+                  : `${t('home.total_savings')}: `}
+              </Text>
+              <Text style={styles.statValue}>
+                ₹{(access.isMember ? balance.loans : balance.savings).toLocaleString('en-IN')}
+              </Text>
             </View>
 
-            <View style={styles.statItem}>
-              <View style={[styles.statDot, { backgroundColor: '#FBBF24' }]} />
-              <Text style={styles.statLabel}>{t('home.loans_outstanding')}: </Text>
-              <Text style={[styles.statValue, { color: '#FCD34D' }]}>₹{balance.loans.toLocaleString('en-IN')}</Text>
-            </View>
+            {access.isMember ? (
+              <View style={styles.statItem}>
+                <View style={[styles.statDot, { backgroundColor: '#FBBF24' }]} />
+                <Text style={styles.statLabel}>{t('home.active_members')}: </Text>
+                <Text style={[styles.statValue, { color: '#FCD34D' }]}>{balance.members}</Text>
+              </View>
+            ) : (
+              <View style={styles.statItem}>
+                <View style={[styles.statDot, { backgroundColor: '#FBBF24' }]} />
+                <Text style={styles.statLabel}>{t('home.loans_outstanding')}: </Text>
+                <Text style={[styles.statValue, { color: '#FCD34D' }]}>₹{balance.loans.toLocaleString('en-IN')}</Text>
+              </View>
+            )}
           </View>
         </TouchableOpacity>
       </View>
@@ -248,26 +332,28 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* 4. Add Member CTA */}
-      <TouchableOpacity
-        activeOpacity={0.9}
-        onPress={() => {
-          Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-          setShowAddMember(true);
-        }}
-        style={styles.addMemberBanner}
-      >
-        <View style={styles.addMemberIconCircle}>
-          <UserPlus size={20} color="#165A3E" strokeWidth={2.5} />
-        </View>
-        <View style={styles.ckycTextCol}>
-          <Text style={styles.ckycTitle}>{t('members.add_member_btn')}</Text>
-          <Text style={styles.ckycSub}>
-            {t('home.active_members')}: {balance.members}
-          </Text>
-        </View>
-        <ArrowUpRight size={18} color="#165A3E" />
-      </TouchableOpacity>
+      {/* 4. Add Member CTA — President only */}
+      {access.isPresident ? (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => {
+            Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+            setShowAddMember(true);
+          }}
+          style={styles.addMemberBanner}
+        >
+          <View style={styles.addMemberIconCircle}>
+            <UserPlus size={20} color="#165A3E" strokeWidth={2.5} />
+          </View>
+          <View style={styles.ckycTextCol}>
+            <Text style={styles.ckycTitle}>{t('members.add_member_btn')}</Text>
+            <Text style={styles.ckycSub}>
+              {t('home.active_members')}: {balance.members}
+            </Text>
+          </View>
+          <ArrowUpRight size={18} color="#165A3E" />
+        </TouchableOpacity>
+      ) : null}
 
       {/* 5. CKYC Verification Banner */}
       <View>
@@ -311,6 +397,23 @@ export default function HomeScreen({ navigation }) {
               placeholder={t('members.name_placeholder')}
               placeholderTextColor="#94A3B8"
               autoFocus
+            />
+
+            <Text style={styles.inputLabel}>
+              {t('members.member_pin', { defaultValue: 'Personal member PIN (6–12 digits)' })}
+            </Text>
+            <TextInput
+              style={styles.input}
+              value={memberForm.memberPin}
+              onChangeText={(value) => setMemberForm((p) => ({
+                ...p,
+                memberPin: value.replace(/\D/g, '').slice(0, 12)
+              }))}
+              placeholder={t('members.member_pin_hint', { defaultValue: 'Give this PIN privately to the member' })}
+              placeholderTextColor="#94A3B8"
+              keyboardType="number-pad"
+              secureTextEntry
+              maxLength={12}
             />
 
             <Text style={styles.inputLabel}>{t('members.phone_label')}</Text>
