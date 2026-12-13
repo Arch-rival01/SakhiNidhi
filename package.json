@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build",
+    "build": "vite build --mode demo",
+    "build:authenticated": "vite build",
     "test": "vitest run",
     "cap:sync": "npm run build && npx cap sync android",
     "lint": "oxlint",
@@ -15,6 +16,7 @@
     "@capacitor/android": "^8.5.3",
     "@capacitor/app": "^8.1.2",
     "@capacitor/core": "^8.5.3",
+    "@supabase/supabase-js": "2.119.2",
     "canvas-confetti": "^1.9.4",
     "chart.js": "^4.6.1",
     "dexie": "^4.4.7",

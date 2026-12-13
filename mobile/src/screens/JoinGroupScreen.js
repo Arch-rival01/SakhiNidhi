@@ -7,7 +7,17 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
-import { ArrowRight, Check, LockKeyhole, ShieldCheck } from 'lucide-react-native';
+import {
+  ArrowRight,
+  Check,
+  Crown,
+  FileCheck2,
+  LockKeyhole,
+  ShieldCheck,
+  UserRound,
+  Users,
+  Wallet
+} from 'lucide-react-native';
 import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Text from '../components/LocalizedText';
@@ -18,13 +28,29 @@ import {
   joinSharedGroup,
   syncMobileWithCloud
 } from '../services/sync';
+import {
+  DEMO_ROLE_CREDENTIALS,
+  DEMO_SHG,
+  ROLE_OPTIONS,
+  isPrivilegedRole
+} from '../constants/demoAccess';
+
+const ROLE_ICONS = {
+  president: Crown,
+  treasurer: Wallet,
+  sachiv: FileCheck2,
+  member: Users
+};
 
 export default function JoinGroupScreen({ onJoined }) {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(1);
-  const [shgCode, setShgCode] = useState('123456');
-  const [pin, setPin] = useState('');
+  const [shgCode, setShgCode] = useState(DEMO_SHG.shgCode);
+  const [pin, setPin] = useState(DEMO_SHG.pin);
+  const [selectedRole, setSelectedRole] = useState(null);
+  const [roleId, setRoleId] = useState('');
+  const [rolePassword, setRolePassword] = useState('');
   const [authorizedGroup, setAuthorizedGroup] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -40,43 +66,83 @@ export default function JoinGroupScreen({ onJoined }) {
     }
   };
 
-  const handleJoin = async () => {
+  const handleCredentialsContinue = () => {
     if (loading) return;
     if (!/^\d{6}$/.test(shgCode)) {
       setError(t('groupJoin.invalidId', { defaultValue: 'Enter the 6-digit SHG ID.' }));
       return;
     }
-    if (!authorizedGroup && !/^\d{6,12}$/.test(pin)) {
+    if (!/^\d{6,12}$/.test(pin)) {
       setError(t('groupJoin.invalidPin', { defaultValue: 'Enter the group PIN (6–12 digits).' }));
       return;
     }
+    setError('');
+    setSelectedRole(null);
+    setStep(3);
+  };
+
+  const handleJoin = async (option = selectedRole) => {
+    if (loading) return;
+    const role = option?.role || 'member';
+    if (role !== 'member' && (!roleId.trim() || !rolePassword)) {
+      setError(t('groupJoin.roleCredentialsRequired', { defaultValue: 'Enter your role ID and password.' }));
+      return;
+    }
+    if (!authorizedGroup && !/^\d{6,12}$/.test(pin)) {
+      setError(t('groupJoin.invalidPin', { defaultValue: 'Enter the group PIN (6–12 digits).' }));
+      setStep(2);
+      return;
+    }
+
     setLoading(true);
     setError('');
+    let group = authorizedGroup;
+    let authorizationEstablished = Boolean(group);
     try {
-      const group = authorizedGroup || await joinSharedGroup(shgCode, pin);
+      group = group || await joinSharedGroup(shgCode, pin, {
+        role,
+        roleId,
+        rolePassword
+      });
+      authorizationEstablished = true;
       setAuthorizedGroup(group);
       const syncResult = await syncMobileWithCloud();
       if (!syncResult.success) {
-        if (syncResult.unauthorized) setAuthorizedGroup(null);
-        throw new Error(syncResult.error || 'Unable to sync group data.');
+        if (syncResult.unauthorized) {
+          setAuthorizedGroup(null);
+          setPin('');
+          try {
+            await clearSharedGroupAuthorization();
+          } catch (cleanupError) {
+            console.error('Unable to clear expired SHG authorization.', cleanupError);
+          }
+        }
+        setError(syncResult.error || 'Unable to sync group data.');
+        return;
       }
       onJoined(group);
     } catch (joinError) {
       console.warn('SHG join or initial sync failed.', joinError);
-      setAuthorizedGroup(null);
-      setPin('');
-      try {
-        await clearSharedGroupAuthorization();
-      } catch (cleanupError) {
-        console.error('Unable to clear failed SHG authorization.', cleanupError);
+      if (!authorizationEstablished) {
+        setAuthorizedGroup(null);
+        try {
+          await clearSharedGroupAuthorization();
+        } catch (cleanupError) {
+          console.error('Unable to clear failed SHG authorization.', cleanupError);
+        }
       }
-      setError(t('groupJoin.joinFailed', { defaultValue: 'Could not join this SHG. Check your connection and try again.' }));
+      const message = joinError?.message
+        || t('groupJoin.joinFailed', { defaultValue: 'Could not join this SHG. Check your connection and try again.' });
+      setError(authorizationEstablished ? `SHG joined, but sync failed: ${message}` : message);
     } finally {
       setLoading(false);
     }
   };
 
   const currentLanguage = normalizeLanguageCode(i18n.language);
+  const roleLabel = (option) => (
+    currentLanguage === 'hi' ? option.nativeLabel : option.label
+  );
 
   return (
     <View style={[styles.root, { paddingTop: Math.max(insets.top + 16, 32), paddingBottom: Math.max(insets.bottom + 16, 32) }]}>
@@ -92,7 +158,9 @@ export default function JoinGroupScreen({ onJoined }) {
           <Text style={styles.title}>
             {step === 1
               ? t('onboarding.select_lang_title', { defaultValue: 'Select your language' })
-              : t('groupJoin.title', { defaultValue: 'Join your SHG' })}
+              : step === 2
+                ? t('groupJoin.title', { defaultValue: 'Join your SHG' })
+                : t('groupJoin.chooseRole', { defaultValue: 'How are you entering?' })}
           </Text>
 
           {step === 1 ? (
@@ -116,7 +184,7 @@ export default function JoinGroupScreen({ onJoined }) {
                 );
               })}
             </View>
-          ) : (
+          ) : step === 2 ? (
             <>
               <Text style={styles.description}>
                 {t('groupJoin.description', { defaultValue: 'Enter your SHG ID and its private group PIN to connect this device to the shared account.' })}
@@ -141,7 +209,6 @@ export default function JoinGroupScreen({ onJoined }) {
                   keyboardType="number-pad"
                   secureTextEntry
                   maxLength={12}
-                  editable={!authorizedGroup}
                   style={styles.pinInput}
                 />
               </View>
@@ -151,18 +218,132 @@ export default function JoinGroupScreen({ onJoined }) {
                   {t('groupJoin.securityNote', { defaultValue: 'The SHG ID identifies the group; the PIN protects private member, CKYC, and account data. Do not share the PIN publicly.' })}
                 </Text>
               </View>
+              <View style={styles.demoBox}>
+                <Text style={styles.demoTitle}>{t('groupJoin.demoHintTitle', { defaultValue: 'Demo login' })}</Text>
+                <Text style={styles.demoLine}>SHG {DEMO_SHG.shgCode} · PIN {DEMO_SHG.pin}</Text>
+                {DEMO_ROLE_CREDENTIALS.map((credential) => (
+                  <Text key={credential.role} style={styles.demoLine}>
+                    {credential.label}: {credential.loginId} / {credential.password}
+                  </Text>
+                ))}
+              </View>
               {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
               <TouchableOpacity
-                onPress={handleJoin}
+                onPress={handleCredentialsContinue}
                 disabled={loading}
                 style={[styles.joinButton, loading && styles.disabled]}
               >
-                {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.joinText}>{t('groupJoin.join', { defaultValue: 'Join and sync' })}</Text>}
-                {!loading ? <ArrowRight size={19} color="#FFFFFF" /> : null}
+                <Text style={styles.joinText}>{t('groupJoin.continue', { defaultValue: 'Continue' })}</Text>
+                <ArrowRight size={19} color="#FFFFFF" />
               </TouchableOpacity>
               <TouchableOpacity onPress={() => setStep(1)} style={styles.backButton}>
                 <Text style={styles.backText}>{t('common.back', { defaultValue: 'Back' })}</Text>
               </TouchableOpacity>
+            </>
+          ) : (
+            <>
+              <Text style={styles.description}>
+                {t('groupJoin.roleDescription', { defaultValue: 'Choose the post you hold in this SHG. President, Treasurer, and Sachiv need their own private ID and password.' })}
+              </Text>
+
+              {!selectedRole || !isPrivilegedRole(selectedRole.role) ? (
+                <>
+                  <View style={styles.roleList}>
+                    {ROLE_OPTIONS.map((option) => {
+                      const Icon = ROLE_ICONS[option.role] || UserRound;
+                      return (
+                        <TouchableOpacity
+                          key={option.role}
+                          onPress={() => {
+                            if (option.role === 'member') {
+                              setSelectedRole(option);
+                              setRoleId('');
+                              setRolePassword('');
+                              setError('');
+                              handleJoin(option);
+                              return;
+                            }
+                            setSelectedRole(option);
+                            setRoleId(option.loginId || '');
+                            setRolePassword('');
+                            setError('');
+                          }}
+                          disabled={loading}
+                          accessibilityRole="button"
+                          style={[styles.roleOption, loading && styles.disabled]}
+                        >
+                          <View style={styles.roleIcon}>
+                            <Icon size={18} color={colors.primary} />
+                          </View>
+                          <View style={styles.roleCopy}>
+                            <Text style={styles.roleTitle}>{roleLabel(option)}</Text>
+                            <Text style={styles.roleDescription}>{option.description}</Text>
+                          </View>
+                          <ArrowRight size={17} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                  {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                  <TouchableOpacity onPress={() => setStep(2)} style={styles.backButton}>
+                    <Text style={styles.backText}>{t('common.back', { defaultValue: 'Back' })}</Text>
+                  </TouchableOpacity>
+                </>
+              ) : (
+                <>
+                  <View style={styles.roleBanner}>
+                    <Text style={styles.roleBannerText}>
+                      {t('groupJoin.enteringAs', { defaultValue: 'Entering as {{role}}', role: roleLabel(selectedRole) })}
+                    </Text>
+                  </View>
+                  <Text style={styles.label}>{t('groupJoin.roleId', { defaultValue: 'Role ID' })}</Text>
+                  <TextInput
+                    accessibilityLabel={t('groupJoin.roleId', { defaultValue: 'Role ID' })}
+                    value={roleId}
+                    onChangeText={setRoleId}
+                    autoCapitalize="characters"
+                    autoCorrect={false}
+                    editable={!loading}
+                    style={styles.input}
+                  />
+                  <Text style={styles.label}>{t('groupJoin.rolePassword', { defaultValue: 'Role password' })}</Text>
+                  <View style={styles.pinInputWrap}>
+                    <LockKeyhole size={18} color={colors.textMuted} />
+                    <TextInput
+                      accessibilityLabel={t('groupJoin.rolePassword', { defaultValue: 'Role password' })}
+                      value={rolePassword}
+                      onChangeText={setRolePassword}
+                      secureTextEntry
+                      autoCorrect={false}
+                      editable={!loading}
+                      style={styles.pinInput}
+                    />
+                  </View>
+                  {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
+                  <TouchableOpacity
+                    onPress={() => handleJoin(selectedRole)}
+                    disabled={loading}
+                    style={[styles.joinButton, loading && styles.disabled]}
+                  >
+                    {loading
+                      ? <ActivityIndicator color="#FFFFFF" />
+                      : <Text style={styles.joinText}>
+                        {t('groupJoin.enterAsRole', { defaultValue: 'Enter as {{role}}', role: roleLabel(selectedRole) })}
+                      </Text>}
+                    {!loading ? <ArrowRight size={19} color="#FFFFFF" /> : null}
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    onPress={() => {
+                      setSelectedRole(null);
+                      setRolePassword('');
+                      setError('');
+                    }}
+                    style={styles.backButton}
+                  >
+                    <Text style={styles.backText}>{t('groupJoin.chooseDifferentRole', { defaultValue: 'Choose a different role' })}</Text>
+                  </TouchableOpacity>
+                </>
+              )}
             </>
           )}
         </View>
@@ -188,11 +369,22 @@ const styles = StyleSheet.create({
   languageEnglish: { fontSize: 11, color: colors.textMuted, marginTop: 1 },
   description: { color: colors.textMuted, fontSize: 13, lineHeight: 20, marginBottom: 14 },
   label: { color: colors.text, fontSize: 13, fontWeight: '800', marginBottom: 6, marginTop: 8 },
-  input: { minHeight: 50, borderRadius: 13, borderWidth: 1.5, borderColor: '#CBD5E1', paddingHorizontal: 14, fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: 4 },
+  input: { minHeight: 50, borderRadius: 13, borderWidth: 1.5, borderColor: '#CBD5E1', paddingHorizontal: 14, fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: 2 },
   pinInputWrap: { minHeight: 50, borderRadius: 13, borderWidth: 1.5, borderColor: '#CBD5E1', paddingHorizontal: 13, flexDirection: 'row', alignItems: 'center', gap: 10 },
-  pinInput: { flex: 1, height: 48, fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: 4 },
+  pinInput: { flex: 1, height: 48, fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: 3 },
   securityNote: { backgroundColor: '#FFFBEB', borderRadius: 12, padding: 11, marginTop: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   securityText: { flex: 1, color: '#78350F', fontSize: 11, lineHeight: 17 },
+  demoBox: { backgroundColor: '#ECFDF5', borderRadius: 12, padding: 11, marginTop: 10, borderWidth: 1, borderColor: '#D1FAE5' },
+  demoTitle: { color: '#065F46', fontSize: 12, fontWeight: '900', marginBottom: 3 },
+  demoLine: { color: '#047857', fontSize: 11, lineHeight: 17, fontWeight: '700' },
+  roleList: { gap: 9 },
+  roleOption: { minHeight: 60, borderRadius: 15, borderWidth: 1.5, borderColor: '#E2E8F0', paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  roleIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySurface, alignItems: 'center', justifyContent: 'center' },
+  roleCopy: { flex: 1 },
+  roleTitle: { color: colors.text, fontSize: 14, fontWeight: '900' },
+  roleDescription: { color: colors.textMuted, fontSize: 11, lineHeight: 16, marginTop: 1 },
+  roleBanner: { backgroundColor: colors.primarySurface, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 4 },
+  roleBannerText: { color: colors.primary, fontSize: 13, fontWeight: '900' },
   error: { marginTop: 12, color: '#B91C1C', backgroundColor: '#FEF2F2', padding: 11, borderRadius: 10, fontSize: 12, fontWeight: '700' },
   joinButton: { minHeight: 50, borderRadius: 14, marginTop: 15, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8 },
   joinText: { color: '#FFFFFF', fontSize: 14, fontWeight: '900' },

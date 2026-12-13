@@ -2,6 +2,22 @@ import 'fake-indexeddb/auto';
 import { vi, beforeEach, afterEach } from 'vitest';
 import { resetMockDatabase } from './mocks/expo-sqlite.mock.js';
 import { clearMockStore } from './mocks/expo-secure-store.mock.js';
+import { resetSupabaseMock } from './mocks/supabase.mock.js';
+
+vi.stubEnv('VITE_SUPABASE_URL', 'https://test-project.supabase.co');
+vi.stubEnv('VITE_SUPABASE_ANON_KEY', 'test-anon-key');
+vi.stubEnv('EXPO_PUBLIC_SUPABASE_URL', 'https://test-project.supabase.co');
+vi.stubEnv('EXPO_PUBLIC_SUPABASE_ANON_KEY', 'test-anon-key');
+
+vi.mock('@supabase/supabase-js', async () => {
+  const mock = await import('./mocks/supabase.mock.js');
+  return { createClient: mock.createClient };
+});
+
+vi.mock('../mobile/src/services/supabase.js', async () => {
+  const mock = await import('./mocks/supabase.mock.js');
+  return { supabase: mock.createClient(), isSupabaseConfigured: true };
+});
 
 // 1. Polyfill window, document, and navigator for node environment if missing
 if (typeof globalThis.window === 'undefined') {
@@ -262,75 +278,8 @@ if (globalThis.window) {
 }
 
 // 10. Native Mobile Mocks (expo-sqlite, expo-secure-store, expo-av, expo-speech, react-native)
-vi.mock('expo-sqlite', async () => {
-  return await import('./mocks/expo-sqlite.mock.js');
-});
-
-vi.mock('expo-file-system', () => ({
-  EncodingType: { Base64: 'base64' },
-  readAsStringAsync: vi.fn()
-}));
-
-vi.mock('expo-secure-store', async () => {
-  return await import('./mocks/expo-secure-store.mock.js');
-});
-
-vi.mock('expo-av', async () => {
-  return await import('./mocks/expo-av.mock.js');
-});
-
-vi.mock('expo-speech', () => ({
-  speak: vi.fn(),
-  stop: vi.fn().mockResolvedValue(),
-  isSpeakingAsync: vi.fn().mockResolvedValue(false),
-  getAvailableVoicesAsync: vi.fn().mockResolvedValue([{ language: 'hi-IN', identifier: 'hi-in-x-hie-local' }])
-}));
-
-vi.mock('expo-haptics', () => ({
-  impactAsync: vi.fn().mockResolvedValue(),
-  notificationAsync: vi.fn().mockResolvedValue(),
-  selectionAsync: vi.fn().mockResolvedValue(),
-  ImpactFeedbackStyle: { Light: 'light', Medium: 'medium', Heavy: 'heavy' },
-  NotificationFeedbackType: { Success: 'success', Warning: 'warning', Error: 'error' }
-}));
-
-vi.mock('expo-image-picker', () => ({
-  requestCameraPermissionsAsync: vi.fn().mockResolvedValue({ status: 'granted' }),
-  requestMediaLibraryPermissionsAsync: vi.fn().mockResolvedValue({ status: 'granted' }),
-  launchCameraAsync: vi.fn().mockResolvedValue({ canceled: false, assets: [{ uri: 'file://mock-photo.jpg' }] }),
-  launchImageLibraryAsync: vi.fn().mockResolvedValue({ canceled: false, assets: [{ uri: 'file://mock-doc.jpg' }] })
-}));
-
-vi.mock('react-native', () => ({
-  Platform: {
-    OS: 'android',
-    select: (obj) => (obj.android !== undefined ? obj.android : obj.default)
-  },
-  ToastAndroid: {
-    show: vi.fn(),
-    SHORT: 0,
-    LONG: 1
-  },
-  Alert: {
-    alert: vi.fn((title, message, buttons) => {
-      // Auto-trigger confirmation callback if provided
-      if (buttons && buttons.length > 0) {
-        const confirmBtn = buttons.find(b => b.text?.includes('OK') || b.text?.includes('ठीक है') || b.text?.includes('स्वीकृत') || !b.style);
-        if (confirmBtn && typeof confirmBtn.onPress === 'function') {
-          confirmBtn.onPress();
-        }
-      }
-    })
-  },
-  StyleSheet: {
-    create: (styles) => styles
-  },
-  Text: 'Text',
-  View: 'View',
-  TouchableOpacity: 'TouchableOpacity',
-  ScrollView: 'ScrollView',
-  FlatList: 'FlatList'
-}));
+// Resolved through the test-mode aliases in vite.config.js so packages that
+// only exist under mobile/node_modules are still mocked.
 
 const cleanupAllState = () => {
   if (globalThis.localStorage && typeof globalThis.localStorage.clear === 'function') {
@@ -341,6 +290,7 @@ const cleanupAllState = () => {
   }
   resetMockDatabase();
   clearMockStore();
+  resetSupabaseMock();
 };
 
 beforeEach(() => {

@@ -6,7 +6,7 @@ Standalone, 100% offline-first native Android mobile application for SHG (Self H
 - **Framework**: React Native + Expo SDK 52
 - **Navigation**: Native Stack + Bottom Tabs with 60fps spring transitions (`react-native-reanimated`)
 - **Offline Database**: SQLite (`expo-sqlite`) with WAL mode. All records are saved locally on the device with `synced = 0`.
-- **Cloud Sync**: Communicates directly with our secure backend (`/api/sync`). **Zero Supabase credentials or database secrets exist inside the mobile application bundle.**
+- **Cloud Sync**: Uses `@supabase/supabase-js` directly with Supabase Auth, group-scoped Row Level Security (RLS), and Supabase Realtime. Only the public anon/publishable key is bundled; the service-role key and SHG PIN remain server-side.
 - **Hardware Integration**: Haptics (`expo-haptics`), speech narration (`expo-speech`), Android voice commands (`expo-speech-recognition`), camera document capture (`expo-image-picker`), and PDF export (`expo-print`, `expo-sharing`).
 
 ---
@@ -18,6 +18,14 @@ npm install
 npm start
 ```
 Expo Go can preview the JavaScript UI, but native voice commands require a development or release build with the speech-recognition plugin. A device speech service and microphone permission are required for voice input.
+
+Set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile/.env` for local development and in the EAS environment for release builds. The SHG ID/PIN check is handled by the `join-group` Supabase Edge Function; database sync then goes directly from the app to Supabase.
+
+Development builds (`__DEV__`) open the local demo. EAS `preview` and `production` releases, and APKs built by GitHub Actions, use authenticated cloud mode: members enter the SHG ID and shared PIN, then the app syncs with the group's shared Supabase records across devices. The app persists the authorized session on that device.
+
+Configure `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile/.env` for local builds and in the EAS `preview`/`production` environments for EAS releases. The root `.env` is not uploaded to EAS/GitHub Actions, and unprefixed `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` values are not automatically used by mobile builds. For the GitHub Actions APK workflow, add those exact names as repository Actions variables. The APK build fails early if either value is missing.
+
+Only the Supabase URL and publishable/anon key belong in client configuration (`EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY`). Never add `SUPABASE_SECRET_KEY` or signing/JWKS secrets to client-prefixed environment variables. Deploy the `join-group` Edge Function and apply the documented RLS migrations before distributing the APK.
 
 ---
 

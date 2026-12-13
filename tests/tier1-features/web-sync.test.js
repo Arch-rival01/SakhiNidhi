@@ -1,32 +1,18 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../../src/lib/db';
-import { syncNow, isSyncConfigured, subscribeSyncStatus } from '../../src/lib/sync';
+import { syncNow, isSyncConfigured, setLocalDemoMode, subscribeSyncStatus, authorizeGroup, clearGroupAuthorization, getFinancialAccess } from '../../src/lib/sync';
+import { supabaseMockState } from '../mocks/supabase.mock.js';
 
-const serverTime = '2026-12-06T00:00:00.000Z';
+const serverTime = '2026-12-09T00:00:00.000Z';
 
 function mockSyncFetch(records = []) {
-  const pushed = [];
-  globalThis.fetch = vi.fn(async (_url, options) => {
-    const body = JSON.parse(options.body);
-    if (body.action === 'push') {
-      pushed.push(...body.records);
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({ success: true, serverTime })
-      };
-    }
-    return {
-      ok: true,
-      status: 200,
-      json: async () => ({ success: true, records, serverTime })
-    };
-  });
-  return pushed;
+  supabaseMockState.records = records;
+  return supabaseMockState.pushed;
 }
 
 describe('Tier 1: Authenticated cross-device sync', () => {
   beforeEach(async () => {
+    setLocalDemoMode(false);
     await Promise.all([
       db.groups.clear(),
       db.members.clear(),
@@ -39,13 +25,97 @@ describe('Tier 1: Authenticated cross-device sync', () => {
       db.audit_log.clear()
     ]);
     vi.restoreAllMocks();
-    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
     localStorage.setItem('sakhinidhi_sync_group_id', '1');
     navigator.onLine = true;
   });
 
-  it('keeps the backend sync endpoint configured', () => {
+  it('uses the configured Supabase client for cloud sync', () => {
     expect(isSyncConfigured()).toBe(true);
+  });
+
+  it('sends role credentials to join-group and stores the financial key only for privileged roles', async () => {
+    supabaseMockState.joinResult = {
+      email: 'shg-1-treasurer@sakhinidhi.invalid',
+      tokenHash: 'role-token-hash',
+      role: 'treasurer',
+      financialKey: 'test-financial-key',
+      group: {
+        id: 1,
+        shgCode: '123456',
+        name: 'Sakhi Group',
+        village: 'Ranchi',
+        meetingDay: 'Thursday',
+        weeklySaving: 100,
+        interestRate: 2,
+        lateFine: 10,
+        maxLoanMultiple: 3
+      }
+    };
+
+    const group = await authorizeGroup('123456', '123456', {
+      role: 'treasurer',
+      roleId: 'TREAS-1002',
+      rolePassword: 'Treasurer@2026'
+    });
+
+    expect(supabaseMockState.invokeArgs).toMatchObject({
+      functionName: 'join-group',
+      options: {
+        body: {
+          shgCode: '123456',
+          pin: '123456',
+          role: 'treasurer',
+          roleId: 'TREAS-1002',
+          rolePassword: 'Treasurer@2026'
+        }
+      }
+    });
+    expect(group.role).toBe('treasurer');
+    expect(group.canViewFinancials).toBe(true);
+    expect(getFinancialAccess()).toMatchObject({
+      role: 'treasurer',
+      canViewFinancials: true,
+      financialKey: 'test-financial-key'
+    });
+
+    await clearGroupAuthorization();
+  });
+
+  it('never keeps a financial key when signing in as a normal member', async () => {
+    supabaseMockState.joinResult = {
+      email: 'shg-1-member@sakhinidhi.invalid',
+      tokenHash: 'member-token-hash',
+      role: 'member',
+      financialKey: null,
+      group: {
+        id: 1,
+        shgCode: '123456',
+        name: 'Sakhi Group',
+        village: 'Ranchi',
+        meetingDay: 'Thursday',
+        weeklySaving: 100,
+        interestRate: 2,
+        lateFine: 10,
+        maxLoanMultiple: 3
+      }
+    };
+
+    const group = await authorizeGroup('123456', '123456', { role: 'member' });
+    expect(supabaseMockState.invokeArgs.options.body).toEqual({
+      shgCode: '123456',
+      pin: '123456',
+      role: 'member'
+    });
+    expect(group.role).toBe('member');
+    expect(group.canViewFinancials).toBe(false);
+    expect(getFinancialAccess()).toMatchObject({
+      role: 'member',
+      canViewFinancials: false,
+      financialKey: null
+    });
+    expect(localStorage.getItem('sakhinidhi_financial_key')).toBeNull();
+
+    await clearGroupAuthorization();
   });
 
   it('blocks sync while offline and reports the offline state', async () => {
@@ -62,13 +132,26 @@ describe('Tier 1: Authenticated cross-device sync', () => {
     unsubscribe();
   });
 
+  it('keeps local demo changes off Supabase', async () => {
+    setLocalDemoMode(true);
+    try {
+      const result = await syncNow();
+      expect(result).toMatchObject({ success: false, demoMode: true });
+      expect(supabaseMockState.pushed).toHaveLength(0);
+    } finally {
+      setLocalDemoMode(false);
+    }
+  });
+
   it('pushes stable IDs and relationship references, then marks sent rows synced', async () => {
+    localStorage.setItem('sakhinidhi_authorized_role', 'treasurer');
     const groupId = await db.groups.add({
       name: 'Sakhi Group',
       village: 'Ranchi',
       weeklySaving: 100,
       synced: false
     });
+    localStorage.setItem('sakhinidhi_sync_group_id', String(groupId));
     const memberId = await db.members.add({
       groupId,
       name: 'Anita Devi',
@@ -89,12 +172,12 @@ describe('Tier 1: Authenticated cross-device sync', () => {
 
     expect(result.success).toBe(true);
     expect(result.syncedCount).toBe(4);
-    const member = pushed.find((record) => record.tableName === 'members');
-    const attendance = pushed.find((record) => record.tableName === 'attendance');
-    expect(member.syncId).toContain(':members:');
+    const member = pushed.find((record) => record.table_name === 'members');
+    const attendance = pushed.find((record) => record.table_name === 'attendance');
+    expect(member.sync_id).toContain(':members:');
     expect(member.refs.groupId).toBe('group:123456');
-    expect(attendance.refs.meetingId).toBe(pushed.find((record) => record.tableName === 'meetings').syncId);
-    expect(attendance.refs.memberId).toBe(member.syncId);
+    expect(attendance.refs.meetingId).toBe(pushed.find((record) => record.table_name === 'meetings').sync_id);
+    expect(attendance.refs.memberId).toBe(member.sync_id);
     expect((await db.members.get(memberId)).synced).toBe(true);
   });
 

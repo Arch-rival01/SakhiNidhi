@@ -1,52 +1,88 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
+vi.mock('../../mobile/src/services/supabase.js', async () => {
+  const mock = await import('../mocks/supabase.mock.js');
+  return { supabase: mock.createClient(), isSupabaseConfigured: true };
+});
+
 import { getDatabase, setAppSetting } from '../../mobile/src/services/db.js';
-import { saveSecret, deleteSecret } from '../../mobile/src/services/secureStorage.js';
-import { syncMobileWithCloud } from '../../mobile/src/services/sync.js';
+import { joinSharedGroup, setMobileLocalDemoMode, syncMobileWithCloud } from '../../mobile/src/services/sync.js';
+import { supabaseMockState } from '../mocks/supabase.mock.js';
 
 describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard', () => {
   let db;
 
   beforeEach(async () => {
+    setMobileLocalDemoMode(false);
     db = await getDatabase();
     await setAppSetting('sync_group_id', '1');
   });
 
-  it('T3.MS.01 - Auth token query prior to cloud sync includes Bearer authorization header', async () => {
-    const testJwt = 'mock.jwt.token.sakhi_sachiv_123';
-    await saveSecret('auth_token', testJwt);
+  it('keeps local demo changes off Supabase', async () => {
+    setMobileLocalDemoMode(true);
+    try {
+      const result = await syncMobileWithCloud();
+      expect(result).toMatchObject({ success: false, demoMode: true });
+      expect(supabaseMockState.pushed).toHaveLength(0);
+    } finally {
+      setMobileLocalDemoMode(false);
+    }
+  });
 
+  it('shows the Edge Function reason when SHG access is rejected', async () => {
+    supabaseMockState.joinError = {
+      message: 'Edge Function returned a non-2xx status code',
+      context: new Response(JSON.stringify({ error: 'Invalid SHG ID or group PIN.' }), {
+        status: 401,
+        headers: { 'Content-Type': 'application/json' }
+      })
+    };
+
+    await expect(joinSharedGroup('123456', '654321'))
+      .rejects.toThrow('Invalid SHG ID or group PIN.');
+  });
+
+  it('verifies a generated magic link using only its token hash and type', async () => {
+    supabaseMockState.joinError = null;
+    supabaseMockState.joinResult = {
+      email: 'shg-1@sakhinidhi.invalid',
+      tokenHash: 'generated-token-hash',
+      group: {
+        id: 1,
+        shgCode: '123456',
+        name: 'Sakhi Group',
+        village: 'Ranchi',
+        meetingDay: 'Thursday',
+        weeklySaving: 100,
+        interestRate: 2,
+        lateFine: 10,
+        maxLoanMultiple: 3
+      }
+    };
+
+    await joinSharedGroup('123456', '654321');
+
+    expect(supabaseMockState.verifyOtpArgs).toEqual({
+      token_hash: 'generated-token-hash',
+      type: 'magiclink'
+    });
+  });
+
+  it('T3.MS.01 - Cloud sync writes group-scoped records through the authenticated Supabase client', async () => {
     // Create an unsynced meeting
     await db.runAsync(`
       INSERT INTO meetings (group_id, meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
       VALUES (1, 2, '2026-11-24', 10, 1000, 0, 'locked', 0);
     `);
 
-    let capturedHeaders = null;
-    globalThis.fetch = vi.fn().mockImplementation(async (url, options) => {
-      capturedHeaders = options.headers;
-      const body = JSON.parse(options.body);
-      return {
-        ok: true,
-        status: 200,
-        json: async () => body.action === 'push'
-          ? { success: true, serverTime: new Date().toISOString() }
-          : { success: true, records: [], serverTime: new Date().toISOString() }
-      };
-    });
-
-    try {
-      const result = await syncMobileWithCloud();
-      expect(result.success).toBe(true);
-      expect(capturedHeaders).toBeDefined();
-      expect(capturedHeaders['Authorization']).toBe(`Bearer ${testJwt}`);
-    } finally {
-      vi.restoreAllMocks();
-    }
+    const result = await syncMobileWithCloud();
+    expect(result.success).toBe(true);
+    expect(supabaseMockState.pushed.some((record) => record.table_name === 'meetings')).toBe(true);
+    expect(supabaseMockState.pushed.every((record) => record.group_id === 1)).toBe(true);
   });
 
-  it('T3.MS.02 - Missing token halts cloud synchronization and preserves local records as unsynced', async () => {
-    await deleteSecret('auth_token');
+  it('T3.MS.02 - Missing Supabase session halts sync and preserves local records as unsynced', async () => {
+    supabaseMockState.session = null;
 
     await db.runAsync(`
       INSERT INTO meetings (group_id, meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
@@ -63,8 +99,6 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
   });
 
   it('T3.MS.03 - Selective sync ID tracking prevents in-flight race condition from marking untransmitted records', async () => {
-    await saveSecret('auth_token', 'mock.jwt.token.race_guard');
-
     // 1. Initial unsynced meeting #10
     const m1Res = await db.runAsync(`
       INSERT INTO meetings (group_id, meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
@@ -73,35 +107,21 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
     const transmittedId = m1Res.lastInsertRowId;
 
     let newOfflineId = null;
-    globalThis.fetch = vi.fn().mockImplementation(async (_url, options) => {
-      const body = JSON.parse(options.body);
-      if (body.action === 'push') {
-        const m2Res = await db.runAsync(`
-          INSERT INTO meetings (group_id, meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
-          VALUES (1, 11, '2026-11-17', 9, 900, 0, 'locked', 0);
-        `);
-        newOfflineId = m2Res.lastInsertRowId;
-      }
-      return {
-        ok: true,
-        status: 200,
-        json: async () => body.action === 'push'
-          ? { success: true, serverTime: new Date().toISOString() }
-          : { success: true, records: [], serverTime: new Date().toISOString() }
-      };
-    });
+    supabaseMockState.onPush = async () => {
+      const m2Res = await db.runAsync(`
+        INSERT INTO meetings (group_id, meeting_number, date, total_attendance, total_savings, total_repayments, status, synced)
+        VALUES (1, 11, '2026-11-17', 9, 900, 0, 'locked', 0);
+      `);
+      newOfflineId = m2Res.lastInsertRowId;
+    };
 
-    try {
-      const result = await syncMobileWithCloud();
-      expect(result.success).toBe(true);
+    const result = await syncMobileWithCloud();
+    expect(result.success).toBe(true);
 
-      const m10 = (await db.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [transmittedId]))[0];
-      const m11 = (await db.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [newOfflineId]))[0];
+    const m10 = (await db.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [transmittedId]))[0];
+    const m11 = (await db.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [newOfflineId]))[0];
 
-      expect(m10.synced).toBe(1); // Transmitted meeting marked synced
-      expect(m11.synced).toBe(0); // Concurrent offline meeting remains unsynced
-    } finally {
-      vi.restoreAllMocks();
-    }
+    expect(m10.synced).toBe(1); // Transmitted meeting marked synced
+    expect(m11.synced).toBe(0); // Concurrent offline meeting remains unsynced
   });
 });

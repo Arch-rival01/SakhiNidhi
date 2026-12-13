@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { db } from '../../src/lib/db';
 import { syncNow } from '../../src/lib/sync';
+import { supabaseMockState } from '../mocks/supabase.mock.js';
 
 describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () => {
   beforeEach(async () => {
@@ -15,7 +16,6 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
       db.audit_log.clear()
     ]);
     vi.restoreAllMocks();
-    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
     localStorage.setItem('sakhinidhi_sync_group_id', '1');
   });
 
@@ -70,41 +70,11 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
     // 4. Treasurer returns to village center where 4G cellular network connects
     navigator.onLine = true;
 
-    // Mock backend cloud proxy responding successfully to push and pull
-    let totalPushedRecords = 0;
-    globalThis.fetch = vi.fn().mockImplementation((url, opts) => {
-      if (opts && opts.body) {
-        try {
-          const body = JSON.parse(opts.body);
-          if (body.action === 'push') {
-            totalPushedRecords += body.records.length;
-            return Promise.resolve({
-              ok: true,
-              status: 200,
-              json: () => Promise.resolve({ success: true, count: body.records.length, serverTime: new Date().toISOString() })
-            });
-          }
-          if (body.action === 'pull') {
-            return Promise.resolve({
-              ok: true,
-              status: 200,
-              json: () => Promise.resolve({ records: [], serverTime: new Date().toISOString() })
-            });
-          }
-        } catch {}
-      }
-      return Promise.resolve({
-        ok: true,
-        status: 200,
-        json: () => Promise.resolve({ records: [], serverTime: new Date().toISOString() })
-      });
-    });
-
     // 5. Trigger Cloud Synchronization
     const onlineSyncResult = await syncNow();
     expect(onlineSyncResult.success).toBe(true);
     expect(onlineSyncResult.syncedCount).toBeGreaterThan(0);
-    expect(totalPushedRecords).toBeGreaterThan(0);
+    expect(supabaseMockState.pushed.length).toBeGreaterThan(0);
 
     // 6. Verify all local records are reconciled and marked synced: true
     const remainingUnsyncedMeetings = await db.meetings.filter(m => !m.synced).toArray();

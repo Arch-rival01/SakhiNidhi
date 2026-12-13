@@ -1,39 +1,13 @@
 /**
- * SakhiNidhi Secure Cloud Sync Engine
- * Seamless, automatic, 100% backend-driven offline-to-cloud synchronization.
- * Handles automatic bi-directional mapping between Dexie (camelCase) and Postgres (snake_case).
- * 
- * SECURITY ARCHITECTURE:
- * Supabase credentials remain server-only. Clients receive a short-lived,
- * group-scoped access token after presenting the SHG ID and shared PIN.
+ * Offline-first sync between Dexie and Supabase's group-scoped sync_records table.
  */
-
 import { db, subscribeDbChanges } from './db';
-
-function getSyncApiEndpoint() {
-  if (typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_BACKEND_URL) {
-    const custom = import.meta.env.VITE_BACKEND_URL.replace(/\/+$/, '');
-    return `${custom}/api/sync`;
-  }
-  if (typeof window !== 'undefined') {
-    const origin = window.location.origin;
-    // When running inside Android app or local origin, route directly to live Render backend
-    if (
-      origin.includes('localhost') ||
-      origin.startsWith('capacitor://') ||
-      origin.startsWith('file://') ||
-      origin.startsWith('http://localhost') ||
-      origin.startsWith('https://localhost')
-    ) {
-      return 'https://sakhinidhi-backend.onrender.com/api/sync';
-    }
-  }
-  return 'https://sakhinidhi-backend.onrender.com/api/sync';
-}
+import { isSupabaseConfigured, supabase } from './supabase';
+import { protectMemberPayload, unprotectMemberPayload } from './financeCrypto';
+import { normalizeRole } from './demoAccess';
 
 export function isSyncConfigured() {
-  // Backend sync API is always configured and secured server-side
-  return true;
+  return isSupabaseConfigured;
 }
 
 // Data Mappers: Dexie (camelCase) <-> Supabase (snake_case)
@@ -317,18 +291,32 @@ const tableMappers = {
 const SYNC_TABLES = ['groups', 'members', 'meetings', 'loans', 'attendance', 'savings', 'repayments', 'fines', 'audit_log'];
 const SYNC_ORDER = ['groups', 'members', 'meetings', 'loans', 'attendance', 'savings', 'repayments', 'fines', 'audit_log'];
 const GROUP_SYNC_ID = 'group:123456';
-const AUTH_TOKEN_KEY = 'sakhinidhi_sync_token';
 const GROUP_ID_KEY = 'sakhinidhi_sync_group_id';
 const CURSOR_PREFIX = 'sakhinidhi_sync_cursor:';
+const ROLE_STORAGE_KEY = 'sakhinidhi_authorized_role';
+const FINANCIAL_KEY_STORAGE_KEY = 'sakhinidhi_financial_key';
+const FINANCIAL_MEMBER_LOCAL_FIELDS = [
+  'aadhaarNumber',
+  'panNumber',
+  'accountNumber',
+  'ckycNumber',
+  'bankName',
+  'ifscCode',
+  'photoDoc',
+  'aadhaarDoc',
+  'panDoc',
+  'signatureDoc',
+  'bankPassbookDoc'
+];
+let financialAccess = { role: 'member', canViewFinancials: false, financialKey: null };
 let syncInFlight = null;
 let syncRequested = false;
 let autoSyncTimer = null;
 let autoSyncUnsubscribe = null;
 let localSyncTimer = null;
 let autoSyncRunning = false;
-let realtimeSocket = null;
-let realtimeReconnectTimer = null;
-let realtimeRetryDelay = 1000;
+let localDemoMode = false;
+let realtimeChannel = null;
 let realtimeConnected = false;
 const handleOffline = () => {
   currentSyncState = { ...currentSyncState, isOnline: false, status: 'offline' };
@@ -337,7 +325,7 @@ const handleOffline = () => {
 
 let syncStatusListeners = [];
 let currentSyncState = {
-  isConfigured: true,
+  isConfigured: isSupabaseConfigured,
   isOnline: typeof navigator !== 'undefined' ? navigator.onLine !== false : true,
   status: typeof navigator !== 'undefined' && navigator.onLine === false ? 'offline' : 'synced',
   lastSyncedAt: null,
@@ -377,19 +365,11 @@ function getDeviceId() {
   return deviceId;
 }
 
-function getAuthToken() {
-  return getStorage()?.getItem(AUTH_TOKEN_KEY) || null;
-}
-
 function getSelectedGroupId() {
   const storage = getStorage();
   const rawId = storage?.getItem(GROUP_ID_KEY) || storage?.getItem('sakhinidhi_selected_group_id');
   const groupId = Number(rawId);
   return Number.isSafeInteger(groupId) && groupId > 0 ? groupId : null;
-}
-
-function groupApiBase() {
-  return getSyncApiEndpoint().replace(/\/api\/sync\/?$/, '');
 }
 
 function setAutoSyncInterval(intervalMs) {
@@ -398,104 +378,154 @@ function setAutoSyncInterval(intervalMs) {
   autoSyncTimer = setInterval(() => syncNow(), intervalMs);
 }
 
-function scheduleRealtimeReconnect() {
-  if (!autoSyncRunning || realtimeReconnectTimer) return;
-  realtimeReconnectTimer = setTimeout(() => {
-    realtimeReconnectTimer = null;
-    connectRealtimeSocket();
-  }, realtimeRetryDelay);
-  realtimeRetryDelay = Math.min(realtimeRetryDelay * 2, 30000);
-}
-
-function connectRealtimeSocket() {
-  if (!autoSyncRunning || typeof window === 'undefined' || typeof window.WebSocket !== 'function') return;
-  if (
-    realtimeSocket &&
-    [window.WebSocket.CONNECTING, window.WebSocket.OPEN].includes(realtimeSocket.readyState)
-  ) return;
-  const token = getAuthToken();
-  if (!token) return;
-
-  try {
-    const url = new URL(`${groupApiBase()}/api/sync/realtime`);
-    url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
-    const socket = new window.WebSocket(url.toString());
-    realtimeSocket = socket;
-    socket.onopen = () => socket.send(JSON.stringify({ type: 'auth', token }));
-    socket.onmessage = (event) => {
-      let message;
-      try {
-        message = JSON.parse(event.data);
-      } catch {
-        return;
+function connectRealtimeSubscription() {
+  const groupId = getSelectedGroupId();
+  if (localDemoMode || !autoSyncRunning || !supabase || !groupId || realtimeChannel) return;
+  realtimeChannel = supabase
+    .channel(`sync-records-${groupId}`)
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'sync_records',
+      filter: `group_id=eq.${groupId}`
+    }, () => syncNow())
+    .subscribe((status, error) => {
+      realtimeConnected = status === 'SUBSCRIBED';
+      setAutoSyncInterval(realtimeConnected ? 30000 : 5000);
+      if (error || ['CHANNEL_ERROR', 'TIMED_OUT'].includes(status)) {
+        console.warn('Supabase Realtime is unavailable.', error?.message || status);
       }
-      if (message.type === 'authenticated') {
-        realtimeConnected = Boolean(message.realtime);
-        realtimeRetryDelay = 1000;
-        setAutoSyncInterval(realtimeConnected ? 30000 : 5000);
-        syncNow();
-      } else if (message.type === 'realtime_status') {
-        realtimeConnected = Boolean(message.available);
-        setAutoSyncInterval(realtimeConnected ? 30000 : 5000);
-      } else if (message.type === 'sync_records_changed') {
-        syncNow();
-      }
-    };
-    socket.onerror = () => socket.close();
-    socket.onclose = () => {
-      if (realtimeSocket === socket) realtimeSocket = null;
-      realtimeConnected = false;
-      setAutoSyncInterval(5000);
-      scheduleRealtimeReconnect();
-    };
-  } catch (error) {
-    console.warn('Unable to connect to SHG Realtime.', error);
-    scheduleRealtimeReconnect();
-  }
+    });
 }
 
 function handleOnline() {
   syncNow();
-  connectRealtimeSocket();
+  connectRealtimeSubscription();
 }
 
-export async function authorizeGroup(shgCode, pin) {
-  const response = await fetch(`${groupApiBase()}/api/groups/join`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ shgCode: String(shgCode).trim(), pin: String(pin) })
-  });
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok || !result.token || !result.group) {
-    throw new Error(result.error || 'Unable to join this SHG.');
-  }
+export function setLocalDemoMode(enabled) {
+  localDemoMode = Boolean(enabled);
+}
 
+function readFinancialAccessFromStorage() {
+  const storage = getStorage();
+  if (!storage) return financialAccess;
+  const role = normalizeRole(storage.getItem(ROLE_STORAGE_KEY));
+  const storedKey = storage.getItem(FINANCIAL_KEY_STORAGE_KEY) || null;
+  const financialKey = role === 'member' ? null : storedKey;
+  financialAccess = {
+    role,
+    canViewFinancials: role !== 'member' && Boolean(financialKey),
+    financialKey
+  };
+  return financialAccess;
+}
+
+export function getFinancialAccess() {
+  return readFinancialAccessFromStorage();
+}
+
+function saveFinancialAccess(role, financialKey) {
+  const normalizedRole = normalizeRole(role);
+  const key = normalizedRole === 'member' ? null : (financialKey || null);
+  financialAccess = {
+    role: normalizedRole,
+    canViewFinancials: normalizedRole !== 'member' && Boolean(key),
+    financialKey: key
+  };
+  const storage = getStorage();
+  if (storage) {
+    storage.setItem(ROLE_STORAGE_KEY, normalizedRole);
+    if (key) storage.setItem(FINANCIAL_KEY_STORAGE_KEY, key);
+    else storage.removeItem(FINANCIAL_KEY_STORAGE_KEY);
+  }
+  return financialAccess;
+}
+
+export async function authorizeGroup(shgCode, pin, roleOptions = {}) {
+  if (!supabase) {
+    throw new Error('Supabase is not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_ANON_KEY.');
+  }
+  const requestedRole = normalizeRole(roleOptions.role);
+  const body = {
+    shgCode: String(shgCode).trim(),
+    pin: String(pin),
+    role: requestedRole
+  };
+  if (requestedRole !== 'member') {
+    body.roleId = String(roleOptions.roleId || '').trim();
+    body.rolePassword = String(roleOptions.rolePassword || '');
+  }
+  const { data: result, error: joinError } = await supabase.functions.invoke('join-group', { body });
+  if (joinError) {
+    let message = joinError.message || 'Unable to join this SHG.';
+    const response = joinError.context;
+    if (response && typeof response.clone === 'function') {
+      try {
+        const errorBody = await response.clone().json();
+        if (typeof errorBody?.error === 'string') message = errorBody.error;
+      } catch {
+        // Keep the generic Supabase error message.
+      }
+    }
+    throw new Error(message);
+  }
+  if (!result?.email || !result?.tokenHash || !result?.group) {
+    throw new Error(result?.error || 'Unable to join this SHG.');
+  }
+  const { error: authError } = await supabase.auth.verifyOtp({
+    token_hash: result.tokenHash,
+    type: 'magiclink'
+  });
+  if (authError) throw new Error(authError.message || 'Unable to establish SHG access.');
+
+  const grantedRole = normalizeRole(result.role || requestedRole);
+  const access = saveFinancialAccess(grantedRole, result.financialKey);
   const group = {
     ...result.group,
+    role: grantedRole,
+    canViewFinancials: access.canViewFinancials,
     syncId: GROUP_SYNC_ID,
     synced: true,
     syncedAt: new Date().toISOString()
   };
+  setLocalDemoMode(false);
   await db.groups.put(group);
   const storage = getStorage();
-  storage?.setItem(AUTH_TOKEN_KEY, result.token);
   storage?.setItem(GROUP_ID_KEY, String(group.id));
   storage?.setItem('sakhinidhi_selected_group_id', String(group.id));
   return group;
 }
 
-export function clearGroupAuthorization() {
+export async function clearGroupAuthorization() {
+  setLocalDemoMode(false);
   const storage = getStorage();
-  if (!storage) return;
-  storage.removeItem(AUTH_TOKEN_KEY);
-  storage.removeItem(GROUP_ID_KEY);
-  storage.removeItem('sakhinidhi_selected_group_id');
+  storage?.removeItem('sakhinidhi_sync_token');
+  storage?.removeItem(GROUP_ID_KEY);
+  storage?.removeItem('sakhinidhi_selected_group_id');
+  storage?.removeItem(ROLE_STORAGE_KEY);
+  storage?.removeItem(FINANCIAL_KEY_STORAGE_KEY);
+  financialAccess = { role: 'member', canViewFinancials: false, financialKey: null };
+  if (supabase) {
+    const { error } = await supabase.auth.signOut({ scope: 'local' });
+    if (error) throw error;
+  }
 }
 
 export async function restoreAuthorizedGroup() {
   const groupId = getSelectedGroupId();
-  if (!getAuthToken() || !groupId) return null;
-  return (await db.groups.get(groupId)) || null;
+  if (!supabase || !groupId) return null;
+  const { data: { session }, error } = await supabase.auth.getSession();
+  if (error) throw error;
+  if (!session) return null;
+  const access = readFinancialAccessFromStorage();
+  const storedGroup = await db.groups.get(groupId);
+  if (!storedGroup) return null;
+  return {
+    ...storedGroup,
+    role: access.role,
+    canViewFinancials: access.canViewFinancials
+  };
 }
 
 function relationshipDefinitions(table) {
@@ -555,8 +585,16 @@ async function assignSyncIds(rows, groupId, deviceId) {
 }
 
 async function makeSyncRecord(table, row, idMaps, groupId) {
-  const payload = tableMappers[table].toRemote(row);
+  let payload = tableMappers[table].toRemote(row);
   delete payload.id;
+  if (table === 'members') {
+    const access = readFinancialAccessFromStorage();
+    payload = await protectMemberPayload(
+      payload,
+      access.canViewFinancials ? access.financialKey : null,
+      groupId
+    );
+  }
   const refs = {};
   for (const [field, [targetTable, localField]] of Object.entries(relationshipDefinitions(table))) {
     const localId = row[localField];
@@ -590,7 +628,15 @@ async function applyRemoteRecord(record, groupId) {
     existing.syncUpdatedAt >= record.updated_at
   ) return;
   if (existing && existing.synced === false) return;
-  const remoteRow = { ...record.payload, id: existing?.id || 0 };
+  const access = readFinancialAccessFromStorage();
+  const incomingPayload = table === 'members'
+    ? await unprotectMemberPayload(
+        record.payload || {},
+        access.canViewFinancials ? access.financialKey : null,
+        groupId
+      )
+    : record.payload;
+  const remoteRow = { ...incomingPayload, id: existing?.id || 0 };
   for (const [field, [targetTable, localField]] of Object.entries(relationshipDefinitions(table))) {
     if (!(field in (record.refs || {}))) continue;
     const remoteKey = localField.replace(/[A-Z]/g, (letter) => `_${letter.toLowerCase()}`);
@@ -608,6 +654,9 @@ async function applyRemoteRecord(record, groupId) {
 
   const mapped = tableMappers[table].toLocal(remoteRow);
   const { id: _sourceId, ...withoutId } = mapped;
+  if (table === 'members' && !access.canViewFinancials) {
+    for (const field of FINANCIAL_MEMBER_LOCAL_FIELDS) withoutId[field] = null;
+  }
   const next = {
     ...(existing || {}),
     ...withoutId,
@@ -619,10 +668,6 @@ async function applyRemoteRecord(record, groupId) {
   };
   if (existing) await db[table].put(next);
   else await db[table].add(next);
-}
-
-function authHeaders(token) {
-  return { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
 }
 
 function splitSyncBatches(records) {
@@ -648,6 +693,9 @@ function splitSyncBatches(records) {
 }
 
 export async function syncNow() {
+  if (localDemoMode) {
+    return { success: false, demoMode: true, reason: 'Cloud sync is disabled in local demo mode.' };
+  }
   if (syncInFlight) {
     syncRequested = true;
     return syncInFlight;
@@ -670,12 +718,21 @@ async function performSync() {
     return { success: false, reason: 'Device is offline' };
   }
 
-  const token = getAuthToken();
+  if (!supabase) {
+    currentSyncState = { ...currentSyncState, isConfigured: false, status: 'error' };
+    notifySyncState();
+    return { success: false, error: 'Supabase cloud sync is not configured.' };
+  }
+  const { data: { session }, error: sessionError } = await supabase.auth.getSession();
   const groupId = getSelectedGroupId();
-  if (!token || !groupId) {
+  if (sessionError || !session || !groupId) {
     currentSyncState = { ...currentSyncState, status: 'unauthorized' };
     notifySyncState();
-    return { success: false, reason: 'Join the SHG before syncing.' };
+    return {
+      success: false,
+      reason: sessionError?.message || 'Join the SHG before syncing.',
+      unauthorized: true
+    };
   }
 
   try {
@@ -683,56 +740,81 @@ async function performSync() {
     notifySyncState();
     const rows = await getGroupRows(groupId);
     const idMaps = await assignSyncIds(rows, groupId, getDeviceId());
+    const access = readFinancialAccessFromStorage();
     const pending = [];
     for (const table of SYNC_TABLES) {
       for (const row of rows[table]) {
+        // Normal members cannot write member records (they carry encrypted
+        // CKYC/Aadhaar/bank data). Their other tables still sync normally.
+        if (table === 'members' && access.role === 'member') continue;
         if (!row.synced) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
       }
     }
 
     let syncedCount = 0;
     for (const batch of splitSyncBatches(pending)) {
-      const response = await fetch(getSyncApiEndpoint(), {
-        method: 'POST',
-        headers: authHeaders(token),
-        body: JSON.stringify({ action: 'push', records: batch })
-      });
-      const result = await response.json().catch(() => ({}));
-      if (!response.ok) {
-        if (response.status === 401) {
-          clearGroupAuthorization();
+      const updatedAt = new Date().toISOString();
+      const rowsToUpsert = batch.map((record) => ({
+        group_id: groupId,
+        table_name: record.tableName,
+        sync_id: record.syncId,
+        payload: record.payload,
+        refs: record.refs,
+        updated_at: updatedAt
+      }));
+      const { data: pushedRows, error: pushError } = await supabase
+        .from('sync_records')
+        .upsert(rowsToUpsert, { onConflict: 'group_id,table_name,sync_id' })
+        .select('updated_at');
+      if (pushError) {
+        if ([401, 403].includes(pushError.status)) {
+          try {
+            await clearGroupAuthorization();
+          } catch (cleanupError) {
+            console.error('Unable to clear expired SHG authorization.', cleanupError);
+          }
           currentSyncState = { ...currentSyncState, status: 'unauthorized' };
           notifySyncState();
         }
-        throw new Error(result.error || `Sync push failed (${response.status}).`);
+        throw new Error(pushError.message || 'Sync push failed.');
       }
+      const syncedAt = pushedRows?.[0]?.updated_at || updatedAt;
       for (const record of batch) {
         const row = rows[record.tableName].find((item) => item.syncId === record.syncId);
-        if (row) await db[record.tableName].update(row.id, { synced: true, syncedAt: result.serverTime });
+        if (row) await db[record.tableName].update(row.id, { synced: true, syncedAt });
       }
       syncedCount += batch.length;
     }
 
     const cursor = getStorage()?.getItem(`${CURSOR_PREFIX}${groupId}`) || null;
-    const response = await fetch(getSyncApiEndpoint(), {
-      method: 'POST',
-      headers: authHeaders(token),
-      body: JSON.stringify({ action: 'pull', since: cursor })
-    });
-    const result = await response.json().catch(() => ({}));
-    if (!response.ok || !Array.isArray(result.records)) {
-      if (response.status === 401) {
-        clearGroupAuthorization();
+    let pullQuery = supabase
+      .from('sync_records')
+      .select('table_name,sync_id,payload,refs,updated_at')
+      .eq('group_id', groupId)
+      .order('updated_at', { ascending: true })
+      .limit(5000);
+    if (cursor) pullQuery = pullQuery.gte('updated_at', cursor);
+    const { data: records, error: pullError } = await pullQuery;
+    if (pullError) {
+      if ([401, 403].includes(pullError.status)) {
+        try {
+          await clearGroupAuthorization();
+        } catch (cleanupError) {
+          console.error('Unable to clear expired SHG authorization.', cleanupError);
+        }
         currentSyncState = { ...currentSyncState, status: 'unauthorized' };
         notifySyncState();
       }
-      throw new Error(result.error || `Sync pull failed (${response.status}).`);
+      throw new Error(pullError.message || 'Sync pull failed.');
     }
+    const { data: serverTime, error: timeError } = await supabase.rpc('sync_server_time');
+    if (timeError) throw new Error(timeError.message || 'Unable to get the sync cursor.');
     const order = new Map(SYNC_ORDER.map((table, index) => [table, index]));
-    result.records.sort((a, b) => (order.get(a.table_name) ?? 99) - (order.get(b.table_name) ?? 99));
-    for (const record of result.records) await applyRemoteRecord(record, groupId);
+    const syncRecords = records || [];
+    syncRecords.sort((a, b) => (order.get(a.table_name) ?? 99) - (order.get(b.table_name) ?? 99));
+    for (const record of syncRecords) await applyRemoteRecord(record, groupId);
 
-    if (result.serverTime) getStorage()?.setItem(`${CURSOR_PREFIX}${groupId}`, result.serverTime);
+    if (serverTime) getStorage()?.setItem(`${CURSOR_PREFIX}${groupId}`, serverTime);
 
     currentSyncState = {
       ...currentSyncState,
@@ -741,7 +823,7 @@ async function performSync() {
       pendingCount: 0
     };
     notifySyncState();
-    return { success: true, syncedCount, receivedCount: result.records.length };
+    return { success: true, syncedCount, receivedCount: syncRecords.length };
   } catch (err) {
     const unauthorized = currentSyncState.status === 'unauthorized';
     currentSyncState = { ...currentSyncState, status: unauthorized ? 'unauthorized' : 'error', lastError: err.message };
@@ -752,10 +834,11 @@ async function performSync() {
 
 export function startAutoSync() {
   stopAutoSync();
+  if (localDemoMode) return;
   autoSyncRunning = true;
   syncNow();
   setAutoSyncInterval(5000);
-  connectRealtimeSocket();
+  connectRealtimeSubscription();
   autoSyncUnsubscribe = subscribeDbChanges(() => {
     if (localSyncTimer) clearTimeout(localSyncTimer);
     localSyncTimer = setTimeout(() => syncNow(), 500);
@@ -767,12 +850,10 @@ export function startAutoSync() {
 export function stopAutoSync() {
   autoSyncRunning = false;
   if (autoSyncTimer) clearInterval(autoSyncTimer);
-  if (realtimeReconnectTimer) clearTimeout(realtimeReconnectTimer);
   if (autoSyncUnsubscribe) autoSyncUnsubscribe();
   if (localSyncTimer) clearTimeout(localSyncTimer);
-  realtimeSocket?.close(1000, 'Sync stopped.');
-  realtimeSocket = null;
-  realtimeReconnectTimer = null;
+  if (realtimeChannel && supabase) supabase.removeChannel(realtimeChannel);
+  realtimeChannel = null;
   realtimeConnected = false;
   autoSyncTimer = null;
   autoSyncUnsubscribe = null;

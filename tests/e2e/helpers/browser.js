@@ -381,10 +381,7 @@ export async function createAppPage(browser, options = {}) {
     }
 
     const isLocalApp = url.startsWith(APP_ORIGIN);
-    const isSyncBackend =
-      url.includes('/api/sync') ||
-      url.includes('sakhinidhi-backend.onrender.com') ||
-      url.includes('supabase.co');
+    const isSyncBackend = url.includes('supabase.co');
 
     if (isSyncBackend) {
       syncRequests.push({ method, url });

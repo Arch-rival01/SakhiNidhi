@@ -1,13 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 
-vi.mock('expo-sqlite', () => import('../mocks/expo-sqlite.mock.js'));
-vi.mock('expo-secure-store', () => import('../mocks/expo-secure-store.mock.js'));
-
 import { getDatabase, setAppSetting } from '../../mobile/src/services/db.js';
-import { saveSecret } from '../../mobile/src/services/secureStorage.js';
 import { syncMobileWithCloud } from '../../mobile/src/services/sync.js';
 import { db as dexieDb } from '../../src/lib/db.js';
 import { syncNow } from '../../src/lib/sync.js';
+import { supabaseMockState } from '../mocks/supabase.mock.js';
 
 describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', () => {
   let sqliteDb;
@@ -15,7 +12,6 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
   beforeEach(async () => {
     sqliteDb = await getDatabase();
     vi.restoreAllMocks();
-    localStorage.setItem('sakhinidhi_sync_token', 'test-group-token');
     localStorage.setItem('sakhinidhi_sync_group_id', '1');
   });
 
@@ -87,8 +83,7 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
   });
 
   describe('Offline Synchronization Network Failure & Conflict Resilience', () => {
-    it('T5.SC.03 - Mobile sync gracefully handles simulated HTTP 500 / network drop without marking records as synced', async () => {
-      await saveSecret('auth_token', 'valid.token.for.stress.test');
+    it('T5.SC.03 - Mobile sync gracefully handles Supabase network failures without marking records synced', async () => {
       await setAppSetting('sync_group_id', '1');
 
       // Seed 2 unsynced meetings
@@ -101,27 +96,20 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
         VALUES (1, 21, '2026-11-27', 10, 1000, 0, 'locked', 0);
       `);
 
-      // Mock network dropping midway
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network request failed: Connection timeout'));
+      supabaseMockState.pushError = { message: 'Network request failed: Connection timeout' };
+      const syncResult = await syncMobileWithCloud();
+      expect(syncResult.success).toBe(false);
+      expect(syncResult.error).toContain('Connection timeout');
 
-      try {
-        const syncResult = await syncMobileWithCloud();
-        expect(syncResult.success).toBe(false);
-        expect(syncResult.error).toContain('Connection timeout');
+      // Confirm both meetings remain unsynced in SQLite
+      const meeting20 = (await sqliteDb.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [m1.lastInsertRowId]))[0];
+      const meeting21 = (await sqliteDb.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [m2.lastInsertRowId]))[0];
 
-        // Confirm both meetings remain unsynced in SQLite
-        const meeting20 = (await sqliteDb.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [m1.lastInsertRowId]))[0];
-        const meeting21 = (await sqliteDb.getAllAsync('SELECT * FROM meetings WHERE id = ?;', [m2.lastInsertRowId]))[0];
-
-        expect(meeting20.synced).toBe(0);
-        expect(meeting21.synced).toBe(0);
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
+      expect(meeting20.synced).toBe(0);
+      expect(meeting21.synced).toBe(0);
     });
 
-    it('T5.SC.04 - Web syncNow handles backend HTTP 502 Bad Gateway without data corruption or marking synced', async () => {
+    it('T5.SC.04 - Web syncNow handles Supabase write errors without marking records synced', async () => {
       navigator.onLine = true;
 
       // Clear and seed Dexie with unsynced meeting
@@ -134,22 +122,10 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
         synced: false
       });
 
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockResolvedValue({
-        ok: false,
-        status: 502,
-        statusText: 'Bad Gateway'
-      });
-
-      try {
-        await syncNow();
-        // Since push fails with 502, sync completes with 0 syncedCount or notices
-        const localMeeting = await dexieDb.meetings.get(localMeetingId);
-        // Meeting MUST still be unsynced!
-        expect(localMeeting.synced).toBe(false);
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
+      supabaseMockState.pushError = { status: 502, message: 'Bad Gateway' };
+      await syncNow();
+      const localMeeting = await dexieDb.meetings.get(localMeetingId);
+      expect(localMeeting.synced).toBe(false);
     });
 
     it('T5.SC.05 - Concurrent syncNow invocations do not corrupt local Dexie state or produce duplicate records', async () => {
@@ -163,45 +139,21 @@ describe('Tier 5 Adversarial: Sync Conflicts, Concurrency & SQLite Rollback', ()
       });
 
       let pushCallCount = 0;
-      const originalFetch = globalThis.fetch;
-      globalThis.fetch = vi.fn().mockImplementation(async (url, opts) => {
-        const body = JSON.parse(opts.body);
-        if (body.action === 'push') {
-          pushCallCount++;
-          // Simulate latency
-          await new Promise(r => setTimeout(r, 20));
-          return {
-            ok: true,
-            status: 200,
-            json: async () => ({ success: true, serverTime: new Date().toISOString() })
-          };
-        }
-        return {
-          ok: true,
-          status: 200,
-          json: async () => ({ records: [], serverTime: new Date().toISOString() })
-        };
-      });
+      supabaseMockState.onPush = async () => {
+        pushCallCount += 1;
+        await new Promise((resolve) => setTimeout(resolve, 20));
+      };
 
-      try {
-        // Run two sync operations concurrently
-        const [res1, res2] = await Promise.all([
-          syncNow(),
-          syncNow()
-        ]);
+      const [res1, res2] = await Promise.all([syncNow(), syncNow()]);
+      expect(res1.success).toBe(true);
+      expect(res2.success).toBe(true);
+      expect(pushCallCount).toBeGreaterThan(0);
 
-        expect(res1.success).toBe(true);
-        expect(res2.success).toBe(true);
-        expect(pushCallCount).toBeGreaterThan(0);
+      const groupCount = await dexieDb.groups.count();
+      expect(groupCount).toBe(1);
 
-        const groupCount = await dexieDb.groups.count();
-        expect(groupCount).toBe(1);
-
-        const group = await dexieDb.groups.get(groupId);
-        expect(group.synced).toBe(true);
-      } finally {
-        globalThis.fetch = originalFetch;
-      }
+      const group = await dexieDb.groups.get(groupId);
+      expect(group.synced).toBe(true);
     });
   });
 });

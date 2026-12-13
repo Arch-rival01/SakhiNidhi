@@ -39,6 +39,7 @@ SakhiNidhi is engineered specifically for tribal women Self-Help Group (SHG) tre
 
 - **Frontend:** React 19, Vite, Tailwind CSS (Mobile-First responsive tokens)
 - **Local Source of Truth (Offline):** Dexie.js (IndexedDB)
+- **Cloud Sync:** Supabase Auth, Postgres RLS, Realtime, and `@supabase/supabase-js` clients; Edge Function validates SHG ID/PIN
 - **Mobile Packaging & OTA Updates:** `@capacitor/core`, `@capacitor/cli` (`capacitor.config.json`)
 - **PWA & Offline Service Worker:** `vite-plugin-pwa` with precache & runtime Google Font caching
 - **Internationalization:** `i18next` + `react-i18next`
@@ -74,6 +75,23 @@ npm run preview
 
 Open `http://localhost:5173` in your browser.
 
+Opening `/app` in development starts the local demo automatically. The default web `npm run build` is also local-demo-only. Android release APKs from EAS (`preview`/`production`) and the GitHub Actions workflow require the SHG ID/PIN, the role step, and sync through Supabase. To build the authenticated web client, use `npm run build:authenticated`.
+
+### Role login
+
+After entering the SHG ID and group PIN, the app asks how you are entering: **President**, **Treasurer**, **Sachiv**, or a **normal user**. President/Treasurer/Sachiv must then enter their own unique role ID and password. The seeded demo credentials are:
+
+| Role | Role ID | Password |
+| --- | --- | --- |
+| President | `PRES-1001` | `President@2026` |
+| Treasurer | `TREAS-1002` | `Treasurer@2026` |
+| Sachiv | `SACHIV-1003` | `Sachiv@2026` |
+| Normal user | — | only SHG ID `123456` + PIN `123456` |
+
+Only President, Treasurer, and Sachiv receive the group financial key. Members can read and write operational sync data, but member records and encrypted financial fields (CKYC document, Aadhaar/other document numbers, account numbers) stay unreadable on their devices. Name, phone, address, and pincode remain plaintext for offline lists and SMS.
+
+> These demo role IDs, passwords, and the `123456` group PIN are seeded for evaluation. Before using a real SHG, replace the PIN hash, role credential hashes, and the per-group financial key with your own values — or remove the demo credentials block from `JoinGroup.jsx` and `JoinGroupScreen.js`.
+
 ---
 
 ## 📊 Pre-Loaded Demo Data & Features
@@ -93,96 +111,27 @@ The app automatically seeds a realistic 3-month history for instant demonstratio
 
 ## ☁️ Cloud Sync & Supabase Setup (Optional)
 
-SakhiNidhi runs **100% offline without cloud setup** (gracefully displaying *"Offline Mode - Local Storage"*). To enable remote cloud backups:
+Authenticated web builds (`npm run build:authenticated`) and Android release builds sync directly with Supabase using `@supabase/supabase-js`. Configure web with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` and mobile with `EXPO_PUBLIC_SUPABASE_URL`/`EXPO_PUBLIC_SUPABASE_ANON_KEY`. SHG ID/PIN verification is handled by the `join-group` Supabase Edge Function; all sync table access is restricted by authenticated, group-scoped RLS policies. Never expose a Supabase secret key through a `VITE_` or `EXPO_PUBLIC_` variable.
 
-1. Create a free account at [Supabase](https://supabase.com/).
-2. Create a new free project and run the following SQL in the **SQL Editor**:
+1. Create a project at [Supabase](https://supabase.com/).
+2. In the Supabase SQL Editor, run `supabase_schema.sql`, then apply the migrations in order:
+   - `supabase_migrations/20261206_group_sync.sql`
+   - `supabase_migrations/20261207_sync_realtime.sql`
+   - `supabase_migrations/20261209_direct_supabase_access.sql`
+   - `supabase_migrations/20261213_role_login_financial_encryption.sql`
+3. Deploy the Edge Function using the Supabase CLI:
+   ```bash
+   supabase functions deploy join-group
+   ```
+   The role migration seeds the demo SHG (`123456`/`123456`) with a salted PIN hash, the per-group financial key, and the three role credentials above, so no PIN secret is required for the demo group. Optional environment fallbacks remain available for a custom group:
+   ```bash
+   supabase secrets set SHG_JOIN_CODE=123456 SHG_DATABASE_GROUP_ID=1 SHG_JOIN_PIN=<private-6-to-12-digit-pin>
+   ```
+   The Supabase project URL, anon key, and service-role key are provided to the function by the Supabase runtime. Never put the service-role key or SHG PIN in a client environment file.
+4. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
+5. For mobile development, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile/.env`. The root `.env` is not uploaded to EAS/GitHub Actions, and unprefixed `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` values are not automatically used by mobile builds. Add the public values to EAS `preview` and `production` environments, and as repository Actions **variables** with those exact `EXPO_PUBLIC_...` names; the GitHub APK workflow stops if either is missing.
 
-```sql
--- Supabase Tables Schema for SakhiNidhi
-CREATE TABLE IF NOT EXISTS groups (
-  id BIGINT PRIMARY KEY,
-  name TEXT NOT NULL,
-  village TEXT,
-  meetingDay TEXT,
-  weeklySaving NUMERIC DEFAULT 50,
-  interestRate NUMERIC DEFAULT 2,
-  lateFine NUMERIC DEFAULT 10,
-  maxLoanMultiple NUMERIC DEFAULT 3,
-  pin TEXT DEFAULT '1234',
-  createdAt TIMESTAMP WITH TIME ZONE DEFAULT timezone('utc'::text, now()),
-  synced BOOLEAN DEFAULT true
-);
-
-CREATE TABLE IF NOT EXISTS members (
-  id BIGINT PRIMARY KEY,
-  groupId BIGINT REFERENCES groups(id),
-  name TEXT NOT NULL,
-  phone TEXT,
-  role TEXT DEFAULT 'member',
-  avatarColor TEXT,
-  active BOOLEAN DEFAULT true,
-  joinedDate TIMESTAMP WITH TIME ZONE,
-  synced BOOLEAN DEFAULT true
-);
-
-CREATE TABLE IF NOT EXISTS meetings (
-  id BIGINT PRIMARY KEY,
-  groupId BIGINT REFERENCES groups(id),
-  meetingNumber INT,
-  meetingDate DATE,
-  notes TEXT,
-  locked BOOLEAN DEFAULT false,
-  createdAt TIMESTAMP WITH TIME ZONE,
-  synced BOOLEAN DEFAULT true
-);
-
-CREATE TABLE IF NOT EXISTS savings (
-  id BIGINT PRIMARY KEY,
-  groupId BIGINT,
-  meetingId BIGINT,
-  memberId BIGINT,
-  amount NUMERIC,
-  date DATE,
-  reversed BOOLEAN DEFAULT false,
-  reversalReason TEXT,
-  synced BOOLEAN DEFAULT true
-);
-
-CREATE TABLE IF NOT EXISTS loans (
-  id BIGINT PRIMARY KEY,
-  groupId BIGINT,
-  memberId BIGINT,
-  principal NUMERIC,
-  interestRate NUMERIC,
-  tenureMonths INT,
-  purpose TEXT,
-  status TEXT,
-  issuedDate DATE,
-  dueDate DATE,
-  synced BOOLEAN DEFAULT true
-);
-
-CREATE TABLE IF NOT EXISTS repayments (
-  id BIGINT PRIMARY KEY,
-  loanId BIGINT,
-  memberId BIGINT,
-  meetingId BIGINT,
-  amount NUMERIC,
-  principalPaid NUMERIC,
-  interestPaid NUMERIC,
-  finePaid NUMERIC DEFAULT 0,
-  date DATE,
-  reversed BOOLEAN DEFAULT false,
-  synced BOOLEAN DEFAULT true
-);
-```
-
-3. Create a `.env.local` file in the project root:
-```env
-VITE_SUPABASE_URL=https://your-project.supabase.co
-VITE_SUPABASE_ANON_KEY=your-anon-key-here
-```
+Only the anon/publishable key is shipped to clients. Supabase Auth sessions, RLS on `sync_records`, and Realtime policies enforce group access. Keep the service-role key server-side in Supabase's secret store. The group PIN and role passwords are stored only as salted SHA-256 hashes, and the financial key is issued to privileged roles by the `join-group` function after verification. Each device joins with the same SHG ID/PIN, then syncs local changes and receives other devices' changes from the shared Supabase database.
 
 ---
 

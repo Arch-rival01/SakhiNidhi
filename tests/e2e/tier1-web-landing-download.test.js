@@ -267,7 +267,7 @@ describe('Tier 1 Web E2E — F1–F4: Landing, Scroll, Optimization & Direct APK
   // F3: Web Landing Simplification & Speed (5 tests)
   // =========================================================================
   describe('F3: Web Landing Simplification & Speed', () => {
-    it('E2E-F3.1: Landing page renders hero & primary CTAs under 1500ms even when /api/sync stalls (non-blocking)', async () => {
+    it('E2E-F3.1: Landing page renders hero & primary CTAs under 1500ms while Supabase is slow (non-blocking)', async () => {
       const page = await createAppPage(browser, {
         viewport: { width: 375, height: 812 },
         syncMode: 'slow',

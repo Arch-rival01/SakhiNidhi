@@ -236,7 +236,11 @@
     "emi_label": "चांदु किस्ती (EMI)",
     "repay_amount_label": "किस्ती टका (₹)",
     "no_eligible_members": "बचत वाला पात्र सोहेद बानोःको।",
-    "purpose_label": "ऋण रेनाः कारण"
+    "purpose_label": "ऋण रेनाः कारण",
+    "schedule_estimate": "Repayment estimate",
+    "first_installment": "First installment",
+    "reducing_balance_hint": "Monthly interest on declining principal; estimate only.",
+    "enter_amount_hint": "Enter an amount within the savings limit and available group fund."
   },
   "score": {
     "title": "समिति क्रेडिट स्कोर",
@@ -249,7 +253,9 @@
     "attendance": "मीटिंग हाजिरी (15)",
     "record_consistency": "लेखा सफा (10)",
     "fund_growth": "टका बाड़ती (10)",
-    "loan_utilisation": "ऋण बेभार (10)"
+    "loan_utilisation": "ऋण बेभार (10)",
+    "band_insufficient": "Not enough records",
+    "estimate_disclaimer": "Internal SHG estimate from app records only; not an official CIBIL or bureau score and not a lending decision."
   },
   "reports": {
     "title": "खाता आर रिपोर्ट",
@@ -413,7 +419,20 @@
     "verified_by_label": "सत्यापनकर्ता",
     "verified_at_label": "सत्यापन दिन",
     "strict_pending_note": "सत्यापन लागी आधार, पैन/Form 60, फोटो, सही आर सचिव घोषणा जरूरी मेनाः।",
-    "select_source_title": "कागज़ बाछाव माध्यम"
+    "select_source_title": "कागज़ बाछाव माध्यम",
+    "validation": {
+      "name_length": "Name must be 100 characters or fewer.",
+      "guardian_length": "Guardian name must be 100 characters or fewer.",
+      "village_length": "Village must be 100 characters or fewer.",
+      "address_length": "Address must be 250 characters or fewer.",
+      "bank_length": "Bank name must be 100 characters or fewer.",
+      "phone": "Enter a valid 10-digit Indian mobile number.",
+      "dob": "Enter a valid date of birth that is not in the future.",
+      "aadhaar": "Aadhaar must be 12 digits and cannot start with 0 or 1.",
+      "pan": "Enter a valid 10-character PAN.",
+      "account": "Account number must contain 6 to 18 digits.",
+      "ifsc": "Enter a valid 11-character IFSC code."
+    }
   },
   "permissions": {
     "prompt": "मोबाइल स्पीकर, माइक आर कैमरा चालू मे",
@@ -432,5 +451,30 @@
     "loans": "ऋण आर किस्ती स्क्रीन। ऋण रेनाः हाल नेल मे।",
     "ckyc": "सचिव CKYC केंद्र। सदस्य आः आधार, पैन आर सही जांच मे।",
     "reports": "रिपोर्ट आर पासबुक स्क्रीन। पासबुक डाउनलोड मे।"
+  },
+  "groupJoin": {
+    "title": "Join your SHG",
+    "description": "Enter your SHG ID and its private group PIN to connect this device to the shared account.",
+    "shgId": "SHG ID",
+    "pin": "Shared group PIN",
+    "securityNote": "The SHG ID identifies the group; the PIN protects private member, CKYC, and account data. Do not share the PIN publicly.",
+    "join": "Join and sync",
+    "connecting": "Connecting...",
+    "invalidId": "Enter the 6-digit SHG ID.",
+    "invalidPin": "Enter the group PIN (6–12 digits).",
+    "joinFailed": "Could not join this SHG. Check your connection and try again.",
+    "languageFailed": "Could not change language. Please try again.",
+    "continue": "Continue",
+    "chooseRole": "How are you entering?",
+    "roleDescription": "Choose the post you hold in this SHG. President, Treasurer, and Sachiv need their own private ID and password.",
+    "enteringAs": "Entering as {{role}}",
+    "roleId": "Role ID",
+    "rolePassword": "Role password",
+    "roleCredentialsRequired": "Enter your role ID and password.",
+    "enterAsRole": "Enter as {{role}}",
+    "chooseDifferentRole": "Choose a different role",
+    "retrySync": "Retry sync",
+    "demoHintTitle": "Demo login",
+    "demoRoles": "Role IDs & passwords"
   }
 }

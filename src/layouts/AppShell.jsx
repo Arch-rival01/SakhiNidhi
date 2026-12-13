@@ -29,6 +29,7 @@ export default function AppShell({
   currentTab,
   onTabChange,
   group,
+  localDemoMode = false,
   onResetGroup,
   screenNarration = '',
   onBack,
@@ -246,6 +247,11 @@ export default function AppShell({
           <div className="text-xs text-emerald-200 font-medium">
             {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
           </div>
+          {localDemoMode && (
+            <div className="mt-1 text-[10px] font-black uppercase tracking-wide text-amber-300">
+              Local demo · offline only
+            </div>
+          )}
           <div className="mt-3 pt-3 border-t border-emerald-800 flex items-center justify-between">
             <span className="text-xs text-emerald-300">{t('nav.balance_label')}</span>
             <span className="font-black text-amber-300 text-base">₹{fundBalance.toLocaleString('en-IN')}</span>
@@ -369,6 +375,11 @@ export default function AppShell({
                 <div className="text-[10px] sm:text-[11px] font-semibold text-slate-500 truncate max-w-[150px] xs:max-w-[220px] sm:max-w-none">
                   {group?.village || 'सुंदरनगर, पूर्वी सिंहभूम'}
                 </div>
+                {localDemoMode && (
+                  <div className="text-[9px] font-black uppercase tracking-wide text-amber-700">
+                    Local demo · offline only
+                  </div>
+                )}
               </div>
             </div>
 

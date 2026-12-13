@@ -4,9 +4,9 @@ import { Capacitor } from '@capacitor/core';
 import { App as CapApp } from '@capacitor/app';
 import { LoadingFallback, TabLoadingFallback } from './components/LoadingFallback';
 import { showToast } from './lib/toast';
-import { clearGroupAuthorization, restoreAuthorizedGroup, startAutoSync, stopAutoSync, subscribeSyncStatus } from './lib/sync';
 
 // Lazy-loaded route and page components for optimal code splitting
+const LOCAL_DEMO_BUILD = import.meta.env.DEV || import.meta.env.VITE_LOCAL_DEMO_MODE === 'true';
 const LandingPage = lazy(() => import('./pages/LandingPage'));
 const DownloadPage = lazy(() => import('./pages/Download'));
 const BankDashboard = lazy(() => import('./pages/BankDashboard'));
@@ -44,6 +44,7 @@ export default function App() {
   const [meetingInitialStep, setMeetingInitialStep] = useState(1);
   const [tabHistory, setTabHistory] = useState(['home']);
   const [group, setGroup] = useState(null);
+  const [localDemoMode, setIsLocalDemoMode] = useState(false);
   const [dbInitialized, setDbInitialized] = useState(false);
 
   const navigateTo = useCallback((route) => {
@@ -193,9 +194,38 @@ export default function App() {
         if (!cancelled) {
           if (currentRoute === 'bank') {
             const localGroups = await db.groups.toArray();
+            if (cancelled) return;
             setGroup(localGroups[0] || null);
           } else {
-            setGroup(await restoreAuthorizedGroup());
+            const sync = await import('./lib/sync');
+            if (LOCAL_DEMO_BUILD) {
+              const selectedGroupId = window.localStorage.getItem('sakhinidhi_selected_group_id');
+              await sync.clearGroupAuthorization().catch((error) => {
+                console.error('Unable to clear the previous cloud session for local demo mode.', error);
+              });
+              if (cancelled) return;
+              sync.setLocalDemoMode(true);
+              setIsLocalDemoMode(true);
+
+              let localGroups = await db.groups.toArray();
+              if (cancelled) return;
+              if (localGroups.length === 0) {
+                const { loadDemoData } = await import('./lib/demoData');
+                await loadDemoData();
+                if (cancelled) return;
+                localGroups = await db.groups.toArray();
+              }
+              const demoGroup = localGroups.find((localGroup) => String(localGroup.id) === selectedGroupId) || localGroups[0];
+              if (!demoGroup) throw new Error('Local demo group could not be initialized.');
+              window.localStorage.setItem('sakhinidhi_selected_group_id', String(demoGroup.id));
+              setGroup(demoGroup);
+            } else {
+              sync.setLocalDemoMode(false);
+              setIsLocalDemoMode(false);
+              const authorizedGroup = await sync.restoreAuthorizedGroup();
+              if (cancelled) return;
+              setGroup(authorizedGroup);
+            }
           }
           setDbInitialized(true);
         }
@@ -214,19 +244,37 @@ export default function App() {
   }, [currentRoute, group]);
 
   useEffect(() => {
-    if (currentRoute !== 'app' || !group) return undefined;
-    const unsubscribe = subscribeSyncStatus((state) => {
-      if (state.status === 'unauthorized') setGroup(null);
-    });
-    startAutoSync();
+    if (currentRoute !== 'app' || !group || localDemoMode) return undefined;
+    let cancelled = false;
+    let unsubscribe = () => {};
+    let stopAutoSync = () => {};
+    import('./lib/sync')
+      .then((sync) => {
+        if (cancelled) return;
+        unsubscribe = sync.subscribeSyncStatus((state) => {
+          if (state.status === 'unauthorized') setGroup(null);
+        });
+        sync.startAutoSync();
+        stopAutoSync = sync.stopAutoSync;
+      })
+      .catch((error) => {
+        console.error('Unable to start cloud sync.', error);
+      });
     return () => {
+      cancelled = true;
       unsubscribe();
       stopAutoSync();
     };
-  }, [currentRoute, group]);
+  }, [currentRoute, group, localDemoMode]);
 
-  const handleResetGroup = () => {
-    clearGroupAuthorization();
+  const handleResetGroup = async () => {
+    try {
+      const { clearGroupAuthorization } = await import('./lib/sync');
+      await clearGroupAuthorization();
+    } catch (error) {
+      console.error('Unable to clear SHG authorization.', error);
+    }
+    setIsLocalDemoMode(false);
     setGroup(null);
   };
 
@@ -314,6 +362,7 @@ export default function App() {
             currentTab={appTab}
             onTabChange={(tab) => switchTab(tab)}
             group={group}
+            localDemoMode={localDemoMode}
             onResetGroup={handleResetGroup}
             screenNarration={getTabNarration()}
             onBack={goBackTab}

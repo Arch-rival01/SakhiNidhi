@@ -1,0 +1,2 @@
+[functions.join-group]
+verify_jwt = false

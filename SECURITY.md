@@ -1,7 +1,7 @@
 # Security Policy & Hardening Architecture — SakhiNidhi
 
 **Project**: SakhiNidhi (Dual-Client: Web & Mobile)  
-**Date**: 2026-11-24  
+**Date**: 2026-12-13  
 **Classification**: Production Hardened (Defense-in-Depth)  
 **Status**: ACTIVE
 
@@ -29,7 +29,7 @@ SakhiNidhi protects the financial records, savings, loans, and personal data of 
 
 ## 3. Zero-Trust Security Architecture
 
-SakhiNidhi implements a defense-in-depth security model across both client applications and cloud synchronizers:
+SakhiNidhi implements a defense-in-depth security model across both client applications and Supabase:
 
 ```
 +-----------------------------------------------------------------------------------+
@@ -48,23 +48,22 @@ SakhiNidhi implements a defense-in-depth security model across both client appli
                       | HTTPS / TLS 1.3                         | HTTPS / TLS 1.3
                       v                                         v
 +-----------------------------------------------------------------------------------+
-|                            CLOUD PROXY & SYNC TIER                                |
+|                         SUPABASE AUTH & SYNC TIER                                 |
 |                                                                                   |
-|  +------------------------------------------------------------------------------+ |
-|  |        Serverless Proxy (`api/sync.js`) & Express (`backend/server.js`)      | |
-|  |  * Zero Hardcoded Secrets (Env-only credentials: SUPABASE_SERVICE_ROLE_KEY)  | |
-|  |  * Fail-Safe Availability Guard (Returns HTTP 503 if credentials unset)     | |
-|  |  * Strict CORS Origin Allowlist (Set Matching, Production Rejection)         | |
-|  |  * Request Payload Schema & Group-ID Isolation Sanitization                  | |
-|  +------------------------------------------------------------------------------+ |
+|  | Supabase Auth + `sync_records` RLS + Supabase Realtime                       | |
+|  | `join-group` Edge Function checks the SHG ID/PIN and creates membership      | |
+|  | Service-role access stays inside the Edge Function                           | |
 +-----------------------------------------------------------------------------------+
 ```
 
-### 3.1 Zero Client Secrets & Fail-Safe Proxying
-- **Client Bundle Cleanliness**: Zero private keys, API secrets, service role JWTs, or database credentials are compiled into web chunks (`dist/`) or mobile bytecode (`assets/index.android.bundle`).
-- **Strict Environment Separation**: All `.env`, `.env.*`, and `.env.local` files are excluded from version control via `.gitignore`. Deployment templates (`render.yaml` with `sync: false` and `backend/.env.example` with placeholder values) avoid embedding live environment credentials or permissive CORS flags.
-- **Fail-Safe Service Proxy**: Serverless endpoints in `api/sync.js` and backend services in `backend/server.js` strictly read `process.env.SUPABASE_URL` and `process.env.SUPABASE_SERVICE_ROLE_KEY`. If unconfigured, the server returns HTTP 503 (`Service Unavailable`) with structured JSON rather than falling back to default or insecure development tokens.
-- **Strict CORS Origin Allowlist**: Both `backend/server.js` and `api/sync.js` validate incoming `Origin` headers via `URL(origin).origin` normalization against an exact `Set` allowlist (`https://sakhinidhi.app`, `https://sakhi-nidhi.vercel.app`, `capacitor://localhost`, `http://localhost`, `https://localhost`, local dev ports, plus optional `CORS_ALLOWED_ORIGINS`). Unauthorized origins are rejected in production (`CORS_ALLOW_ALL` defaults to `"false"` in `render.yaml` and `backend/.env.example`), while non-browser native mobile requests without an `Origin` header remain supported.
+### 3.1 Public Client Keys, Auth Sessions & RLS
+- **Client Bundle**: Web and mobile bundles contain only the Supabase project URL and anon/publishable key. These are public identifiers, not database credentials; the service-role key and SHG PIN are never bundled.
+- **SHG Authentication**: The `join-group` Supabase Edge Function validates the existing SHG ID/PIN, limits repeated attempts, provisions a Supabase Auth identity, and records its membership. It is the only custom server-side endpoint.
+- **Group Isolation**: Authenticated clients can access `sync_records` only when `group_memberships` contains their authenticated user ID and the same group ID. Raw business tables remain private to clients.
+- **Role Login**: After the SHG ID/PIN, the user selects President, Treasurer, Sachiv, or normal user. Privileged roles must additionally present their own role ID and password, stored as salted SHA-256 hashes in `group_role_credentials` (service-role only). Existing unverified memberships are downgraded to `member` by the role migration.
+- **Financial Encryption**: Aadhaar/PAN/account/CKYC numbers and document blobs are encrypted client-side with AES-256-CBC (PBKDF2-SHA256, 100k iterations, per-group financial key) and paired with keyed SHA-256 digests. Only President/Treasurer/Sachiv receive the financial key; the main database never stores plaintext financial fields. A database trigger also strips any non-`enc:v1:` financial value pushed to `members`. Name, phone, address, village, and pincode remain plaintext for offline lists and SMS.
+- **Environment Separation**: Web variables use `VITE_SUPABASE_*`; mobile uses `EXPO_PUBLIC_SUPABASE_*`. Edge Function secrets are configured in Supabase's secret store. Never use a service-role key in client configuration.
+- **Legacy Service**: The self-hosted Express/Render API and Vercel proxy are retired. Disable any already-deployed Render instance and rotate its former service-role key.
 
 ---
 
@@ -74,7 +73,7 @@ SakhiNidhi implements a defense-in-depth security model across both client appli
 Production deployments via Vercel enforce strict HTTP response headers configured in `vercel.json` and mirrored in `index.html` via `<meta>` tags:
 
 ```http
-Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://*.supabase.co https://sakhinidhi-backend.onrender.com; object-src 'none'; base-uri 'self';
+Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' https://*.supabase.co; object-src 'none'; base-uri 'self';
 ```
 
 #### Directive Breakdown
@@ -84,7 +83,7 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; 
 - `font-src 'self' https://fonts.gstatic.com data:`: Confines web font downloads to Google Fonts and embedded data URIs.
 - `img-src 'self' data: blob: https:`: Permits local images, dynamic canvas exports, QR code blobs, and secure HTTPS imagery.
 - `media-src 'self' data: blob:`: Enforces that audio elements load only local WAV/MP3 assets and synthesized Web Audio blobs.
-- `connect-src 'self' https://*.supabase.co https://sakhinidhi-backend.onrender.com`: Strictly limits `fetch`/XHR network calls to the application origin and verified backend endpoints.
+- `connect-src 'self' https://*.supabase.co`: Restricts app data and authentication requests to the application and configured Supabase project.
 - `object-src 'none'`: Completely disables legacy Flash, Java, and ActiveX plugins.
 - `base-uri 'self'`: Prevents base-tag hijacking attacks.
 
@@ -155,9 +154,9 @@ To prevent unauthorized access or data contamination across multiple SHGs sharin
 
 | Vuln ID | Component | Severity | Description | Remediation Implemented | Verification Proof |
 |---|---|:---:|---|---|---|
-| **SEC-01** | `api/sync.js:11,18` | HIGH | Hardcoded Supabase URL and service role Anon JWT fallback in serverless proxy function; permissive wildcard CORS. | Removed hardcoded fallback strings; enforced runtime env vars (`SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) with HTTP 503 fallback; enforced strict CORS origin `Set` allowlist. | `Select-String -Path api\sync.js -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
-| **SEC-02** | `backend/server.js`, `render.yaml`, `backend/.env.example` | HIGH | Hardcoded Supabase project URL, dummy key fallback, and unconditional CORS `callback(null, true)`. | Enforced env vars with HTTP 503 fallback; strict `Set` CORS origin validation rejecting unauthorized origins in production; set `sync: false` and `CORS_ALLOW_ALL=false` in `render.yaml` and `backend/.env.example`. | `Select-String -Path backend\server.js,render.yaml,backend\.env.example -Pattern "yeqjeslifyxvnjxxkjps"` -> 0 matches |
-| **SEC-03** | `vercel.json` & `index.html` | MEDIUM | Missing restrictive Content-Security-Policy and Permissions-Policy headers. | Implemented strict CSP restricting scripts/styles/connect endpoints to `'self'`, Supabase, Render, and Google Fonts. Configured camera/mic permissions policy. | `npx vitest run tests/tier1-features/security-hardening.test.js` -> PASS |
+| **SEC-01** | Legacy `api/sync.js` | HIGH | Service-role proxy exposed broad database access behind custom group tokens. | Retired the proxy; clients now use Supabase Auth and group-scoped RLS. Only the PIN-verification Edge Function uses server-side elevated access. | No client references to `/api/sync`; RLS migration defines member-only policies. |
+| **SEC-02** | Legacy `backend/server.js` | HIGH | Self-hosted backend duplicated sync and realtime responsibilities. | Removed the Express/Render service and deployment configuration. Disable any existing deployment and rotate its former service-role key. | No backend service configuration remains in the repository. |
+| **SEC-03** | `vercel.json` & `index.html` | MEDIUM | Missing restrictive Content-Security-Policy and Permissions-Policy headers. | CSP allows Supabase project requests and Google Fonts without the retired Render endpoint. Configured camera/mic permissions policy. | `npx vitest run tests/tier1-features/security-hardening.test.js` -> PASS |
 | **MOB-SEC-01** | `mobile/src/services/db.js:26`, `src/lib/db.js` | HIGH | Group authentication PIN stored in plaintext SQLite column (`pin TEXT DEFAULT '1234'`) and Web Dexie/sync defaults. | Removed `pin` column from `mobile/src/services/db.js` (with `PRAGMA table_info` migration) and `expo-sqlite.mock.js`; added salted SHA-256 `setGroupPin`/`verifyGroupPin` in `mobile/src/services/secureStorage.js`; removed plaintext `'1234'` from Web Dexie/sync/demoData/Onboarding. | `npx vitest run tests/tier1-features/mobile-secure-storage.test.js` -> 8 of 8 PASS; `mobile-sqlite-db.test.js` -> 7 of 7 PASS |
 | **MOB-SEC-02** | `mobile/app.json`, `AndroidManifest.xml` | MEDIUM | Android backup permitted (`allowBackup` unset in `app.json`; `android:allowBackup="true"` in Capacitor `AndroidManifest.xml`). | Configured `"allowBackup": false` in `mobile/app.json` and `android:allowBackup="false"` in `android/app/src/main/AndroidManifest.xml`. | Inspect `mobile/app.json` & `android/app/src/main/AndroidManifest.xml` -> `false` |
 | **MOB-SEC-03** | `mobile/app.json` | HIGH | Cleartext HTTP network traffic unconstrained (`usesCleartextTraffic` unset), exposing network requests to MITM eavesdropping. | Configured `"usesCleartextTraffic": false` under `"android"` in `mobile/app.json`. | Inspect `mobile/app.json` -> `"usesCleartextTraffic": false` |

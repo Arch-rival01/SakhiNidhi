@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, beforeEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { db, subscribeDbChanges } from '../../src/lib/db.js';
 import {
   calculateFundBalance,
@@ -7,6 +7,8 @@ import {
   getLoansWithRemainingPrincipal
 } from '../../src/lib/finance.js';
 import { syncNow } from '../../src/lib/sync.js';
+import { decryptFinanceValue } from '../../src/lib/financeCrypto.js';
+import { supabaseMockState } from '../mocks/supabase.mock.js';
 import { resetWebDb, seedWebGroup } from './helpers/webDbHelper.js';
 import {
   launchBrowser,
@@ -210,37 +212,39 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
       const origDesc = Object.getOwnPropertyDescriptor(navigator, 'onLine');
       Object.defineProperty(navigator, 'onLine', { configurable: true, writable: true, value: true });
 
-      const pushedPayloads = [];
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-        const body = init?.body ? JSON.parse(init.body) : {};
-        if (body.action === 'push') {
-          pushedPayloads.push(body);
-          return new Response(JSON.stringify({ ok: true }), { status: 200 });
-        }
-        return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
-      });
+      const financialKey = 'test-financial-key';
+      localStorage.setItem('sakhinidhi_sync_group_id', String(seeded.groupId));
+      localStorage.setItem('sakhinidhi_authorized_role', 'treasurer');
+      localStorage.setItem('sakhinidhi_financial_key', financialKey);
 
       try {
         const res = await syncNow();
         expect(res).toEqual(expect.objectContaining({ success: true }));
 
-        const memberPush = pushedPayloads.find((p) => p.table === 'members');
+        const pushed = supabaseMockState.pushed;
+        const memberPush = pushed.find((p) => p.table_name === 'members');
         expect(memberPush).toBeDefined();
-        const remoteMember = memberPush.payload.find((m) => m.id === seeded.memberIds[0]);
+        const remoteMember = memberPush.payload;
         expect(remoteMember.address).toBe('Ward 4, Sundernagar, East Singhbhum');
         expect(remoteMember.dob).toBe('1990-05-15');
-        expect(remoteMember.photo_doc).toBe('data:image/png;base64,PHOTO');
-        expect(remoteMember.aadhaar_doc).toBe('data:image/png;base64,AADHAAR');
-        expect(remoteMember.pan_doc).toBe('data:image/png;base64,PAN');
-        expect(remoteMember.signature_doc).toBe('data:image/png;base64,SIGN');
-        expect(remoteMember.bank_passbook_doc).toBe('data:image/png;base64,PASS');
         expect(remoteMember.is_sachiv_verified).toBe(true);
         expect(remoteMember.ckyc_status).toBe('verified');
 
-        const loanPush = pushedPayloads.find((p) => p.table === 'loans');
-        expect(loanPush.payload[0].disbursed_date).toBe('2026-02-01');
+        // Financial documents leave the device encrypted, never as plaintext.
+        for (const field of ['photo_doc', 'aadhaar_doc', 'pan_doc', 'signature_doc', 'bank_passbook_doc']) {
+          expect(remoteMember[field].startsWith('enc:v1:')).toBe(true);
+        }
+        expect(
+          await decryptFinanceValue(remoteMember.photo_doc, financialKey, seeded.groupId)
+        ).toBe('data:image/png;base64,PHOTO');
+        expect(
+          await decryptFinanceValue(remoteMember.aadhaar_doc, financialKey, seeded.groupId)
+        ).toBe('data:image/png;base64,AADHAAR');
+        expect(remoteMember.financial_data_encrypted).toBe(true);
+
+        const loanPush = pushed.find((p) => p.table_name === 'loans');
+        expect(loanPush.payload.disbursed_date).toBe('2026-02-01');
       } finally {
-        fetchSpy.mockRestore();
         if (origDesc) {
           Object.defineProperty(navigator, 'onLine', origDesc);
         }
@@ -264,34 +268,27 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
       });
 
       const mId = seeded.memberIds[0];
-      await db.members.update(mId, { synced: true });
+      const memberSyncId = 'test-device:members:1';
+      await db.members.update(mId, { synced: true, syncId: memberSyncId });
 
       const origDesc = Object.getOwnPropertyDescriptor(navigator, 'onLine');
       Object.defineProperty(navigator, 'onLine', { configurable: true, writable: true, value: true });
 
-      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async (_url, init) => {
-        const body = init?.body ? JSON.parse(init.body) : {};
-        if (body.action === 'pull' && body.table === 'members') {
-          return new Response(
-            JSON.stringify({
-              ok: true,
-              rows: [
-                {
-                  id: mId,
-                  group_id: seeded.groupId,
-                  name: 'Local Docs Member',
-                  phone: '+919800000000',
-                  photo_doc: null,
-                  aadhaar_doc: null,
-                  signature_doc: null
-                }
-              ]
-            }),
-            { status: 200 }
-          );
+      localStorage.setItem('sakhinidhi_sync_group_id', String(seeded.groupId));
+      localStorage.setItem('sakhinidhi_authorized_role', 'treasurer');
+      localStorage.setItem('sakhinidhi_financial_key', 'test-financial-key');
+      supabaseMockState.records = [
+        {
+          table_name: 'members',
+          sync_id: memberSyncId,
+          payload: {
+            name: 'Local Docs Member',
+            phone: '+919800000000'
+          },
+          refs: { group_id: 'group:123456' },
+          updated_at: '2026-12-10T00:00:00.000Z'
         }
-        return new Response(JSON.stringify({ ok: true, rows: [] }), { status: 200 });
-      });
+      ];
 
       try {
         const res = await syncNow();
@@ -303,7 +300,6 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
         expect(after.address).toBe('Local Address');
         expect(after.ckycStatus).toBe('verified');
       } finally {
-        fetchSpy.mockRestore();
         if (origDesc) {
           Object.defineProperty(navigator, 'onLine', origDesc);
         }
@@ -690,7 +686,7 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
         const groupId = groups[0].id;
 
         const testLoanId = await page.evaluate(
-          ({ gId, mId }) =>
+          ({ gId, mId, today }) =>
             new Promise((resolve, reject) => {
               const req = indexedDB.open('SakhiNidhiDB');
               req.onerror = () => reject(req.error);
@@ -707,9 +703,11 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
                   tenureMonths: 4,
                   purpose: 'farming',
                   status: 'active',
-                  disbursedDate: '2026-03-01',
-                  issuedDate: '2026-03-01',
-                  dueDate: '2026-07-01',
+                  // Disburse today so no monthly interest has accrued yet and
+                  // ₹1020 deterministically settles the ₹1000 principal.
+                  disbursedDate: today,
+                  issuedDate: today,
+                  dueDate: '2027-03-01',
                   synced: false
                 });
                 let newId = null;
@@ -722,7 +720,7 @@ describe('Tier 1 Web E2E — F7–F11: Core SHG Accounting, Members, Loans, Bach
                 };
               };
             }),
-          { gId: groupId, mId: targetMemberId }
+          { gId: groupId, mId: targetMemberId, today: new Date().toISOString().slice(0, 10) }
         );
 
         await page.reload({ waitUntil: 'domcontentloaded' });

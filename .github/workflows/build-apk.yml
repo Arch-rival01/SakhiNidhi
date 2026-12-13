@@ -25,6 +25,10 @@ jobs:
   build:
     name: Build SakhiNidhi React Native APK & AAB
     runs-on: ubuntu-latest
+    env:
+      EXPO_PUBLIC_SUPABASE_URL: ${{ vars.EXPO_PUBLIC_SUPABASE_URL }}
+      EXPO_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.EXPO_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_LOCAL_DEMO_MODE: 'false'
 
     steps:
       - name: Checkout Repository
@@ -50,6 +54,13 @@ jobs:
         run: |
           cd mobile
           npm ci
+
+      - name: Verify Supabase release configuration
+        run: |
+          if [ -z "$EXPO_PUBLIC_SUPABASE_URL" ] || [ -z "$EXPO_PUBLIC_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Set EXPO_PUBLIC_SUPABASE_URL and EXPO_PUBLIC_SUPABASE_ANON_KEY as GitHub Actions variables before building the APK."
+            exit 1
+          fi
 
       - name: Accept Android SDK Licenses
         run: yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses || true
@@ -177,6 +188,6 @@ jobs:
           git push --delete origin latest || true
           gh release create latest SakhiNidhi.apk SakhiNidhi.aab \
             --title "SakhiNidhi Android App (Latest React Native APK & AAB)" \
-            --notes "Standalone lightweight release build (~25-35MB) with offline SQLite, bundled index.android.bundle, and Hindi TTS. Includes direct installable APK and Play Store AAB."
+            --notes "Offline-first Android release with PIN-protected, group-scoped Supabase sync across devices, bundled SQLite storage, and Hindi TTS. Includes direct installable APK and Play Store AAB."
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

@@ -41,7 +41,10 @@
             "kotlinVersion": "1.9.25",
             "enableProguardInReleaseBuilds": true,
             "enableShrinkResourcesInReleaseBuilds": true,
-            "buildArchs": ["arm64-v8a", "armeabi-v7a"]
+            "buildArchs": [
+              "arm64-v8a",
+              "armeabi-v7a"
+            ]
           }
         }
       ],
@@ -63,10 +66,17 @@
         {
           "microphonePermission": "SakhiNidhi uses the microphone for voice commands.",
           "speechRecognitionPermission": "SakhiNidhi converts speech into app commands.",
-          "androidSpeechServicePackages": ["com.google.android.googlequicksearchbox"]
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
         }
       ]
     ],
-    "extra": {}
+    "extra": {
+      "eas": {
+        "projectId": "6ee837d0-04c9-42d0-89da-26ccbe3f6a6b"
+      }
+    },
+    "owner": "sourav.suman"
   }
 }

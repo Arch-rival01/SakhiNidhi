@@ -13,6 +13,9 @@ CREATE TABLE IF NOT EXISTS public.groups (
     max_loan_multiple INT DEFAULT 3,
     pin TEXT,
     shg_code TEXT,
+    pin_salt TEXT,
+    pin_hash TEXT,
+    financial_key TEXT,
     created_at TIMESTAMPTZ DEFAULT NOW(),
     synced_at TIMESTAMPTZ DEFAULT NOW()
 );
@@ -123,8 +126,28 @@ CREATE TABLE IF NOT EXISTS public.sync_records (
 CREATE INDEX IF NOT EXISTS sync_records_group_updated_idx
     ON public.sync_records (group_id, updated_at);
 
--- Enable RLS without public client policies. The backend uses a service-role key
--- and checks the group's PIN-issued, group-scoped access token on every request.
+-- Role login credentials (President / Treasurer / Sachiv). Passwords are
+-- stored as salted SHA-256 hashes and readable only by the service role.
+CREATE TABLE IF NOT EXISTS public.group_role_credentials (
+    group_id BIGINT NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
+    role TEXT NOT NULL CHECK (role IN ('president', 'treasurer', 'sachiv')),
+    login_id TEXT NOT NULL,
+    password_salt TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    active BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    PRIMARY KEY (group_id, role)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS group_role_credentials_login_unique
+    ON public.group_role_credentials (group_id, lower(login_id));
+
+ALTER TABLE public.group_role_credentials ENABLE ROW LEVEL SECURITY;
+REVOKE ALL ON public.group_role_credentials FROM anon, authenticated;
+GRANT ALL ON public.group_role_credentials TO service_role;
+
+-- Keep raw business tables private. The direct-client sync migration grants
+-- authenticated, group-scoped access only to sync_records.
 ALTER TABLE public.groups ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.members ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.meetings ENABLE ROW LEVEL SECURITY;

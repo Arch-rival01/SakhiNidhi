@@ -86,14 +86,17 @@ describe('Tier 1: Security Hardening & Secret Sanitation', () => {
     }
   });
 
-  it('TC13.5 - Client Sync Engine does not expose database credentials', () => {
+  it('TC13.5 - Client sync uses Supabase without exposing service-role credentials', () => {
     const syncFilePath = path.resolve(rootDir, 'src/lib/sync.js');
     expect(fs.existsSync(syncFilePath)).toBe(true);
 
     const syncContent = fs.readFileSync(syncFilePath, 'utf8');
-    // Requests must proxy via /api/sync without hardcoded database connection strings
     expect(syncContent).not.toMatch(/postgres:\/\//);
     expect(syncContent).not.toMatch(/service_role_key/i);
-    expect(syncContent).toContain('/api/sync');
+    expect(syncContent).toContain("from('sync_records')");
+    expect(syncContent).not.toContain('/api/sync');
+    const supabaseConfig = fs.readFileSync(path.resolve(rootDir, 'src/lib/supabase.js'), 'utf8');
+    expect(supabaseConfig).toContain('VITE_SUPABASE_ANON_KEY');
+    expect(supabaseConfig).not.toMatch(/service_role/i);
   });
 });

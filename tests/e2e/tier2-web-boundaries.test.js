@@ -355,7 +355,7 @@ describe('Tier 2 Web E2E — Boundary & Corner Cases (F1–F12, 60 Tests)', () =
       }
     }, 35000);
 
-    it('B-F3.4: /bank/1 route renders without blocking on slow sync backend', async () => {
+    it('B-F3.4: /bank/1 route renders without blocking on slow Supabase sync', async () => {
       const page = await createAppPage(browser, {
         viewport: { width: 1280, height: 800, isMobile: false, hasTouch: false },
         syncMode: 'slow',
@@ -653,9 +653,35 @@ describe('Tier 2 Web E2E — Boundary & Corner Cases (F1–F12, 60 Tests)', () =
         await resetBrowserState(page);
         await page.goto(`${APP_ORIGIN}/app`, { waitUntil: 'domcontentloaded' });
         await page.waitForSelector('main, button', { timeout: 8000 });
-        await findAndClickByText(page, ['English'], { selector: 'button', timeout: 5000 });
-        const bodyText = await page.evaluate(() => document.body.innerText);
-        expect(bodyText).toContain('Next');
+        // Demo builds boot straight into a seeded group, so the reachable
+        // language picker is the compact header pill. Join builds show the
+        // onboarding-style full language list. Handle both.
+        const usedOnboardingPicker = await page.evaluate(() => {
+          const target = Array.from(document.querySelectorAll('button')).find(
+            (button) => (button.innerText || '').trim() === 'English'
+          );
+          if (!target) return false;
+          target.click();
+          return true;
+        });
+
+        if (usedOnboardingPicker) {
+          await page.waitForSelector('input[aria-label="SHG ID"]', { timeout: 5000 });
+          const bodyText = await page.evaluate(() => document.body.innerText);
+          expect(bodyText).toContain('SHG ID');
+          expect(bodyText).toMatch(/Continue|आगे बढ़ें/);
+        } else {
+          const languagePill = await page.$('header button[aria-label]');
+          expect(languagePill).not.toBeNull();
+          await languagePill.click();
+          await findAndClickByText(page, [/^\s*EN\s*$/], { selector: 'button', timeout: 5000 });
+          await page.waitForFunction(
+            () => /Home|Loans|Reports|Balance/i.test(document.body.innerText),
+            { timeout: 5000 }
+          );
+          const bodyText = await page.evaluate(() => document.body.innerText);
+          expect(bodyText).toMatch(/Home|Loans|Reports|Balance/i);
+        }
       } finally {
         await page.close();
       }

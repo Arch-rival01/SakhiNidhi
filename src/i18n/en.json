@@ -421,7 +421,19 @@
     "invalidId": "Enter the 6-digit SHG ID.",
     "invalidPin": "Enter the group PIN (6–12 digits).",
     "joinFailed": "Could not join this SHG. Check your connection and try again.",
-    "languageFailed": "Could not change language. Please try again."
+    "languageFailed": "Could not change language. Please try again.",
+    "continue": "Continue",
+    "chooseRole": "How are you entering?",
+    "roleDescription": "Choose the post you hold in this SHG. President, Treasurer, and Sachiv need their own private ID and password.",
+    "enteringAs": "Entering as {{role}}",
+    "roleId": "Role ID",
+    "rolePassword": "Role password",
+    "roleCredentialsRequired": "Enter your role ID and password.",
+    "enterAsRole": "Enter as {{role}}",
+    "chooseDifferentRole": "Choose a different role",
+    "retrySync": "Retry sync",
+    "demoHintTitle": "Demo login",
+    "demoRoles": "Role IDs & passwords"
   },
   "narration": {
     "home": "SakhiNidhi Home Screen. Check total group fund balance and key activities.",

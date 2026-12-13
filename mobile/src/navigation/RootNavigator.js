@@ -30,9 +30,13 @@ import {
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i18n';
-import { getAppSetting } from '../services/db';
-import { getSecret } from '../services/secureStorage';
-import { startMobileRealtimeSync, syncMobileWithCloud } from '../services/sync';
+import {
+  clearSharedGroupAuthorization,
+  hasSharedGroupAuthorization,
+  setMobileLocalDemoMode,
+  startMobileRealtimeSync,
+  syncMobileWithCloud
+} from '../services/sync';
 import JoinGroupScreen from '../screens/JoinGroupScreen';
 import HomeScreen from '../screens/HomeScreen';
 import MeetingScreen from '../screens/MeetingScreen';
@@ -41,6 +45,8 @@ import CkycScreen from '../screens/CkycScreen';
 import ReportsScreen from '../screens/ReportsScreen';
 
 const Tab = createBottomTabNavigator();
+const LOCAL_DEMO_BUILD = (typeof __DEV__ !== 'undefined' && __DEV__)
+  || process.env.EXPO_PUBLIC_LOCAL_DEMO_MODE === 'true';
 
 function LanguageMenu() {
   const { t, i18n } = useTranslation();
@@ -148,9 +154,27 @@ export default function RootNavigator() {
 
   useEffect(() => {
     let active = true;
-    Promise.all([getSecret('auth_token'), getAppSetting('sync_group_id')])
-      .then(([token, groupId]) => {
-        if (active) setAccess(token && groupId === '1' ? 'authorized' : 'join');
+    if (LOCAL_DEMO_BUILD) {
+      const enterLocalDemo = async () => {
+        try {
+          await clearSharedGroupAuthorization();
+        } catch (error) {
+          console.error('Unable to clear the previous cloud session for local demo mode.', error);
+        }
+        if (active) {
+          setMobileLocalDemoMode(true);
+          setAccess('demo');
+        }
+      };
+      enterLocalDemo();
+      return () => {
+        active = false;
+      };
+    }
+
+    hasSharedGroupAuthorization()
+      .then((authorized) => {
+        if (active) setAccess(authorized ? 'authorized' : 'join');
       })
       .catch((error) => {
         console.error('Unable to restore SHG access.', error);
@@ -193,7 +217,7 @@ export default function RootNavigator() {
       </View>
     );
   }
-  if (access !== 'authorized') {
+  if (access === 'join') {
     return <JoinGroupScreen onJoined={() => setAccess('authorized')} />;
   }
 
@@ -207,7 +231,12 @@ export default function RootNavigator() {
           headerStyle: { backgroundColor: colors.surface, elevation: 1, shadowOpacity: 0.05 },
           headerShadowVisible: false,
           headerTitleStyle: { fontWeight: '900', color: colors.primary, fontSize: 17 },
-          headerRight: () => <LanguageMenu />,
+          headerRight: () => (
+            <View style={styles.headerActions}>
+              {access === 'demo' ? <Text style={styles.demoBadge}>LOCAL DEMO · OFFLINE</Text> : null}
+              <LanguageMenu />
+            </View>
+          ),
           tabBarStyle: {
             backgroundColor: colors.surface,
             borderTopWidth: 1,
@@ -286,6 +315,8 @@ export default function RootNavigator() {
 const styles = StyleSheet.create({
   accessLoading: { flex: 1, backgroundColor: '#FFF9F0', alignItems: 'center', justifyContent: 'center', gap: 12 },
   accessLoadingText: { color: colors.primary, fontSize: 16, fontWeight: '900' },
+  headerActions: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  demoBadge: { color: '#92400E', backgroundColor: '#FEF3C7', fontSize: 8, fontWeight: '900', paddingHorizontal: 5, paddingVertical: 4, borderRadius: 8 },
   headerLangBtn: {
     flexDirection: 'row',
     alignItems: 'center',

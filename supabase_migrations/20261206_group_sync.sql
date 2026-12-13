@@ -1,5 +1,5 @@
 -- Additive, data-preserving storage for conflict-free cross-device sync.
--- Apply once in the Supabase SQL editor before deploying the updated backend.
+-- Apply once in the Supabase SQL editor before deploying the updated clients.
 
 ALTER TABLE public.groups
   ADD COLUMN IF NOT EXISTS shg_code TEXT;
