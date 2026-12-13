@@ -161,4 +161,37 @@ describe('Tier 3: Mobile Pipeline — Secure Storage + Cloud Sync + Race Guard',
     expect(m10.synced).toBe(1); // Transmitted meeting marked synced
     expect(m11.synced).toBe(0); // Concurrent offline meeting remains unsynced
   });
+
+  it('maps remote audit_log entity/entity_id and ignores unknown columns on pull', async () => {
+    supabaseMockState.records = [
+      {
+        table_name: 'audit_log',
+        sync_id: 'remote-audit-1',
+        payload: {
+          action: 'ADD_MEMBER',
+          entity: 'members',
+          entity_id: 7,
+          details: '{"name":"Sita"}',
+          timestamp: '2026-12-13T08:00:00.000Z',
+          actor: 'President',
+          unknown_cloud_field: 'ignore-me'
+        },
+        refs: { groupId: 'group-1' },
+        updated_at: '2026-12-13T08:00:00.000Z'
+      }
+    ];
+
+    const result = await syncMobileWithCloud();
+    expect(result.success).toBe(true);
+    expect(result.receivedCount).toBe(1);
+
+    const rows = await db.getAllAsync('SELECT * FROM audit_log WHERE sync_id = ?;', ['remote-audit-1']);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({
+      action: 'ADD_MEMBER',
+      table_name: 'members',
+      record_id: 7,
+      actor: 'President'
+    });
+  });
 });

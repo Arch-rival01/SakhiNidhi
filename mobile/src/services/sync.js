@@ -452,8 +452,10 @@ async function mapRemoteRecord(db, record, groupId) {
     delete values.meeting_date;
     delete values.is_locked;
   } else if (table === 'audit_log') {
-    values.table_name = payload.entity;
-    values.record_id = payload.entity_id ?? null;
+    values.table_name = payload.entity ?? payload.table_name ?? null;
+    values.record_id = payload.entity_id ?? payload.record_id ?? null;
+    delete values.entity;
+    delete values.entity_id;
   }
   if (!localFields) return null;
 
@@ -485,6 +487,28 @@ async function mapRemoteRecord(db, record, groupId) {
     if (typeof value === 'boolean') values[column] = value ? 1 : 0;
   }
   return values;
+}
+
+const tableColumnsCache = new WeakMap();
+
+async function getTableColumns(db, table) {
+  let dbCache = tableColumnsCache.get(db);
+  if (!dbCache) {
+    dbCache = new Map();
+    tableColumnsCache.set(db, dbCache);
+  }
+  if (dbCache.has(table)) return dbCache.get(table);
+  try {
+    const rows = await db.getAllAsync(`PRAGMA table_info(${table});`);
+    const cols = new Set((rows || []).map((r) => String(r.name || '').toLowerCase()).filter(Boolean));
+    if (cols.size > 0) {
+      dbCache.set(table, cols);
+      return cols;
+    }
+  } catch {
+    // Fall back to unfiltered entries if PRAGMA is unavailable
+  }
+  return null;
 }
 
 async function applyRemoteRecord(db, record, groupId) {
@@ -526,7 +550,10 @@ async function applyRemoteRecord(db, record, groupId) {
     values.sync_id = record.sync_id;
     values.sync_updated_at = record.updated_at || null;
     values.synced = 1;
-    const entries = Object.entries(values).filter(([, value]) => value !== undefined);
+    const allowedColumns = await getTableColumns(db, table);
+    const entries = Object.entries(values).filter(
+      ([column, value]) => value !== undefined && (!allowedColumns || allowedColumns.has(column.toLowerCase()))
+    );
     if (existing) {
       const assignments = entries.map(([column]) => `${column} = ?`).join(', ');
       await db.runAsync(
