@@ -93,11 +93,13 @@ export async function getSharedGroupAccess() {
 async function saveFinancialAccess(role, financialKey) {
   const normalizedRole = normalizeRole(role);
   const key = normalizedRole === 'member' ? null : (financialKey || null);
-  await Promise.all([
-    setAppSetting('member_role', normalizedRole),
-    setAppSetting('can_view_financials', normalizedRole !== 'member' && Boolean(key) ? '1' : '0'),
-    key ? saveSecret('financial_key', key) : deleteSecret('financial_key')
-  ]);
+  await setAppSetting('member_role', normalizedRole);
+  await setAppSetting('can_view_financials', normalizedRole !== 'member' && Boolean(key) ? '1' : '0');
+  if (key) {
+    await saveSecret('financial_key', key);
+  } else {
+    await deleteSecret('financial_key');
+  }
   financialAccessCache = {
     role: normalizedRole,
     canViewFinancials: normalizedRole !== 'member' && Boolean(key),
@@ -595,16 +597,12 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   const access = await saveFinancialAccess(grantedRole, result.financialKey);
   const db = await getDatabase();
   if (grantedRole === 'member') {
-    await Promise.all([
-      setAppSetting('self_member_sync_id', result.memberSyncId),
-      setAppSetting('verified_self_member_sync_id', result.memberSyncId)
-    ]);
+    await setAppSetting('self_member_sync_id', result.memberSyncId);
+    await setAppSetting('verified_self_member_sync_id', result.memberSyncId);
     await sanitizeMemberCache(db, result.memberSyncId);
   } else {
-    await Promise.all([
-      setAppSetting('self_member_sync_id', null),
-      setAppSetting('verified_self_member_sync_id', null)
-    ]);
+    await setAppSetting('self_member_sync_id', null);
+    await setAppSetting('verified_self_member_sync_id', null);
   }
   const group = {
     ...result.group,

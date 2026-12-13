@@ -8,6 +8,8 @@ import {
 } from './finance';
 
 let dbInstance = null;
+let dbInitPromise = null;
+let settingsWriteChain = Promise.resolve();
 
 // The founding demo members only belong to the offline local-demo build. In a
 // cloud-authenticated build the roster arrives from Supabase, so seeding it
@@ -16,11 +18,21 @@ const LOCAL_DEMO_SEED = (typeof __DEV__ !== 'undefined' && __DEV__)
   || process.env.EXPO_PUBLIC_LOCAL_DEMO_MODE === 'true';
 
 export async function getDatabase() {
-  if (!dbInstance) {
-    dbInstance = await SQLite.openDatabaseAsync('sakhinidhi.db');
-    await initSchema(dbInstance);
+  if (dbInstance) {
+    return dbInstance;
   }
-  return dbInstance;
+  if (!dbInitPromise) {
+    dbInitPromise = (async () => {
+      const opened = await SQLite.openDatabaseAsync('sakhinidhi.db');
+      await initSchema(opened);
+      dbInstance = opened;
+      return opened;
+    })().catch((err) => {
+      dbInitPromise = null;
+      throw err;
+    });
+  }
+  return dbInitPromise;
 }
 
 async function ensureColumn(db, tableName, columnName, columnDef) {
@@ -269,14 +281,14 @@ export async function setAppSetting(key, value) {
   if (!key) {
     throw new Error('Setting key is required');
   }
-  const db = await getDatabase();
   const k = String(key);
   const strVal = value === null || value === undefined ? null : String(value);
 
-  await db.withTransactionAsync(async () => {
+  const runWrite = async () => {
+    const db = await getDatabase();
     if (strVal === null) {
       await db.runAsync('DELETE FROM app_settings WHERE key = ?;', [k]);
-      return;
+      return strVal;
     }
     const existing = await db.getFirstAsync('SELECT key FROM app_settings WHERE key = ?;', [k]);
     if (existing) {
@@ -284,9 +296,12 @@ export async function setAppSetting(key, value) {
     } else {
       await db.runAsync('INSERT INTO app_settings (key, value) VALUES (?, ?);', [k, strVal]);
     }
-  });
+    return strVal;
+  };
 
-  return strVal;
+  const next = settingsWriteChain.then(runWrite, runWrite);
+  settingsWriteChain = next.catch(() => {});
+  return next;
 }
 
 export async function getMembers(groupId = 1, { includeInactive = false } = {}) {

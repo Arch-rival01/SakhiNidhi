@@ -18,17 +18,13 @@ export async function setSelfMemberSyncId(syncId) {
 }
 
 export async function setVerifiedSelfMemberSyncId(syncId) {
-  await Promise.all([
-    setAppSetting(SELF_MEMBER_KEY, syncId || null),
-    setAppSetting(VERIFIED_SELF_MEMBER_KEY, syncId || null)
-  ]);
+  await setAppSetting(SELF_MEMBER_KEY, syncId || null);
+  await setAppSetting(VERIFIED_SELF_MEMBER_KEY, syncId || null);
 }
 
 export async function clearSelfMemberSyncId() {
-  await Promise.all([
-    setAppSetting(SELF_MEMBER_KEY, null),
-    setAppSetting(VERIFIED_SELF_MEMBER_KEY, null)
-  ]);
+  await setAppSetting(SELF_MEMBER_KEY, null);
+  await setAppSetting(VERIFIED_SELF_MEMBER_KEY, null);
 }
 
 export async function getSelfMember(groupId = 1) {

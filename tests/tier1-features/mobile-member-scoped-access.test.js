@@ -171,4 +171,15 @@ describe('Tier 1: Mobile Member-Scoped Access & Per-Member PIN Security', () => 
     expect(res.success).toBe(false);
     expect(res.unauthorized).toBe(true);
   });
+
+  it('serializes setAppSetting without nested withTransactionAsync during concurrent writes', async () => {
+    const txSpy = vi.spyOn(db, 'withTransactionAsync');
+    await Promise.all([
+      setAppSetting('member_role', 'president'),
+      setAppSetting('can_view_financials', '1'),
+      setAppSetting('sync_group_id', '1')
+    ]);
+    expect(txSpy).not.toHaveBeenCalled();
+    txSpy.mockRestore();
+  });
 });
