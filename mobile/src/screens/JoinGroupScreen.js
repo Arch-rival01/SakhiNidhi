@@ -29,8 +29,6 @@ import {
   syncMobileWithCloud
 } from '../services/sync';
 import {
-  DEMO_ROLE_CREDENTIALS,
-  DEMO_SHG,
   ROLE_OPTIONS,
   isPrivilegedRole
 } from '../constants/demoAccess';
@@ -46,8 +44,8 @@ export default function JoinGroupScreen({ onJoined }) {
   const { t, i18n } = useTranslation();
   const insets = useSafeAreaInsets();
   const [step, setStep] = useState(1);
-  const [shgCode, setShgCode] = useState(DEMO_SHG.shgCode);
-  const [pin, setPin] = useState(DEMO_SHG.pin);
+  const [shgCode, setShgCode] = useState('');
+  const [pin, setPin] = useState('');
   const [selectedRole, setSelectedRole] = useState(null);
   const [roleId, setRoleId] = useState('');
   const [rolePassword, setRolePassword] = useState('');
@@ -218,15 +216,6 @@ export default function JoinGroupScreen({ onJoined }) {
                   {t('groupJoin.securityNote', { defaultValue: 'The SHG ID identifies the group; the PIN protects private member, CKYC, and account data. Do not share the PIN publicly.' })}
                 </Text>
               </View>
-              <View style={styles.demoBox}>
-                <Text style={styles.demoTitle}>{t('groupJoin.demoHintTitle', { defaultValue: 'Demo login' })}</Text>
-                <Text style={styles.demoLine}>SHG {DEMO_SHG.shgCode} · PIN {DEMO_SHG.pin}</Text>
-                {DEMO_ROLE_CREDENTIALS.map((credential) => (
-                  <Text key={credential.role} style={styles.demoLine}>
-                    {credential.label}: {credential.loginId} / {credential.password}
-                  </Text>
-                ))}
-              </View>
               {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
               <TouchableOpacity
                 onPress={handleCredentialsContinue}
@@ -264,7 +253,7 @@ export default function JoinGroupScreen({ onJoined }) {
                               return;
                             }
                             setSelectedRole(option);
-                            setRoleId(option.loginId || '');
+                            setRoleId('');
                             setRolePassword('');
                             setError('');
                           }}
@@ -374,9 +363,6 @@ const styles = StyleSheet.create({
   pinInput: { flex: 1, height: 48, fontSize: 18, fontWeight: '800', color: colors.text, letterSpacing: 3 },
   securityNote: { backgroundColor: '#FFFBEB', borderRadius: 12, padding: 11, marginTop: 14, flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
   securityText: { flex: 1, color: '#78350F', fontSize: 11, lineHeight: 17 },
-  demoBox: { backgroundColor: '#ECFDF5', borderRadius: 12, padding: 11, marginTop: 10, borderWidth: 1, borderColor: '#D1FAE5' },
-  demoTitle: { color: '#065F46', fontSize: 12, fontWeight: '900', marginBottom: 3 },
-  demoLine: { color: '#047857', fontSize: 11, lineHeight: 17, fontWeight: '700' },
   roleList: { gap: 9 },
   roleOption: { minHeight: 60, borderRadius: 15, borderWidth: 1.5, borderColor: '#E2E8F0', paddingHorizontal: 12, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 10 },
   roleIcon: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primarySurface, alignItems: 'center', justifyContent: 'center' },

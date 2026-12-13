@@ -37,6 +37,7 @@ const RELATIONSHIPS = {
   audit_log: { groupId: ['groups', 'group_id'] }
 };
 const listeners = new Set();
+const missingRelationWarnings = new Set();
 let activeSync = null;
 let syncRequested = false;
 let localDemoMode = false;
@@ -291,6 +292,15 @@ async function makeSyncRecord(table, row, idMaps, groupId) {
   return { tableName: table, syncId: row.sync_id, payload, refs, groupId };
 }
 
+function referencesUnsyncedMember(table, row, memberRows) {
+  const relation = RELATIONSHIPS[table];
+  if (!relation?.memberId) return false;
+  const localMemberId = row[relation.memberId[1]];
+  if (localMemberId == null || Number(localMemberId) === 0) return false;
+  const member = memberRows.find((item) => Number(item.id) === Number(localMemberId));
+  return !member || Number(member.synced) !== 1 || !member.sync_id;
+}
+
 function splitBatches(records) {
   const maxBytes = 6 * 1024 * 1024;
   const batches = [];
@@ -355,8 +365,18 @@ async function mapRemoteRecord(db, record, groupId) {
     } else if (!record.refs[field]) {
       values[localColumn] = null;
     } else {
-      const related = await findLocalRef(db, RELATIONSHIPS[table][field][0], record.refs[field]);
-      if (!related) throw new Error(`Missing related ${RELATIONSHIPS[table][field][0]} record for ${table}.`);
+      const targetTable = RELATIONSHIPS[table][field][0];
+      const related = await findLocalRef(db, targetTable, record.refs[field]);
+      if (!related) {
+        const warningKey = `${table}:${targetTable}`;
+        if (!missingRelationWarnings.has(warningKey)) {
+          missingRelationWarnings.add(warningKey);
+          console.warn(
+            `Skipping ${table} records whose ${targetTable} parent was never synced to this SHG.`
+          );
+        }
+        return null;
+      }
       values[localColumn] = related.id;
     }
   }
@@ -655,6 +675,13 @@ async function performSync() {
         // Normal members cannot write member records (they carry encrypted
         // CKYC/Aadhaar/bank data). Their other tables still sync normally.
         if (table === 'members' && access.role === 'member') continue;
+        // A normal member device may not push the member row that a savings,
+        // attendance, loan, repayment, or fine record points at. Pushing such a
+        // child would leave a dangling reference that breaks every other
+        // device's pull, so wait until the member arrives from the cloud first.
+        if (access.role === 'member' && referencesUnsyncedMember(table, row, rows.members)) {
+          continue;
+        }
         if (Number(row.synced) === 0) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
       }
     }

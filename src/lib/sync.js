@@ -309,6 +309,7 @@ const FINANCIAL_MEMBER_LOCAL_FIELDS = [
   'bankPassbookDoc'
 ];
 let financialAccess = { role: 'member', canViewFinancials: false, financialKey: null };
+const missingRelationWarnings = new Set();
 let syncInFlight = null;
 let syncRequested = false;
 let autoSyncTimer = null;
@@ -541,6 +542,15 @@ function relationshipDefinitions(table) {
   }[table] || {};
 }
 
+function referencesUnsyncedMember(table, row, memberRows) {
+  const relation = relationshipDefinitions(table);
+  if (!relation.memberId) return false;
+  const localMemberId = row[relation.memberId[1]];
+  if (localMemberId == null || Number(localMemberId) === 0) return false;
+  const member = memberRows.find((item) => Number(item.id) === Number(localMemberId));
+  return !member || !member.synced || !member.syncId;
+}
+
 async function getGroupRows(groupId) {
   const rows = {};
   for (const table of SYNC_TABLES) rows[table] = await db[table].toArray();
@@ -646,7 +656,16 @@ async function applyRemoteRecord(record, groupId) {
       remoteRow[remoteKey] = 0;
     } else {
       const related = await findLocalRef(targetTable, record.refs[field]);
-      if (!related) throw new Error(`Missing ${targetTable} parent for remote ${table} record.`);
+      if (!related) {
+        const warningKey = `${table}:${targetTable}`;
+        if (!missingRelationWarnings.has(warningKey)) {
+          missingRelationWarnings.add(warningKey);
+          console.warn(
+            `Skipping ${table} records whose ${targetTable} parent was never synced to this SHG.`
+          );
+        }
+        return;
+      }
       remoteRow[remoteKey] = related.id;
     }
   }
@@ -747,6 +766,12 @@ async function performSync() {
         // Normal members cannot write member records (they carry encrypted
         // CKYC/Aadhaar/bank data). Their other tables still sync normally.
         if (table === 'members' && access.role === 'member') continue;
+        // Wait for a cloud-backed member row before pushing child records that
+        // reference it, otherwise the remote pull leaves dangling references
+        // that break sync on every other device.
+        if (access.role === 'member' && referencesUnsyncedMember(table, row, rows.members)) {
+          continue;
+        }
         if (!row.synced) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
       }
     }

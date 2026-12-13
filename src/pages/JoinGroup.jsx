@@ -5,7 +5,6 @@ import {
   Check,
   Crown,
   FileCheck2,
-  Info,
   Languages,
   LockKeyhole,
   ShieldCheck,
@@ -16,8 +15,6 @@ import {
 import { authorizeGroup, syncNow } from '../lib/sync';
 import { changeAppLanguage } from '../i18n/i18n';
 import {
-  DEMO_ROLE_CREDENTIALS,
-  DEMO_SHG,
   ROLE_OPTIONS,
   isPrivilegedRole
 } from '../lib/demoAccess';
@@ -40,8 +37,8 @@ const ROLE_ICONS = {
 export default function JoinGroup({ onComplete }) {
   const { t, i18n } = useTranslation();
   const [step, setStep] = useState(1);
-  const [shgCode, setShgCode] = useState(DEMO_SHG.shgCode);
-  const [pin, setPin] = useState(DEMO_SHG.pin);
+  const [shgCode, setShgCode] = useState('');
+  const [pin, setPin] = useState('');
   const [selectedRole, setSelectedRole] = useState(null);
   const [roleId, setRoleId] = useState('');
   const [rolePassword, setRolePassword] = useState('');
@@ -83,7 +80,7 @@ export default function JoinGroup({ onComplete }) {
       return;
     }
     setSelectedRole(option);
-    setRoleId(option.loginId || '');
+    setRoleId('');
     setRolePassword('');
     setError('');
   };
@@ -195,25 +192,6 @@ export default function JoinGroup({ onComplete }) {
             <div className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-xs leading-5 text-amber-900">
               <ShieldCheck size={17} className="mt-0.5 shrink-0" />
               <span>{t('groupJoin.securityNote', { defaultValue: 'The SHG ID identifies the group; the PIN protects private member, CKYC, and account data. Do not share the PIN publicly.' })}</span>
-            </div>
-            <div className="rounded-xl border border-emerald-100 bg-emerald-50/70 p-3 text-xs leading-5 text-emerald-900">
-              <p className="flex items-center gap-1.5 font-extrabold">
-                <Info size={14} />
-                {t('groupJoin.demoHintTitle', { defaultValue: 'Demo login' })}
-              </p>
-              <p className="mt-1 font-mono text-[11px]">
-                SHG {DEMO_SHG.shgCode} · PIN {DEMO_SHG.pin}
-              </p>
-              <details className="mt-1">
-                <summary className="cursor-pointer font-bold">{t('groupJoin.demoRoles', { defaultValue: 'Role IDs & passwords' })}</summary>
-                <ul className="mt-1 space-y-1 font-mono text-[11px]">
-                  {DEMO_ROLE_CREDENTIALS.map((credential) => (
-                    <li key={credential.role}>
-                      {credential.label}: {credential.loginId} / {credential.password}
-                    </li>
-                  ))}
-                </ul>
-              </details>
             </div>
             {error ? <p role="alert" className="rounded-lg bg-rose-50 p-3 text-sm font-semibold text-rose-700">{error}</p> : null}
             <button

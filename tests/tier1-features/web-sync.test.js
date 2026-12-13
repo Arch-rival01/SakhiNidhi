@@ -181,8 +181,7 @@ describe('Tier 1: Authenticated cross-device sync', () => {
     expect((await db.members.get(memberId)).synced).toBe(true);
   });
 
-  it('imports related records using sync references instead of colliding numeric IDs', async () => {
-    await db.groups.put({
+  it('imports related records using sync references instead of colliding numeric IDs', async () => {    await db.groups.put({
       id: 1,
       syncId: 'group:123456',
       name: 'Sakhi Group',
@@ -225,5 +224,96 @@ describe('Tier 1: Authenticated cross-device sync', () => {
     expect(attendance.meetingId).toBe(meeting.id);
     expect(attendance.memberId).toBe(member.id);
     expect(attendance.synced).toBe(true);
+  });
+
+  it('skips an orphaned record instead of failing the whole pull', async () => {
+    await db.groups.put({
+      id: 1,
+      syncId: 'group:123456',
+      name: 'Sakhi Group',
+      village: 'Ranchi',
+      synced: true
+    });
+    const records = [
+      {
+        table_name: 'members',
+        sync_id: 'phone-b:members:12',
+        payload: { name: 'Remote Member', role: 'member', active: true },
+        refs: { groupId: 'group:123456' },
+        updated_at: serverTime
+      },
+      {
+        table_name: 'meetings',
+        sync_id: 'phone-b:meetings:4',
+        payload: { meeting_number: 4, meeting_date: '2026-12-01', is_locked: true },
+        refs: { groupId: 'group:123456' },
+        updated_at: serverTime
+      },
+      {
+        table_name: 'attendance',
+        sync_id: 'phone-b:attendance:21',
+        payload: { status: 'present', date: '2026-12-01' },
+        refs: { meetingId: 'phone-b:meetings:4', memberId: 'phone-b:members:12' },
+        updated_at: serverTime
+      },
+      {
+        table_name: 'attendance',
+        sync_id: 'legacy:attendance:257',
+        payload: { status: 'present', date: '2026-11-01' },
+        refs: { meetingId: 'phone-b:meetings:4', memberId: 'legacy:members:11' },
+        updated_at: serverTime
+      }
+    ];
+    mockSyncFetch(records);
+
+    const result = await syncNow();
+    const valid = await db.attendance.where('syncId').equals('phone-b:attendance:21').first();
+    const orphan = await db.attendance.where('syncId').equals('legacy:attendance:257').first();
+
+    expect(result.success).toBe(true);
+    expect(valid).toBeTruthy();
+    expect(orphan).toBeUndefined();
+  });
+
+  it('does not upload child records that reference a member a normal user cannot push', async () => {
+    localStorage.setItem('sakhinidhi_authorized_role', 'member');
+    const groupId = await db.groups.add({
+      name: 'Sakhi Group',
+      village: 'Ranchi',
+      weeklySaving: 100,
+      syncId: 'group:123456',
+      synced: true
+    });
+    localStorage.setItem('sakhinidhi_sync_group_id', String(groupId));
+    const memberId = await db.members.add({
+      groupId,
+      name: 'Local Only Member',
+      role: 'member',
+      synced: false
+    });
+    await db.loans.add({
+      groupId,
+      memberId,
+      principal: 5000,
+      interestRate: 2,
+      tenureMonths: 4,
+      disbursedDate: '2026-12-01',
+      status: 'active',
+      synced: false
+    });
+    await db.audit_log.add({
+      groupId,
+      action: 'test',
+      timestamp: serverTime,
+      synced: false
+    });
+
+    const pushed = mockSyncFetch();
+    const result = await syncNow();
+
+    expect(result.success).toBe(true);
+    expect(pushed.some((record) => record.table_name === 'members')).toBe(false);
+    expect(pushed.some((record) => record.table_name === 'loans')).toBe(false);
+    expect(pushed.some((record) => record.table_name === 'audit_log')).toBe(true);
   });
 });

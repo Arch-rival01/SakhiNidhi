@@ -17,6 +17,9 @@ describe('Tier 4 Workflow: 100% Offline Mode to Cloud Sync Reconciliation', () =
     ]);
     vi.restoreAllMocks();
     localStorage.setItem('sakhinidhi_sync_group_id', '1');
+    // A treasurer records the meeting; role-aware sync only lets privileged
+    // roles upload member rows that attendance/savings reference.
+    localStorage.setItem('sakhinidhi_authorized_role', 'treasurer');
   });
 
   it('TC4.W2 - Complete meeting conducted in network blindspot syncs cleanly when connectivity returns', async () => {

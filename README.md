@@ -79,7 +79,7 @@ Opening `/app` in development starts the local demo automatically. The default w
 
 ### Role login
 
-After entering the SHG ID and group PIN, the app asks how you are entering: **President**, **Treasurer**, **Sachiv**, or a **normal user**. President/Treasurer/Sachiv must then enter their own unique role ID and password. The seeded demo credentials are:
+After entering the SHG ID and group PIN, the app asks how you are entering: **President**, **Treasurer**, **Sachiv**, or a **normal user**. President/Treasurer/Sachiv must then enter their own unique role ID and password. Demo credentials are not shown inside the app; the seeded values for evaluation are documented here only:
 
 | Role | Role ID | Password |
 | --- | --- | --- |
@@ -88,9 +88,9 @@ After entering the SHG ID and group PIN, the app asks how you are entering: **Pr
 | Sachiv | `SACHIV-1003` | `Sachiv@2026` |
 | Normal user | — | only SHG ID `123456` + PIN `123456` |
 
-Only President, Treasurer, and Sachiv receive the group financial key. Members can read and write operational sync data, but member records and encrypted financial fields (CKYC document, Aadhaar/other document numbers, account numbers) stay unreadable on their devices. Name, phone, address, and pincode remain plaintext for offline lists and SMS.
+Only President, Treasurer, and Sachiv receive the group financial key. Members can read operational sync data, but member records and encrypted financial fields (CKYC document, Aadhaar/other document numbers, account numbers) stay unreadable on their devices. Name, phone, address, and pincode remain plaintext for offline lists and SMS.
 
-> These demo role IDs, passwords, and the `123456` group PIN are seeded for evaluation. Before using a real SHG, replace the PIN hash, role credential hashes, and the per-group financial key with your own values — or remove the demo credentials block from `JoinGroup.jsx` and `JoinGroupScreen.js`.
+> These demo role IDs, passwords, and the `123456` group PIN are seeded for evaluation. Before using a real SHG, replace the PIN hash, role credential hashes, and the per-group financial key with your own values. The app bundle contains no role IDs or passwords.
 
 ---
 
