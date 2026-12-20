@@ -10,6 +10,25 @@ import {
 let dbInstance = null;
 let dbInitPromise = null;
 let settingsWriteChain = Promise.resolve();
+const localMutationListeners = new Set();
+
+export function subscribeLocalDbMutations(listener) {
+  if (typeof listener !== 'function') return () => {};
+  localMutationListeners.add(listener);
+  return () => {
+    localMutationListeners.delete(listener);
+  };
+}
+
+function notifyLocalDbMutation(table) {
+  for (const listener of localMutationListeners) {
+    try {
+      listener(table);
+    } catch (err) {
+      console.warn('Local DB mutation listener error:', err);
+    }
+  }
+}
 
 // The founding demo members only belong to the offline local-demo build. In a
 // cloud-authenticated build the roster arrives from Supabase, so seeding it
@@ -453,6 +472,7 @@ export async function addMember(memberData) {
   });
 
   const rows = await db.getAllAsync('SELECT * FROM members WHERE id = ?;', [insertedId]);
+  notifyLocalDbMutation('members');
   return rows[0] || null;
 }
 
@@ -520,6 +540,7 @@ export async function updateMemberCkyc(memberId, ckycData = {}) {
   });
 
   const updatedRows = await db.getAllAsync('SELECT * FROM members WHERE id = ?;', [id]);
+  notifyLocalDbMutation('members');
   return updatedRows[0] || null;
 }
 
@@ -553,6 +574,7 @@ export async function removeMember(memberId) {
     );
   });
 
+  notifyLocalDbMutation('members');
   return { ...existing, active: 0 };
 }
 
@@ -725,6 +747,7 @@ export async function disburseLoan(loanData) {
   });
 
   const rows = await db.getAllAsync('SELECT * FROM loans WHERE id = ?;', [insertedId]);
+  notifyLocalDbMutation('loans');
   return rows[0] || null;
 }
 
@@ -788,6 +811,7 @@ export async function recordLoanRepayment(loanId, amount, options = {}) {
     };
   });
 
+  notifyLocalDbMutation('repayments');
   return result;
 }
 
@@ -922,5 +946,6 @@ export async function lockMeetingAtomic({
     };
   });
 
+  notifyLocalDbMutation('meetings');
   return lockResult;
 }

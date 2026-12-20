@@ -76,6 +76,7 @@ CREATE TABLE IF NOT EXISTS public.member_roster (
   group_id BIGINT NOT NULL REFERENCES public.groups(id) ON DELETE CASCADE,
   sync_id TEXT NOT NULL,
   name TEXT NOT NULL,
+  role TEXT NOT NULL DEFAULT 'सदस्य',
   active BOOLEAN NOT NULL DEFAULT TRUE,
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (group_id, sync_id)
@@ -128,16 +129,18 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  INSERT INTO public.member_roster (group_id, sync_id, name, active, updated_at)
+  INSERT INTO public.member_roster (group_id, sync_id, name, role, active, updated_at)
   VALUES (
     NEW.group_id,
     NEW.sync_id,
     COALESCE(NULLIF(NEW.payload ->> 'name', ''), 'Member'),
+    COALESCE(NULLIF(NEW.payload ->> 'role', ''), 'सदस्य'),
     COALESCE((NEW.payload ->> 'active')::BOOLEAN, TRUE),
     NEW.updated_at
   )
   ON CONFLICT (group_id, sync_id) DO UPDATE
   SET name = EXCLUDED.name,
+      role = EXCLUDED.role,
       active = EXCLUDED.active,
       updated_at = EXCLUDED.updated_at;
 
@@ -157,11 +160,12 @@ CREATE TRIGGER sync_records_member_roster
   FOR EACH ROW
   EXECUTE FUNCTION public.sync_member_roster();
 
-INSERT INTO public.member_roster (group_id, sync_id, name, active, updated_at)
+INSERT INTO public.member_roster (group_id, sync_id, name, role, active, updated_at)
 SELECT
   group_id,
   sync_id,
   COALESCE(NULLIF(payload ->> 'name', ''), 'Member'),
+  COALESCE(NULLIF(payload ->> 'role', ''), 'सदस्य'),
   COALESCE((payload ->> 'active')::BOOLEAN, TRUE),
   updated_at
 FROM public.sync_records
@@ -169,6 +173,7 @@ WHERE table_name = 'members'
   AND NOT COALESCE((payload ->> '_deleted')::BOOLEAN, FALSE)
 ON CONFLICT (group_id, sync_id) DO UPDATE
 SET name = EXCLUDED.name,
+    role = EXCLUDED.role,
     active = EXCLUDED.active,
     updated_at = EXCLUDED.updated_at;
 

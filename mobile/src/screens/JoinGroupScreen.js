@@ -25,8 +25,7 @@ import { colors } from '../theme/colors';
 import { changeAppLanguage, LANGUAGE_OPTIONS, normalizeLanguageCode } from '../i18n';
 import {
   clearSharedGroupAuthorization,
-  joinSharedGroup,
-  syncMobileWithCloud
+  joinSharedGroup
 } from '../services/sync';
 import {
   ROLE_OPTIONS
@@ -113,20 +112,7 @@ export default function JoinGroupScreen({ onJoined }) {
       });
       authorizationEstablished = true;
       setAuthorizedGroup(group);
-      const syncResult = await syncMobileWithCloud();
-      if (!syncResult.success) {
-        if (syncResult.unauthorized) {
-          setAuthorizedGroup(null);
-          setPin('');
-          try {
-            await clearSharedGroupAuthorization();
-          } catch (cleanupError) {
-            console.error('Unable to clear expired SHG authorization.', cleanupError);
-          }
-        }
-        setError(syncResult.error || 'Unable to sync group data.');
-        return;
-      }
+      // Enter immediately after auth; RootNavigator's realtime sync pulls cloud records in the background.
       onJoined(group);
     } catch (joinError) {
       console.warn('SHG join or initial sync failed.', joinError);

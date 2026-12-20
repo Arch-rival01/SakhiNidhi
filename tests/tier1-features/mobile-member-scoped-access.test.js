@@ -5,7 +5,7 @@ vi.mock('../../mobile/src/services/supabase.js', async () => {
   return { supabase: mock.createClient(), isSupabaseConfigured: true };
 });
 
-import { addMember, getDatabase, setAppSetting } from '../../mobile/src/services/db.js';
+import { addMember, getDatabase, setAppSetting, subscribeLocalDbMutations } from '../../mobile/src/services/db.js';
 import {
   clearSelfMemberSyncId,
   getMemberAccessContext,
@@ -181,5 +181,47 @@ describe('Tier 1: Mobile Member-Scoped Access & Per-Member PIN Security', () => 
     ]);
     expect(txSpy).not.toHaveBeenCalled();
     txSpy.mockRestore();
+  });
+
+  it('preserves member positions (role) across devices and fires local mutation notifications', async () => {
+    const mutations = [];
+    const unsub = subscribeLocalDbMutations((table) => mutations.push(table));
+    const sachiv = await addMember({ group_id: 1, name: 'Parvati Murmu', role: 'सचिव' });
+    unsub();
+    expect(mutations).toContain('members');
+
+    await db.runAsync('UPDATE members SET sync_id = ? WHERE id = ?;', ['sync-parvati-sachiv', sachiv.id]);
+    await clearUnverifiedMemberCache();
+
+    const rows = await db.getAllAsync('SELECT * FROM members WHERE id = ?;', [sachiv.id]);
+    expect(rows[0].role).toBe('सचिव');
+
+    supabaseMockState.joinResult = {
+      email: 'shg-1-member-xyz@sakhinidhi.invalid',
+      tokenHash: 'member-token-hash',
+      role: 'member',
+      memberSyncId: 'sync-sita-self',
+      selfMember: {
+        syncId: 'sync-sita-self',
+        name: 'Sita Hansda',
+        role: 'कोषाध्यक्ष'
+      },
+      canViewFinancials: false,
+      financialKey: null,
+      group: mockGroup
+    };
+
+    await joinSharedGroup('123456', '654321', {
+      role: 'member',
+      memberName: 'Sita Hansda',
+      memberPin: '112233'
+    });
+
+    const ctx = await getMemberAccessContext(1);
+    expect(ctx.selfMember).toMatchObject({
+      name: 'Sita Hansda',
+      role: 'कोषाध्यक्ष',
+      sync_id: 'sync-sita-self'
+    });
   });
 });

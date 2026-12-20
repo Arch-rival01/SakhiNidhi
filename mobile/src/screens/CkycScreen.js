@@ -174,6 +174,7 @@ const CkycMemberItem = React.memo(({ item, onEdit, t, mode = 'privileged', isSel
             </View>
             <View style={{ flex: 1 }}>
               <Text style={styles.memberName}>{item.name}</Text>
+              <Text style={styles.memberRole}>{item.role || 'सदस्य'}</Text>
               {isSelf ? (
                 <>
                   <Text style={styles.memberRole}>{item.phone || '—'}</Text>

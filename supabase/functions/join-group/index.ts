@@ -247,6 +247,7 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
 
   const role = normalizeRole(input.role);
   let memberSyncId: string | null = null;
+  let selfMember: { syncId: string; name: string; role: string } | null = null;
   if (role === 'member') {
     const memberName = typeof input.memberName === 'string' ? input.memberName.trim() : '';
     const memberPin = typeof input.memberPin === 'string' ? input.memberPin : '';
@@ -295,6 +296,12 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
       return jsonResponse(401, { error: 'Invalid member name or personal PIN.' });
     }
     memberSyncId = matches[0].member_sync_id;
+    const matchedRecord = candidates.find((record) => record.sync_id === memberSyncId);
+    selfMember = {
+      syncId: memberSyncId,
+      name: String(matchedRecord?.payload?.name || memberName).trim() || memberName,
+      role: String(matchedRecord?.payload?.role || 'सदस्य').trim() || 'सदस्य'
+    };
   }
 
   if (role !== 'member') {
@@ -383,6 +390,7 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
     tokenHash: linkData.properties.hashed_token,
     role,
     memberSyncId,
+    selfMember,
     canViewFinancials,
     financialKey: canViewFinancials ? financialKey : null,
     group: {

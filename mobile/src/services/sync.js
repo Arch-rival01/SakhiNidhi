@@ -1,4 +1,4 @@
-import { getDatabase, getAppSetting, setAppSetting } from './db';
+import { getDatabase, getAppSetting, setAppSetting, subscribeLocalDbMutations } from './db';
 import { deleteSecret, getSecret, saveSecret } from './secureStorage';
 import * as FileSystem from 'expo-file-system';
 import { isSupabaseConfigured, supabase } from './supabase';
@@ -46,6 +46,8 @@ let mobileRealtimeTimer = null;
 let mobileRealtimeAvailable = false;
 let mobileRealtimeChannel = null;
 let mobileUnauthorizedCallback = null;
+let mobileMutationUnsub = null;
+let mobilePushDebounceTimer = null;
 
 function notifySyncedChanges() {
   for (const listener of listeners) {
@@ -149,7 +151,7 @@ async function sanitizeMemberCache(db, selfMemberSyncId) {
         ckyc_number = NULL, ckyc_status = 'pending', photo_doc = NULL,
         aadhaar_doc = NULL, pan_doc = NULL, signature_doc = NULL,
         bank_passbook_doc = NULL, is_sachiv_verified = 0, verified_by = NULL,
-        verified_at = NULL, role = 'सदस्य', synced = 1
+        verified_at = NULL, synced = 1
        WHERE group_id = ? AND (sync_id IS NULL OR sync_id <> ?);`,
       [LOCAL_GROUP_ID, selfMemberSyncId || '']
     );
@@ -169,44 +171,67 @@ export async function clearUnverifiedMemberCache() {
 }
 
 async function refreshMemberNameRoster(db, groupId, selfMemberSyncId) {
-  const { data: roster, error } = await supabase
+  let { data: roster, error } = await supabase
     .from('member_roster')
-    .select('sync_id,name,active,updated_at')
+    .select('sync_id,name,role,active,updated_at')
     .eq('group_id', groupId)
     .eq('active', true)
     .order('name', { ascending: true });
+  if (error && /role/i.test(error.message || '')) {
+    const fallback = await supabase
+      .from('member_roster')
+      .select('sync_id,name,active,updated_at')
+      .eq('group_id', groupId)
+      .eq('active', true)
+      .order('name', { ascending: true });
+    roster = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw new Error(error.message || 'Unable to load the member name list.');
 
+  let changed = false;
   await setImporting(db, true);
   try {
-    await db.runAsync(
-      'UPDATE members SET active = 0, synced = 1 WHERE group_id = ? AND sync_id <> ?;',
-      [LOCAL_GROUP_ID, selfMemberSyncId]
-    );
-    for (const member of roster || []) {
-      if (member.sync_id === selfMemberSyncId) continue;
-      const existing = await db.getFirstAsync(
-        'SELECT id FROM members WHERE group_id = ? AND sync_id = ? LIMIT 1;',
-        [LOCAL_GROUP_ID, member.sync_id]
+    await db.withTransactionAsync(async () => {
+      await db.runAsync(
+        'UPDATE members SET active = 0, synced = 1 WHERE group_id = ? AND sync_id <> ?;',
+        [LOCAL_GROUP_ID, selfMemberSyncId]
       );
-      if (existing) {
-        await db.runAsync(
-          `UPDATE members SET name = ?, role = 'सदस्य', active = 1,
-             sync_updated_at = ?, synced = 1
-           WHERE id = ?;`,
-          [member.name, member.updated_at || null, existing.id]
+      for (const member of roster || []) {
+        if (member.sync_id === selfMemberSyncId) continue;
+        const memberRole = member.role || 'सदस्य';
+        const existing = await db.getFirstAsync(
+          'SELECT id, name, role, active FROM members WHERE group_id = ? AND sync_id = ? LIMIT 1;',
+          [LOCAL_GROUP_ID, member.sync_id]
         );
-      } else {
-        await db.runAsync(
-          `INSERT INTO members (group_id, name, role, active, sync_id, sync_updated_at, synced)
-           VALUES (?, ?, 'सदस्य', 1, ?, ?, 1);`,
-          [LOCAL_GROUP_ID, member.name, member.sync_id, member.updated_at || null]
-        );
+        if (existing) {
+          if (
+            existing.name !== member.name ||
+            existing.role !== memberRole ||
+            Number(existing.active) !== 1
+          ) {
+            changed = true;
+          }
+          await db.runAsync(
+            `UPDATE members SET name = ?, role = ?, active = 1,
+               sync_updated_at = ?, synced = 1
+             WHERE id = ?;`,
+            [member.name, memberRole, member.updated_at || null, existing.id]
+          );
+        } else {
+          changed = true;
+          await db.runAsync(
+            `INSERT INTO members (group_id, name, role, active, sync_id, sync_updated_at, synced)
+             VALUES (?, ?, ?, 1, ?, ?, 1);`,
+            [LOCAL_GROUP_ID, member.name, memberRole, member.sync_id, member.updated_at || null]
+          );
+        }
       }
-    }
+    });
   } finally {
     await setImporting(db, false);
   }
+  return changed;
 }
 
 function createDeviceId() {
@@ -422,12 +447,20 @@ function splitBatches(records) {
   return batches;
 }
 
-async function findLocalRef(db, table, syncId) {
+async function findLocalRef(db, table, syncId, refCache = null) {
   if (!syncId) return null;
-  return db.getFirstAsync(`SELECT id FROM ${table} WHERE sync_id = ?;`, [syncId]);
+  const cacheKey = `${table}:${syncId}`;
+  if (refCache?.has(cacheKey)) {
+    return refCache.get(cacheKey);
+  }
+  const found = await db.getFirstAsync(`SELECT id FROM ${table} WHERE sync_id = ?;`, [syncId]);
+  if (found && refCache) {
+    refCache.set(cacheKey, found);
+  }
+  return found;
 }
 
-async function mapRemoteRecord(db, record, groupId) {
+async function mapRemoteRecord(db, record, groupId, refCache = null) {
   const table = record.table_name;
   const payload = record.payload || {};
   const values = { ...payload };
@@ -467,7 +500,7 @@ async function mapRemoteRecord(db, record, groupId) {
       values[localColumn] = null;
     } else {
       const targetTable = RELATIONSHIPS[table][field][0];
-      const related = await findLocalRef(db, targetTable, record.refs[field]);
+      const related = await findLocalRef(db, targetTable, record.refs[field], refCache);
       if (!related) {
         const warningKey = `${table}:${targetTable}`;
         if (!missingRelationWarnings.has(warningKey)) {
@@ -511,7 +544,8 @@ async function getTableColumns(db, table) {
   return null;
 }
 
-async function applyRemoteRecord(db, record, groupId) {
+async function applyRemoteRecord(db, record, groupId, options = {}) {
+  const { skipImportingToggle = false, access: providedAccess = null, refCache = null } = options;
   const table = record.table_name;
   if (!TABLES.includes(table)) return false;
   const existing = await db.getFirstAsync(
@@ -525,13 +559,13 @@ async function applyRemoteRecord(db, record, groupId) {
   ) return false;
   if (existing && Number(existing.synced) === 0) return false;
 
-  await setImporting(db, true);
+  if (!skipImportingToggle) await setImporting(db, true);
   try {
     if (record.payload?._deleted) {
       if (existing) await db.runAsync(`DELETE FROM ${table} WHERE id = ?;`, [existing.id]);
       return Boolean(existing);
     }
-    const access = await loadFinancialAccess();
+    const access = providedAccess || await loadFinancialAccess();
     const incomingRecord = table === 'members'
       ? {
           ...record,
@@ -542,7 +576,7 @@ async function applyRemoteRecord(db, record, groupId) {
           )
         }
       : record;
-    const values = await mapRemoteRecord(db, incomingRecord, groupId);
+    const values = await mapRemoteRecord(db, incomingRecord, groupId, refCache);
     if (!values) return false;
     if (table === 'members' && !access.canViewFinancials) {
       for (const column of FINANCIAL_MEMBER_COLUMNS) values[column] = null;
@@ -560,17 +594,21 @@ async function applyRemoteRecord(db, record, groupId) {
         `UPDATE ${table} SET ${assignments} WHERE id = ?;`,
         [...entries.map(([, value]) => value), existing.id]
       );
+      if (refCache) refCache.set(`${table}:${record.sync_id}`, { id: existing.id });
     } else {
       const columns = entries.map(([column]) => column).join(', ');
       const placeholders = entries.map(() => '?').join(', ');
-      await db.runAsync(
+      const insertRes = await db.runAsync(
         `INSERT INTO ${table} (${columns}) VALUES (${placeholders});`,
         entries.map(([, value]) => value)
       );
+      if (refCache && insertRes?.lastInsertRowId) {
+        refCache.set(`${table}:${record.sync_id}`, { id: insertRes.lastInsertRowId });
+      }
     }
     return true;
   } finally {
-    await setImporting(db, false);
+    if (!skipImportingToggle) await setImporting(db, false);
   }
 }
 
@@ -626,6 +664,29 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   if (grantedRole === 'member') {
     await setAppSetting('self_member_sync_id', result.memberSyncId);
     await setAppSetting('verified_self_member_sync_id', result.memberSyncId);
+    if (result.selfMember?.syncId) {
+      await setImporting(db, true);
+      try {
+        const existingSelf = await db.getFirstAsync(
+          'SELECT id FROM members WHERE group_id = ? AND sync_id = ? LIMIT 1;',
+          [LOCAL_GROUP_ID, result.selfMember.syncId]
+        );
+        if (existingSelf) {
+          await db.runAsync(
+            'UPDATE members SET name = ?, role = ?, active = 1, synced = 1 WHERE id = ?;',
+            [result.selfMember.name || 'Member', result.selfMember.role || 'सदस्य', existingSelf.id]
+          );
+        } else {
+          await db.runAsync(
+            `INSERT INTO members (group_id, name, role, active, sync_id, synced)
+             VALUES (?, ?, ?, 1, ?, 1);`,
+            [LOCAL_GROUP_ID, result.selfMember.name || 'Member', result.selfMember.role || 'सदस्य', result.selfMember.syncId]
+          );
+        }
+      } finally {
+        await setImporting(db, false);
+      }
+    }
     await sanitizeMemberCache(db, result.memberSyncId);
   } else {
     await setAppSetting('self_member_sync_id', null);
@@ -791,13 +852,28 @@ async function connectMobileRealtimeSubscription() {
       table: 'sync_records',
       filter: `group_id=eq.${groupId}`
     }, () => triggerMobileSync())
+    .on('postgres_changes', {
+      event: '*',
+      schema: 'public',
+      table: 'member_roster',
+      filter: `group_id=eq.${groupId}`
+    }, () => triggerMobileSync())
     .subscribe((status, error) => {
       mobileRealtimeAvailable = status === 'SUBSCRIBED';
-      setMobileSyncInterval(mobileRealtimeAvailable ? 30000 : 5000);
+      setMobileSyncInterval(mobileRealtimeAvailable ? 10000 : 3000);
       if (error || ['CHANNEL_ERROR', 'TIMED_OUT'].includes(status)) {
         console.warn('Supabase Realtime is unavailable.', error?.message || status);
       }
     });
+}
+
+function scheduleLocalMobilePush() {
+  if (!mobileSyncActive) return;
+  if (mobilePushDebounceTimer) clearTimeout(mobilePushDebounceTimer);
+  mobilePushDebounceTimer = setTimeout(() => {
+    mobilePushDebounceTimer = null;
+    triggerMobileSync();
+  }, 250);
 }
 
 export function startMobileRealtimeSync(onUnauthorized) {
@@ -805,7 +881,8 @@ export function startMobileRealtimeSync(onUnauthorized) {
   if (localDemoMode) return stopMobileRealtimeSync;
   mobileSyncActive = true;
   mobileUnauthorizedCallback = onUnauthorized;
-  setMobileSyncInterval(5000);
+  mobileMutationUnsub = subscribeLocalDbMutations(() => scheduleLocalMobilePush());
+  setMobileSyncInterval(3000);
   triggerMobileSync();
   connectMobileRealtimeSubscription().catch((error) => {
     console.warn('Unable to subscribe to SHG Realtime.', error.message);
@@ -816,9 +893,13 @@ export function startMobileRealtimeSync(onUnauthorized) {
 export function stopMobileRealtimeSync() {
   mobileSyncActive = false;
   if (mobileRealtimeTimer) clearInterval(mobileRealtimeTimer);
+  if (mobilePushDebounceTimer) clearTimeout(mobilePushDebounceTimer);
+  if (mobileMutationUnsub) mobileMutationUnsub();
   if (mobileRealtimeChannel && supabase) supabase.removeChannel(mobileRealtimeChannel);
   mobileRealtimeChannel = null;
   mobileRealtimeTimer = null;
+  mobilePushDebounceTimer = null;
+  mobileMutationUnsub = null;
   mobileRealtimeAvailable = false;
   mobileUnauthorizedCallback = null;
 }
@@ -956,14 +1037,31 @@ async function performSync() {
     const syncRecords = records || [];
     syncRecords.sort((a, b) => (order.get(a.table_name) ?? 99) - (order.get(b.table_name) ?? 99));
     let importedCount = 0;
-    for (const record of syncRecords) {
-      if (await applyRemoteRecord(db, record, groupId)) importedCount += 1;
+    if (syncRecords.length > 0) {
+      const refCache = new Map();
+      await setImporting(db, true);
+      try {
+        await db.withTransactionAsync(async () => {
+          for (const record of syncRecords) {
+            if (await applyRemoteRecord(db, record, groupId, {
+              skipImportingToggle: true,
+              access,
+              refCache
+            })) {
+              importedCount += 1;
+            }
+          }
+        });
+      } finally {
+        await setImporting(db, false);
+      }
     }
+    let rosterChanged = false;
     if (access.role === 'member') {
-      await refreshMemberNameRoster(db, groupId, selfMemberSyncId);
+      rosterChanged = await refreshMemberNameRoster(db, groupId, selfMemberSyncId);
     }
     if (serverTime) await setAppSetting(`sync_cursor_${groupId}`, serverTime);
-    if (importedCount > 0) notifySyncedChanges();
+    if (importedCount > 0 || rosterChanged) notifySyncedChanges();
     return { success: true, count: pending.length, receivedCount: importedCount };
   } catch (error) {
     console.warn('Mobile cloud sync failed.', error.message);
