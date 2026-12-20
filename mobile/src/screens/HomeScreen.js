@@ -23,9 +23,11 @@ import {
   ArrowUpRight,
   UserCheck,
   UserPlus,
-  X
+  X,
+  QrCode
 } from 'lucide-react-native';
 import { getGroupSummary, addMember, getDatabase } from '../services/db';
+import { calculatePanchasutraCompliance } from '../services/panchasutra';
 import {
   setMemberAccessPin,
   subscribeMobileSyncChanges,
@@ -34,12 +36,17 @@ import {
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
+import PanchasutraCard from '../components/PanchasutraCard';
+import QrReceiptModal from '../components/QrReceiptModal';
 
 const GROUP_ID = 1;
 
 export default function HomeScreen({ navigation }) {
   const { t } = useTranslation();
   const [balance, setBalance] = useState({ fund: 0, savings: 0, loans: 0, members: 0 });
+  const [panchasutraData, setPanchasutraData] = useState(null);
+  const [groupName, setGroupName] = useState('सखीनिधि SHG');
+  const [qrReceipt, setQrReceipt] = useState(null);
   const [access, setAccess] = useState({ isMember: false, isPresident: false, selfMember: null });
   const [refreshing, setRefreshing] = useState(false);
   const [showAddMember, setShowAddMember] = useState(false);
@@ -57,25 +64,36 @@ export default function HomeScreen({ navigation }) {
     try {
       const context = await getMemberAccessContext(GROUP_ID);
       setAccess(context);
+      const db = await getDatabase();
+      const groupRows = await db.getAllAsync('SELECT name FROM groups WHERE id = ? LIMIT 1;', [GROUP_ID]);
+      setGroupName(groupRows[0]?.name || 'सखीनिधि SHG');
 
       if (context.isMember) {
         // Normal members only see their own money figures, never group totals.
         if (!context.selfMember) {
           setBalance({ fund: 0, savings: 0, loans: 0, members: 0 });
+          setPanchasutraData(null);
           return;
         }
-        const db = await getDatabase();
         const memberId = context.selfMember.id;
         const savingRows = await db.getAllAsync(
-          'SELECT amount FROM savings WHERE member_id = ?;',
+          'SELECT amount, reversed FROM savings WHERE member_id = ?;',
           [memberId]
         );
         const loanRows = await db.getAllAsync(
-          'SELECT principal FROM loans WHERE member_id = ? AND status != ?;',
+          'SELECT principal, status FROM loans WHERE member_id = ? AND status != ?;',
           [memberId, 'cancelled']
         );
         const repaidRows = await db.getAllAsync(
-          'SELECT r.principal_paid FROM repayments r JOIN loans l ON l.id = r.loan_id WHERE l.member_id = ?;',
+          'SELECT r.principal_paid, r.reversed FROM repayments r JOIN loans l ON l.id = r.loan_id WHERE l.member_id = ?;',
+          [memberId]
+        );
+        const meetingRows = await db.getAllAsync(
+          'SELECT id, status FROM meetings WHERE group_id = ?;',
+          [GROUP_ID]
+        );
+        const attendanceRows = await db.getAllAsync(
+          'SELECT status FROM attendance WHERE member_id = ?;',
           [memberId]
         );
         const savings = savingRows.reduce((sum, row) => sum + (Number(row.amount) || 0), 0);
@@ -91,16 +109,42 @@ export default function HomeScreen({ navigation }) {
           loans: Math.max(0, disbursed - repaid),
           members: Number(memberRows[0]?.count) || 0
         });
+        setPanchasutraData(calculatePanchasutraCompliance({
+          members: [context.selfMember],
+          meetings: meetingRows.map((m) => ({ ...m, locked: m.status === 'locked' })),
+          attendance: attendanceRows,
+          savings: savingRows,
+          loans: loanRows,
+          repayments: repaidRows,
+          isMember: true
+        }));
         return;
       }
 
       const summary = await getGroupSummary(GROUP_ID);
+      const [mRows, meetRows, attRows, savRows, lRows, repRows] = await Promise.all([
+        db.getAllAsync('SELECT id FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1;', [GROUP_ID]),
+        db.getAllAsync('SELECT id, status FROM meetings WHERE group_id = ?;', [GROUP_ID]),
+        db.getAllAsync('SELECT status FROM attendance;', []),
+        db.getAllAsync('SELECT amount, reversed FROM savings;', []),
+        db.getAllAsync('SELECT principal, status FROM loans WHERE group_id = ?;', [GROUP_ID]),
+        db.getAllAsync('SELECT principal_paid, reversed FROM repayments;', [])
+      ]);
       setBalance({
         fund: Number(summary.fundBalance) || 0,
         savings: Number(summary.savingsTotal) || 0,
         loans: Number(summary.loansOutstanding) || 0,
         members: Number(summary.memberCount) || 0
       });
+      setPanchasutraData(calculatePanchasutraCompliance({
+        members: mRows,
+        meetings: meetRows.map((m) => ({ ...m, locked: m.status === 'locked' })),
+        attendance: attRows,
+        savings: savRows,
+        loans: lRows,
+        repayments: repRows,
+        isMember: false
+      }));
     } catch (e) {
       console.warn('Load data err:', e);
     }
@@ -372,6 +416,49 @@ export default function HomeScreen({ navigation }) {
           <ArrowUpRight size={18} color="#165A3E" />
         </TouchableOpacity>
       </View>
+
+      {/* 6. Offline QR Digital Passbook Quick Button (Member) */}
+      {access.isMember && access.selfMember ? (
+        <TouchableOpacity
+          activeOpacity={0.9}
+          onPress={() => setQrReceipt({
+            groupName,
+            memberName: access.selfMember.name,
+            role: access.selfMember.role,
+            type: 'passbook',
+            amount: 0,
+            totalSavings: balance.savings,
+            loanBalance: balance.loans,
+            date: new Date().toISOString().slice(0, 10),
+            ckycVerified: access.selfMember.ckyc_status === 'verified'
+          })}
+          style={styles.addMemberBanner}
+        >
+          <View style={styles.addMemberIconCircle}>
+            <QrCode size={20} color="#165A3E" strokeWidth={2.5} />
+          </View>
+          <View style={styles.ckycTextCol}>
+            <Text style={styles.ckycTitle}>
+              {t('receipt.qr_passbook_title', { defaultValue: 'Offline QR Passbook & Receipt' })}
+            </Text>
+            <Text style={styles.ckycSub}>
+              {t('receipt.share_whatsapp_pdf', { defaultValue: 'Share PDF Receipt (WhatsApp)' })}
+            </Text>
+          </View>
+          <ArrowUpRight size={18} color="#165A3E" />
+        </TouchableOpacity>
+      ) : null}
+
+      {/* 7. Panchasutra Compliance Dashboard */}
+      {panchasutraData ? (
+        <PanchasutraCard compliance={panchasutraData} isMember={access.isMember} />
+      ) : null}
+
+      <QrReceiptModal
+        visible={Boolean(qrReceipt)}
+        onClose={() => setQrReceipt(null)}
+        receiptData={qrReceipt}
+      />
 
       {/* Add Member Modal */}
       <Modal

@@ -15,7 +15,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { subscribeMobileSyncChanges } from '../services/sync';
-import { Plus, Clock, X, CheckCircle2, AlertCircle } from 'lucide-react-native';
+import { Plus, Clock, X, CheckCircle2, AlertCircle, QrCode } from 'lucide-react-native';
 import {
   getDatabase,
   getGroupSummary,
@@ -26,11 +26,12 @@ import { getMemberAccessContext } from '../services/memberIdentity';
 import { calculateMonthlyInterest, evaluateLoanEligibility, generateRepaymentSchedule } from '../services/finance';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
+import QrReceiptModal from '../components/QrReceiptModal';
 
 const GROUP_ID = 1;
 const PURPOSE_KEYS = ['farming', 'livestock', 'shop', 'tools', 'school', 'other'];
 
-const LoanCardItem = React.memo(({ item, t }) => {
+const LoanCardItem = React.memo(({ item, t, onOpenReceipt }) => {
   const remaining = Number(item.remaining_principal ?? item.principal) || 0;
   const interest = calculateMonthlyInterest(remaining, item.interest_rate ?? 2);
   const monthlyEmi = generateRepaymentSchedule(
@@ -79,6 +80,18 @@ const LoanCardItem = React.memo(({ item, t }) => {
           <Text style={[styles.detailValue, { color: '#165A3E' }]}>₹{monthlyEmi}</Text>
         </View>
       </View>
+
+      {onOpenReceipt ? (
+        <TouchableOpacity
+          style={styles.qrReceiptBtn}
+          onPress={() => onOpenReceipt(item, remaining)}
+        >
+          <QrCode size={14} color={colors.primary} strokeWidth={2.5} />
+          <Text style={styles.qrReceiptBtnText}>
+            {t('receipt.qr_receipt_btn', { defaultValue: 'QR Receipt / Share PDF' })}
+          </Text>
+        </TouchableOpacity>
+      ) : null}
     </View>
   );
 });
@@ -92,6 +105,9 @@ export default function LoansScreen() {
   const [maxLoanMultiple, setMaxLoanMultiple] = useState(3);
   const [showForm, setShowForm] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [groupName, setGroupName] = useState('सखीनिधि SHG');
+  const [memberSavingsMap, setMemberSavingsMap] = useState({});
+  const [qrReceipt, setQrReceipt] = useState(null);
   const [access, setAccess] = useState({ isMember: false, isPresident: false, selfMember: null });
   const [form, setForm] = useState({
     memberId: null,
@@ -138,6 +154,7 @@ export default function LoansScreen() {
         total_savings: savingMap[m.id] || 0,
         has_overdue_loan: overdueMemberIds.has(String(m.id))
       })));
+      setMemberSavingsMap(savingMap);
     } catch (e) {
       console.warn('Members load error:', e);
     }
@@ -147,6 +164,7 @@ export default function LoansScreen() {
     try {
       const summary = await getGroupSummary(GROUP_ID);
       setFundBalance(Number(summary.fundBalance) || 0);
+      setGroupName(summary.group?.name || 'सखीनिधि SHG');
       setInterestRate(Number(summary.group?.interest_rate ?? 2));
       setMaxLoanMultiple(Number(summary.group?.max_loan_multiple ?? 3));
     } catch (e) {
@@ -255,8 +273,25 @@ export default function LoansScreen() {
     }
   };
 
+  const handleOpenLoanReceipt = useCallback((item, remaining) => {
+    setQrReceipt({
+      groupName,
+      memberName: item.borrower_name || 'Member',
+      role: 'सदस्य',
+      type: 'repayment_receipt',
+      amount: Number(item.principal) || 0,
+      totalSavings: memberSavingsMap[item.member_id] || 0,
+      loanBalance: remaining,
+      date: item.disbursed_date || new Date().toISOString().slice(0, 10),
+      ckycVerified: false
+    });
+  }, [groupName, memberSavingsMap]);
+
   const keyExtractor = useCallback((item) => String(item.id), []);
-  const renderItem = useCallback(({ item }) => <LoanCardItem item={item} t={t} />, [t]);
+  const renderItem = useCallback(
+    ({ item }) => <LoanCardItem item={item} t={t} onOpenReceipt={handleOpenLoanReceipt} />,
+    [handleOpenLoanReceipt, t]
+  );
   const getItemLayout = useCallback((data, index) => ({
     length: 142,
     offset: 142 * index,
@@ -455,6 +490,12 @@ export default function LoansScreen() {
           </ScrollView>
         </View>
       </Modal>
+
+      <QrReceiptModal
+        visible={Boolean(qrReceipt)}
+        onClose={() => setQrReceipt(null)}
+        receiptData={qrReceipt}
+      />
     </View>
   );
 }
@@ -624,5 +665,19 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center'
   },
-  saveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' }
+  saveBtnText: { color: '#FFFFFF', fontSize: 15, fontWeight: '900' },
+  qrReceiptBtn: {
+    marginTop: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6
+  },
+  qrReceiptBtnText: { fontSize: 12, fontWeight: '800', color: '#065F46' }
 });

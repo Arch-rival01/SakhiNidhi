@@ -12,14 +12,17 @@ import * as Haptics from 'expo-haptics';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useTranslation } from 'react-i18next';
-import { FileText, Download } from 'lucide-react-native';
+import { FileText, Download, QrCode } from 'lucide-react-native';
 import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified } from '../services/db';
 import { calculateGroupCreditScore, calculateMemberCreditScore } from '../services/score';
+import { calculatePanchasutraCompliance } from '../services/panchasutra';
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { subscribeMobileSyncChanges } from '../services/sync';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 import CreditScoreCard from '../components/CreditScoreCard';
+import PanchasutraCard from '../components/PanchasutraCard';
+import QrReceiptModal from '../components/QrReceiptModal';
 
 const GROUP_ID = 1;
 
@@ -78,8 +81,10 @@ export default function ReportsScreen() {
   const { t } = useTranslation();
   const [loading, setLoading] = useState(true);
   const [generating, setGenerating] = useState(false);
-  const [data, setData] = useState({ members: [], loans: [], meetings: [] });
+  const [data, setData] = useState({ members: [], loans: [], meetings: [], groupName: 'सखीनिधि SHG' });
   const [scoreData, setScoreData] = useState(null);
+  const [panchasutraData, setPanchasutraData] = useState(null);
+  const [qrReceipt, setQrReceipt] = useState(null);
   const [access, setAccess] = useState({ isMember: false, selfMember: null });
 
   const loadData = useCallback(async () => {
@@ -109,6 +114,12 @@ export default function ReportsScreen() {
       const loans = context.isMember
         ? allLoans.filter((loan) => Number(loan.member_id) === ownMemberId)
         : allLoans;
+      const allRepayments = await db.getAllAsync('SELECT * FROM repayments;');
+      const repayments = context.isMember
+        ? allRepayments.filter((entry) => Number(entry.member_id) === ownMemberId)
+        : allRepayments;
+      const groupRows = await db.getAllAsync('SELECT name FROM groups WHERE id = ? LIMIT 1;', [GROUP_ID]);
+      const groupName = groupRows[0]?.name || 'सखीनिधि SHG';
       const meetings = await db.getAllAsync(
         'SELECT * FROM meetings WHERE group_id = ? ORDER BY meeting_number DESC;',
         [GROUP_ID]
@@ -141,7 +152,8 @@ export default function ReportsScreen() {
           verified: isMemberStrictlyVerified(m)
         })),
         loans,
-        meetings
+        meetings,
+        groupName
       });
       const scoreMeetings = meetings.map((meeting) => ({
           ...meeting,
@@ -173,6 +185,15 @@ export default function ReportsScreen() {
             savings: scoreSavings,
             loans: scoreLoans
           }));
+      setPanchasutraData(calculatePanchasutraCompliance({
+        members,
+        meetings: scoreMeetings,
+        attendance: scoreAttendance,
+        savings: scoreSavings,
+        loans: scoreLoans,
+        repayments: repayments.filter((r) => !r.reversed),
+        isMember: context.isMember
+      }));
     } catch (e) {
       console.warn('Reports load error:', e);
     } finally {
@@ -305,6 +326,52 @@ export default function ReportsScreen() {
       <Text style={styles.title}>{t('reports.title')}</Text>
       <Text style={styles.sub}>{t('reports.data_mgmt_desc')}</Text>
       {scoreData ? <CreditScoreCard scoreData={scoreData} /> : null}
+      {panchasutraData ? <PanchasutraCard compliance={panchasutraData} isMember={access.isMember} /> : null}
+
+      {data.members.length > 0 ? (
+        <View style={styles.card}>
+          <View style={styles.cardHeader}>
+            <View style={styles.iconCircle}>
+              <QrCode size={22} color="#165A3E" strokeWidth={2.5} />
+            </View>
+            <View style={styles.badge}>
+              <Text style={styles.badgeText}>
+                {t('receipt.offline_badge', { defaultValue: 'Offline QR' })}
+              </Text>
+            </View>
+          </View>
+          <Text style={styles.cardTitle}>
+            {t('receipt.qr_passbook_title', { defaultValue: 'Offline QR Passbook & Receipt' })}
+          </Text>
+          <Text style={styles.cardDesc}>
+            {t('receipt.qr_passbook_desc', {
+              defaultValue: 'Tap a member to view offline verification QR and share a WhatsApp PDF receipt.'
+            })}
+          </Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingTop: 4 }}>
+            {data.members.map((m) => (
+              <TouchableOpacity
+                key={`qr-${m.id}`}
+                style={styles.qrMemberChip}
+                onPress={() => setQrReceipt({
+                  groupName: data.groupName,
+                  memberName: m.name,
+                  role: m.role,
+                  type: 'passbook',
+                  amount: 0,
+                  totalSavings: m.total_savings,
+                  loanBalance: m.active_loan,
+                  date: new Date().toISOString().slice(0, 10),
+                  ckycVerified: Boolean(m.verified)
+                })}
+              >
+                <QrCode size={14} color="#165A3E" />
+                <Text style={styles.qrMemberChipText}>{m.name}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      ) : null}
 
       {loading ? (
         <View style={styles.loadingCard}>
@@ -337,6 +404,12 @@ export default function ReportsScreen() {
           </View>
         ))
       )}
+
+      <QrReceiptModal
+        visible={Boolean(qrReceipt)}
+        onClose={() => setQrReceipt(null)}
+        receiptData={qrReceipt}
+      />
     </ScrollView>
   );
 }
@@ -398,5 +471,17 @@ const styles = StyleSheet.create({
     borderRadius: 16,
     gap: 8
   },
-  downloadBtnText: { color: colors.white, fontSize: 13, fontWeight: '800' }
+  downloadBtnText: { color: colors.white, fontSize: 13, fontWeight: '800' },
+  qrMemberChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1,
+    borderColor: '#A7F3D0',
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12
+  },
+  qrMemberChipText: { fontSize: 12.5, fontWeight: '800', color: '#065F46' }
 });

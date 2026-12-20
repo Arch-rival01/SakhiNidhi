@@ -8,7 +8,8 @@ import {
   Platform,
   TouchableOpacity,
   TextInput,
-  Alert
+  Alert,
+  Modal
 } from 'react-native';
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
@@ -18,14 +19,17 @@ import {
   Lock,
   ArrowRight,
   ArrowLeft,
-  Mic
+  Mic,
+  QrCode,
+  X
 } from 'lucide-react-native';
-import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic } from '../services/db';
+import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic, isMemberStrictlyVerified } from '../services/db';
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { listenForVoiceCommand } from '../services/voice';
 import { calculateAccruedInterestDue } from '../services/finance';
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
+import QrReceiptModal from '../components/QrReceiptModal';
 
 const GROUP_ID = 1;
 const DEFAULT_SAVING = 100;
@@ -105,6 +109,10 @@ export default function MeetingScreen({ navigation, route }) {
   const [pendingLockConfirmation, setPendingLockConfirmation] = useState(false);
   const [access, setAccess] = useState({ isMember: false, selfMember: null });
   const [memberHistory, setMemberHistory] = useState({ attendance: [], savings: [] });
+  const [receiptPickerMembers, setReceiptPickerMembers] = useState([]);
+  const [showReceiptPicker, setShowReceiptPicker] = useState(false);
+  const [selectedQrReceipt, setSelectedQrReceipt] = useState(null);
+  const [groupName, setGroupName] = useState('सखीनिधि SHG');
   const lastSavingMemberRef = useRef(null);
   const lockInFlightRef = useRef(false);
 
@@ -196,6 +204,37 @@ export default function MeetingScreen({ navigation, route }) {
     setCurrentStep(step);
   }, []);
 
+  const openPostMeetingReceipts = useCallback(async (committedSavingsMap) => {
+    try {
+      const db = await getDatabase();
+      const [gRows, allSav, allLoans] = await Promise.all([
+        db.getAllAsync('SELECT name FROM groups WHERE id = ? LIMIT 1;', [GROUP_ID]),
+        db.getAllAsync('SELECT member_id, amount, reversed FROM savings;', []),
+        getLoansWithRemaining(GROUP_ID)
+      ]);
+      setGroupName(gRows[0]?.name || 'सखीनिधि SHG');
+      const savByMember = {};
+      allSav.filter((s) => !s.reversed).forEach((s) => {
+        savByMember[s.member_id] = (savByMember[s.member_id] || 0) + (Number(s.amount) || 0);
+      });
+      const loanByMember = {};
+      allLoans.filter((l) => l.status === 'active' || l.status === 'overdue').forEach((l) => {
+        loanByMember[l.member_id] = (loanByMember[l.member_id] || 0) + (Number(l.remaining_principal ?? l.principal) || 0);
+      });
+      const list = members.map((m) => ({
+        ...m,
+        receiptAmount: Number(committedSavingsMap?.[m.id]) || 0,
+        totalSavings: savByMember[m.id] || 0,
+        loanBalance: loanByMember[m.id] || 0,
+        ckycVerified: isMemberStrictlyVerified(m)
+      }));
+      setReceiptPickerMembers(list);
+      setShowReceiptPicker(true);
+    } catch (e) {
+      console.warn('Receipt load error:', e);
+    }
+  }, [members]);
+
   const commitMeeting = useCallback(async () => {
     if (lockInFlightRef.current) return;
     if (!Object.values(attendance).some((status) => status === 'present')) {
@@ -205,6 +244,7 @@ export default function MeetingScreen({ navigation, route }) {
 
     lockInFlightRef.current = true;
     try {
+      const snapshotSavings = { ...savings };
       const result = await lockMeetingAtomic({
         groupId: GROUP_ID,
         attendanceMap: attendance,
@@ -218,6 +258,13 @@ export default function MeetingScreen({ navigation, route }) {
         t('common.done'),
         t('meeting.meeting_completed'),
         [
+          {
+            text: t('receipt.share_receipts', { defaultValue: 'QR Receipts' }),
+            onPress: () => {
+              loadData();
+              openPostMeetingReceipts(snapshotSavings);
+            }
+          },
           {
             text: t('common.done'),
             onPress: () => {
@@ -233,7 +280,7 @@ export default function MeetingScreen({ navigation, route }) {
     } finally {
       lockInFlightRef.current = false;
     }
-  }, [attendance, loadData, navigation, repayments, savings, t]);
+  }, [attendance, loadData, navigation, openPostMeetingReceipts, repayments, savings, t]);
 
   const applyVoiceCommand = useCallback((command) => {
     if (!command || command.type === 'UNKNOWN') {
@@ -706,12 +753,83 @@ export default function MeetingScreen({ navigation, route }) {
           )}
         </ScrollView>
       )}
+
+      <Modal
+        visible={showReceiptPicker}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowReceiptPicker(false)}
+      >
+        <View style={styles.receiptBackdrop}>
+          <View style={styles.receiptSheet}>
+            <View style={styles.headerRow}>
+              <Text style={styles.stepTitle}>
+                {t('receipt.qr_passbook_title', { defaultValue: 'Offline QR Passbook & Receipt' })}
+              </Text>
+              <TouchableOpacity onPress={() => setShowReceiptPicker(false)} hitSlop={8}>
+                <X size={22} color="#64748B" />
+              </TouchableOpacity>
+            </View>
+            <ScrollView showsVerticalScrollIndicator={false}>
+              {receiptPickerMembers.map((m) => (
+                <TouchableOpacity
+                  key={`rec-${m.id}`}
+                  style={styles.loanCard}
+                  onPress={() => {
+                    setShowReceiptPicker(false);
+                    setSelectedQrReceipt({
+                      groupName,
+                      memberName: m.name,
+                      role: m.role,
+                      type: 'meeting_receipt',
+                      amount: m.receiptAmount,
+                      totalSavings: m.totalSavings,
+                      loanBalance: m.loanBalance,
+                      date: new Date().toISOString().slice(0, 10),
+                      ckycVerified: Boolean(m.ckycVerified)
+                    });
+                  }}
+                >
+                  <View>
+                    <Text style={styles.loanBorrower}>{m.name}</Text>
+                    <Text style={styles.presentBadge}>
+                      {t('home.total_savings')}: ₹{m.totalSavings.toLocaleString('en-IN')}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+                    <Text style={styles.summaryValue}>+₹{m.receiptAmount}</Text>
+                    <QrCode size={18} color={colors.primary} />
+                  </View>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      <QrReceiptModal
+        visible={Boolean(selectedQrReceipt)}
+        onClose={() => setSelectedQrReceipt(null)}
+        receiptData={selectedQrReceipt}
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F8F9FA' },
+  receiptBackdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.55)',
+    justifyContent: 'flex-end'
+  },
+  receiptSheet: {
+    backgroundColor: '#FFFFFF',
+    borderTopLeftRadius: 24,
+    borderTopRightRadius: 24,
+    padding: 20,
+    maxHeight: '80%'
+  },
   stepBarContainer: {
     paddingHorizontal: 16,
     paddingTop: 16,
