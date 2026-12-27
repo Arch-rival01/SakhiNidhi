@@ -648,11 +648,14 @@ export async function joinSharedGroup(shgCode, pin, roleOptions = {}) {
   if (!result?.email || !result?.tokenHash || !result?.group) {
     throw new Error(result?.error || 'Unable to join this SHG.');
   }
-  const { error: authError } = await supabase.auth.verifyOtp({
+  const { data: otpData, error: authError } = await supabase.auth.verifyOtp({
     token_hash: result.tokenHash,
     type: 'magiclink'
   });
   if (authError) throw new Error(authError.message || 'Unable to establish SHG access.');
+  if (otpData?.session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+    supabase.realtime.setAuth(otpData.session.access_token);
+  }
   setMobileLocalDemoMode(false);
 
   const grantedRole = normalizeRole(result.role || requestedRole);
@@ -787,12 +790,17 @@ export async function clearSharedGroupAuthorization() {
 
 export async function hasSharedGroupAuthorization() {
   if (!supabase) return false;
-  const [{ data: { session }, error }, groupId] = await Promise.all([
-    supabase.auth.getSession(),
-    getAppSetting('sync_group_id')
+  const [{ data: { session } }, groupId, storedRole] = await Promise.all([
+    supabase.auth.getSession().catch(() => ({ data: { session: null } })),
+    getAppSetting('sync_group_id'),
+    getAppSetting('member_role')
   ]);
-  if (error) throw error;
-  return Boolean(session && groupId === String(LOCAL_GROUP_ID));
+  if (groupId !== String(LOCAL_GROUP_ID)) return false;
+  if (session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+    supabase.realtime.setAuth(session.access_token);
+  }
+  // Keep user signed in across app restarts/offline periods until explicit Logout.
+  return Boolean(session || storedRole);
 }
 
 export async function getPendingSyncCount() {
@@ -844,8 +852,18 @@ function setMobileSyncInterval(intervalMs) {
 async function connectMobileRealtimeSubscription() {
   const groupId = Number(await getAppSetting('sync_group_id'));
   if (!mobileSyncActive || !supabase || !Number.isSafeInteger(groupId) || groupId < 1 || mobileRealtimeChannel) return;
+  try {
+    const { data: { session } } = await supabase.auth.getSession();
+    if (session?.access_token && typeof supabase.realtime?.setAuth === 'function') {
+      supabase.realtime.setAuth(session.access_token);
+    }
+  } catch {
+    // Continue subscription with current client auth
+  }
   mobileRealtimeChannel = supabase
-    .channel(`mobile-sync-records-${groupId}`)
+    .channel(`mobile-sync-records-${groupId}`, {
+      config: { broadcast: { self: false } }
+    })
     .on('postgres_changes', {
       event: '*',
       schema: 'public',
@@ -858,9 +876,10 @@ async function connectMobileRealtimeSubscription() {
       table: 'member_roster',
       filter: `group_id=eq.${groupId}`
     }, () => triggerMobileSync())
+    .on('broadcast', { event: 'sync_ping' }, () => triggerMobileSync())
     .subscribe((status, error) => {
       mobileRealtimeAvailable = status === 'SUBSCRIBED';
-      setMobileSyncInterval(mobileRealtimeAvailable ? 10000 : 3000);
+      setMobileSyncInterval(mobileRealtimeAvailable ? 8000 : 2500);
       if (error || ['CHANNEL_ERROR', 'TIMED_OUT'].includes(status)) {
         console.warn('Supabase Realtime is unavailable.', error?.message || status);
       }
@@ -955,9 +974,11 @@ async function performSync() {
     const pending = [];
     for (const table of TABLES) {
       for (const row of rows[table]) {
-        // Normal members cannot write member records (they carry encrypted
-        // CKYC/Aadhaar/bank data). Their other tables still sync normally.
-        if (table === 'members' && access.role === 'member') continue;
+        // Normal members can push ONLY their own CKYC member record (never other
+        // members, and never self-marking verified).
+        if (table === 'members' && access.role === 'member') {
+          if (row.sync_id !== selfMemberSyncId) continue;
+        }
         // A normal member device may not push the member row that a savings,
         // attendance, loan, repayment, or fine record points at. Pushing such a
         // child would leave a dangling reference that breaks every other
@@ -965,7 +986,16 @@ async function performSync() {
         if (access.role === 'member' && referencesUnsyncedMember(table, row, rows.members)) {
           continue;
         }
-        if (Number(row.synced) === 0) pending.push(await makeSyncRecord(table, row, idMaps, groupId));
+        if (Number(row.synced) === 0) {
+          const syncRecord = await makeSyncRecord(table, row, idMaps, groupId);
+          if (table === 'members' && access.role === 'member') {
+            syncRecord.payload.is_sachiv_verified = false;
+            if (syncRecord.payload.ckyc_status === 'verified') {
+              syncRecord.payload.ckyc_status = 'pending';
+            }
+          }
+          pending.push(syncRecord);
+        }
       }
     }
 
@@ -1059,6 +1089,13 @@ async function performSync() {
     let rosterChanged = false;
     if (access.role === 'member') {
       rosterChanged = await refreshMemberNameRoster(db, groupId, selfMemberSyncId);
+    }
+    if (pending.length > 0 && mobileRealtimeChannel && mobileRealtimeAvailable && typeof mobileRealtimeChannel.send === 'function') {
+      mobileRealtimeChannel.send({
+        type: 'broadcast',
+        event: 'sync_ping',
+        payload: { at: Date.now() }
+      }).catch(() => {});
     }
     if (serverTime) await setAppSetting(`sync_cursor_${groupId}`, serverTime);
     if (importedCount > 0 || rosterChanged) notifySyncedChanges();

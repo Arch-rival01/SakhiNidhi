@@ -26,7 +26,7 @@ import {
   X,
   QrCode
 } from 'lucide-react-native';
-import { getGroupSummary, addMember, getDatabase } from '../services/db';
+import { getGroupSummary, addMember, getDatabase, subscribeLocalDbMutations } from '../services/db';
 import { calculatePanchasutraCompliance } from '../services/panchasutra';
 import {
   setMemberAccessPin,
@@ -153,7 +153,14 @@ export default function HomeScreen({ navigation }) {
   useFocusEffect(useCallback(() => {
     loadData();
   }, [loadData]));
-  useEffect(() => subscribeMobileSyncChanges(loadData), [loadData]);
+  useEffect(() => {
+    const unsubSync = subscribeMobileSyncChanges(loadData);
+    const unsubLocal = subscribeLocalDbMutations(loadData);
+    return () => {
+      unsubSync();
+      unsubLocal();
+    };
+  }, [loadData]);
 
   const onRefresh = async () => {
     setRefreshing(true);

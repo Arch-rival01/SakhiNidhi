@@ -23,7 +23,7 @@ import {
   QrCode,
   X
 } from 'lucide-react-native';
-import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic, isMemberStrictlyVerified } from '../services/db';
+import { getDatabase, getGroupSummary, getLoansWithRemaining, lockMeetingAtomic, isMemberStrictlyVerified, subscribeLocalDbMutations } from '../services/db';
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { listenForVoiceCommand } from '../services/voice';
 import { calculateAccruedInterestDue } from '../services/finance';
@@ -144,7 +144,7 @@ export default function MeetingScreen({ navigation, route }) {
       return;
     }
     const allMembers = await db.getAllAsync(
-      'SELECT * FROM members WHERE group_id = ? ORDER BY id ASC;',
+      'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
       [GROUP_ID]
     );
     const loans = await getLoansWithRemaining(GROUP_ID);
@@ -169,7 +169,12 @@ export default function MeetingScreen({ navigation, route }) {
   }, [loadData]));
   useEffect(() => {
     if (currentStep > 1) return undefined;
-    return subscribeMobileSyncChanges(loadData);
+    const unsubSync = subscribeMobileSyncChanges(loadData);
+    const unsubLocal = subscribeLocalDbMutations(loadData);
+    return () => {
+      unsubSync();
+      unsubLocal();
+    };
   }, [currentStep, loadData]);
 
   const handleToggleAttendance = useCallback((memberId) => {
@@ -199,10 +204,39 @@ export default function MeetingScreen({ navigation, route }) {
     });
   }, []);
 
-  const handleNextStep = useCallback((step) => {
+  const handleNextStep = useCallback((targetStep) => {
+    if (targetStep > 1) {
+      const hasPresent = Object.values(attendance).some((status) => status === 'present');
+      if (!hasPresent || members.length === 0) {
+        Alert.alert(
+          t('meeting.step_attendance', { defaultValue: 'Attendance' }),
+          t('meeting.attendance_hint', { defaultValue: 'Mark at least one member present before continuing.' })
+        );
+        return;
+      }
+    }
+    if (targetStep > 2) {
+      const presentIds = members
+        .filter((m) => attendance[m.id] === 'present')
+        .map((m) => m.id);
+      const allValid = presentIds.every((id) => {
+        const raw = savings[id];
+        return raw !== undefined && raw !== '' && Number(raw) >= 0;
+      });
+      const stepTotalSavings = presentIds.reduce((sum, id) => sum + (Number(savings[id]) || 0), 0);
+      if (!allValid || stepTotalSavings <= 0) {
+        Alert.alert(
+          t('meeting.step_savings', { defaultValue: 'Savings' }),
+          t('meeting.savings_required_hint', {
+            defaultValue: 'Enter savings amounts for present members before moving to the next step.'
+          })
+        );
+        return;
+      }
+    }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-    setCurrentStep(step);
-  }, []);
+    setCurrentStep(targetStep);
+  }, [attendance, members, savings, t]);
 
   const openPostMeetingReceipts = useCallback(async (committedSavingsMap) => {
     try {
@@ -547,7 +581,7 @@ export default function MeetingScreen({ navigation, route }) {
           ].map((item) => (
             <TouchableOpacity
               key={item.step}
-              onPress={() => setCurrentStep(item.step)}
+              onPress={() => handleNextStep(item.step)}
               style={[styles.stepItem, currentStep === item.step && styles.stepItemActive]}
             >
               <Text style={[styles.stepText, currentStep === item.step && styles.stepTextActive]}>
@@ -560,77 +594,83 @@ export default function MeetingScreen({ navigation, route }) {
 
       {/* STEP 1: ATTENDANCE */}
       {currentStep === 1 && (
-        <FlatList
-          key="step1-grid"
-          data={members}
-          numColumns={3}
-          keyExtractor={memberKeyExtractor}
-          renderItem={renderAttendanceItem}
-          extraData={attendance}
-          windowSize={5}
-          removeClippedSubviews={Platform.OS === 'android'}
-          maxToRenderPerBatch={10}
-          initialNumToRender={12}
-          getItemLayout={getGridItemLayout}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          columnWrapperStyle={styles.gridColumnWrapper}
-          ListHeaderComponent={
-            <View>
-              <View style={styles.headerRow}>
-                <Text style={styles.stepTitle}>{t('meeting.step_attendance')}</Text>
-                <Text style={styles.presentBadge}>
-                  {presentCount} / {members.length} {t('meeting.members_count')}
-                </Text>
+        <View style={styles.stepBody}>
+          <FlatList
+            key="step1-grid"
+            style={{ flex: 1 }}
+            data={members}
+            numColumns={3}
+            keyExtractor={memberKeyExtractor}
+            renderItem={renderAttendanceItem}
+            extraData={attendance}
+            windowSize={5}
+            maxToRenderPerBatch={12}
+            initialNumToRender={12}
+            removeClippedSubviews={Platform.OS === 'android'}
+            getItemLayout={getGridItemLayout}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.stepListContent}
+            columnWrapperStyle={styles.gridColumnWrapper}
+            ListHeaderComponent={
+              <View>
+                <View style={styles.headerRow}>
+                  <Text style={styles.stepTitle}>{t('meeting.step_attendance')}</Text>
+                  <Text style={styles.presentBadge}>
+                    {presentCount} / {members.length} {t('meeting.members_count')}
+                  </Text>
+                </View>
+                <View style={styles.voiceRow}>
+                  {VoiceButton}
+                  <Text style={styles.voiceHint}>{t('meeting.voice_hint_attendance')}</Text>
+                </View>
               </View>
-              <View style={styles.voiceRow}>
-                {VoiceButton}
-                <Text style={styles.voiceHint}>{t('meeting.voice_hint_attendance')}</Text>
-              </View>
-            </View>
-          }
-          ListFooterComponent={
+            }
+          />
+          <View style={styles.stickyFooter}>
             <TouchableOpacity style={styles.primaryBtn} onPress={() => handleNextStep(2)}>
               <Text style={styles.primaryBtnText}>{t('meeting.next_savings')}</Text>
               <ArrowRight size={18} color="#FFFFFF" />
             </TouchableOpacity>
-          }
-        />
+          </View>
+        </View>
       )}
 
       {/* STEP 2: SAVINGS */}
       {currentStep === 2 && (
-        <FlatList
-          key="step2-grid"
-          data={members}
-          numColumns={3}
-          keyExtractor={memberKeyExtractor}
-          renderItem={renderSavingsItem}
-          extraData={savings}
-          windowSize={5}
-          removeClippedSubviews={Platform.OS === 'android'}
-          maxToRenderPerBatch={10}
-          initialNumToRender={12}
-          getItemLayout={getGridItemLayout}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          columnWrapperStyle={styles.gridColumnWrapper}
-          ListHeaderComponent={
-            <View>
-              <View style={styles.headerRow}>
-                <Text style={styles.stepTitle}>{t('meeting.step_savings')}</Text>
-                <Text style={styles.presentBadge}>
-                  {t('meeting.total_saved')}: ₹{totalSavings}
-                </Text>
+        <View style={styles.stepBody}>
+          <FlatList
+            key="step2-grid"
+            style={{ flex: 1 }}
+            data={members}
+            numColumns={3}
+            keyExtractor={memberKeyExtractor}
+            renderItem={renderSavingsItem}
+            extraData={savings}
+            windowSize={5}
+            maxToRenderPerBatch={12}
+            initialNumToRender={12}
+            removeClippedSubviews={Platform.OS === 'android'}
+            getItemLayout={getGridItemLayout}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.stepListContent}
+            columnWrapperStyle={styles.gridColumnWrapper}
+            ListHeaderComponent={
+              <View>
+                <View style={styles.headerRow}>
+                  <Text style={styles.stepTitle}>{t('meeting.step_savings')}</Text>
+                  <Text style={styles.presentBadge}>
+                    {t('meeting.total_saved')}: ₹{totalSavings}
+                  </Text>
+                </View>
+                <View style={styles.voiceRow}>
+                  {VoiceButton}
+                  <Text style={styles.voiceHint}>{t('meeting.voice_hint_savings')}</Text>
+                </View>
+                <Text style={styles.savingsHint}>{t('meeting.custom_saving_hint')}</Text>
               </View>
-              <View style={styles.voiceRow}>
-                {VoiceButton}
-                <Text style={styles.voiceHint}>{t('meeting.voice_hint_savings')}</Text>
-              </View>
-              <Text style={styles.savingsHint}>{t('meeting.custom_saving_hint')}</Text>
-            </View>
-          }
-          ListFooterComponent={
+            }
+          />
+          <View style={styles.stickyFooter}>
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(1)}>
                 <ArrowLeft size={18} color="#165A3E" />
@@ -641,45 +681,48 @@ export default function MeetingScreen({ navigation, route }) {
                 <ArrowRight size={18} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
-          }
-        />
+          </View>
+        </View>
       )}
 
       {/* STEP 3: REPAYMENTS */}
       {currentStep === 3 && (
-        <FlatList
-          key="step3-list"
-          data={activeLoans}
-          keyExtractor={loanKeyExtractor}
-          renderItem={renderRepaymentItem}
-          extraData={repayments}
-          windowSize={5}
-          removeClippedSubviews={Platform.OS === 'android'}
-          maxToRenderPerBatch={10}
-          initialNumToRender={8}
-          getItemLayout={getLoanItemLayout}
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.content}
-          ListHeaderComponent={
-            <View>
-              <View style={styles.headerRow}>
-                <Text style={styles.stepTitle}>{t('meeting.step_repayments')}</Text>
-                <Text style={styles.presentBadge}>
-                  {t('meeting.total_saved')}: ₹{totalRepayments}
-                </Text>
+        <View style={styles.stepBody}>
+          <FlatList
+            key="step3-list"
+            style={{ flex: 1 }}
+            data={activeLoans}
+            keyExtractor={loanKeyExtractor}
+            renderItem={renderRepaymentItem}
+            extraData={repayments}
+            windowSize={5}
+            maxToRenderPerBatch={10}
+            initialNumToRender={8}
+            removeClippedSubviews={Platform.OS === 'android'}
+            getItemLayout={getLoanItemLayout}
+            showsVerticalScrollIndicator={false}
+            contentContainerStyle={styles.stepListContent}
+            ListHeaderComponent={
+              <View>
+                <View style={styles.headerRow}>
+                  <Text style={styles.stepTitle}>{t('meeting.step_repayments')}</Text>
+                  <Text style={styles.presentBadge}>
+                    {t('meeting.total_saved')}: ₹{totalRepayments}
+                  </Text>
+                </View>
+                <View style={styles.voiceRow}>
+                  {VoiceButton}
+                  <Text style={styles.voiceHint}>{t('meeting.voice_hint_repayments')}</Text>
+                </View>
               </View>
-              <View style={styles.voiceRow}>
-                {VoiceButton}
-                <Text style={styles.voiceHint}>{t('meeting.voice_hint_repayments')}</Text>
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyCard}>
+                <Text style={styles.emptyText}>{t('meeting.no_active_loans')}</Text>
               </View>
-            </View>
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyCard}>
-              <Text style={styles.emptyText}>{t('meeting.no_active_loans')}</Text>
-            </View>
-          }
-          ListFooterComponent={
+            }
+          />
+          <View style={styles.stickyFooter}>
             <View style={styles.btnRow}>
               <TouchableOpacity style={styles.secondaryBtn} onPress={() => handleNextStep(2)}>
                 <ArrowLeft size={18} color="#165A3E" />
@@ -690,8 +733,8 @@ export default function MeetingScreen({ navigation, route }) {
                 <ArrowRight size={18} color="#FFFFFF" />
               </TouchableOpacity>
             </View>
-          }
-        />
+          </View>
+        </View>
       )}
 
       {/* STEP 4: SUMMARY & LOCK */}
@@ -837,6 +880,15 @@ const styles = StyleSheet.create({
     zIndex: 10
   },
   content: { padding: 16, paddingBottom: 100 },
+  stepBody: { flex: 1 },
+  stepListContent: { padding: 16, paddingBottom: 20 },
+  stickyFooter: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    backgroundColor: '#FFFFFF',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0'
+  },
   stepBar: {
     flexDirection: 'row',
     backgroundColor: '#FFFFFF',

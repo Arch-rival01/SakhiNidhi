@@ -20,7 +20,8 @@ import {
   getDatabase,
   getGroupSummary,
   getLoansWithRemaining,
-  disburseLoan
+  disburseLoan,
+  subscribeLocalDbMutations
 } from '../services/db';
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { calculateMonthlyInterest, evaluateLoanEligibility, generateRepaymentSchedule } from '../services/finance';
@@ -139,7 +140,7 @@ export default function LoansScreen() {
         'SELECT * FROM members WHERE group_id = ? AND COALESCE(active, 1) = 1 ORDER BY id ASC;',
         [GROUP_ID]
       );
-      const savingRows = await db.getAllAsync('SELECT member_id, amount FROM savings;');
+      const savingRows = await db.getAllAsync('SELECT member_id, amount FROM savings WHERE COALESCE(reversed, 0) = 0;');
       const overdueRows = await db.getAllAsync(
         'SELECT member_id FROM loans WHERE group_id = ? AND status = ?;',
         [GROUP_ID, 'overdue']
@@ -177,11 +178,19 @@ export default function LoansScreen() {
     loadMembers();
     loadFund();
   }, [loadFund, loadLoans, loadMembers]));
-  useEffect(() => subscribeMobileSyncChanges(() => {
-    loadLoans();
-    loadMembers();
-    loadFund();
-  }), [loadFund, loadLoans, loadMembers]);
+  useEffect(() => {
+    const refresh = () => {
+      loadLoans();
+      loadMembers();
+      loadFund();
+    };
+    const unsubSync = subscribeMobileSyncChanges(refresh);
+    const unsubLocal = subscribeLocalDbMutations(refresh);
+    return () => {
+      unsubSync();
+      unsubLocal();
+    };
+  }, [loadFund, loadLoans, loadMembers]);
 
   const selectedMember = useMemo(
     () => members.find((m) => m.id === form.memberId) || null,
@@ -378,7 +387,7 @@ export default function LoansScreen() {
                       style={[styles.memberChip, active && styles.memberChipActive]}
                     >
                       <Text style={[styles.memberChipText, active && styles.memberChipTextActive]}>
-                        {m.name}
+                        {`${m.name} (₹${m.total_savings})`}
                       </Text>
                     </TouchableOpacity>
                   );

@@ -14,6 +14,7 @@ import {
 import {
   clearSharedGroupAuthorization,
   clearUnverifiedMemberCache,
+  hasSharedGroupAuthorization,
   joinSharedGroup,
   setMemberAccessPin,
   setMobileLocalDemoMode,
@@ -223,5 +224,58 @@ describe('Tier 1: Mobile Member-Scoped Access & Per-Member PIN Security', () => 
       role: 'कोषाध्यक्ष',
       sync_id: 'sync-sita-self'
     });
+  });
+
+  it('normal member syncMobileWithCloud pushes ONLY self CKYC record with unverified status', async () => {
+    supabaseMockState.joinResult = {
+      email: 'shg-1-member-self@sakhinidhi.invalid',
+      tokenHash: 'member-token-hash',
+      role: 'member',
+      memberSyncId: 'sync-self-member',
+      selfMember: {
+        syncId: 'sync-self-member',
+        name: 'Self Member',
+        role: 'सदस्य'
+      },
+      canViewFinancials: false,
+      financialKey: null,
+      group: mockGroup
+    };
+
+    await joinSharedGroup('123456', '654321', {
+      role: 'member',
+      memberName: 'Self Member',
+      memberPin: '112233'
+    });
+
+    const other = await addMember({ group_id: 1, name: 'Other Member' });
+    await db.runAsync(
+      "UPDATE members SET sync_id = 'sync-other-member', ckyc_status = 'verified', is_sachiv_verified = 1, synced = 0 WHERE id = ?;",
+      [other.id]
+    );
+    await db.runAsync(
+      "UPDATE members SET aadhar_number = '123412341234', ckyc_status = 'verified', is_sachiv_verified = 1, synced = 0 WHERE sync_id = 'sync-self-member';"
+    );
+
+    await syncMobileWithCloud();
+
+    const pushedMembers = supabaseMockState.pushed.filter((r) => r.table_name === 'members');
+    expect(pushedMembers.length).toBe(1);
+    expect(pushedMembers[0].sync_id).toBe('sync-self-member');
+    expect(pushedMembers[0].payload.is_sachiv_verified).toBe(false);
+    expect(pushedMembers[0].payload.ckyc_status).not.toBe('verified');
+  });
+
+  it('keeps hasSharedGroupAuthorization true when offline (getSession null) until explicit logout', async () => {
+    await setAppSetting('sync_group_id', '1');
+    await setAppSetting('member_role', 'member');
+    supabaseMockState.session = null;
+
+    const authorizedOffline = await hasSharedGroupAuthorization();
+    expect(authorizedOffline).toBe(true);
+
+    await clearSharedGroupAuthorization();
+    const afterLogout = await hasSharedGroupAuthorization();
+    expect(afterLogout).toBe(false);
   });
 });

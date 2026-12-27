@@ -13,7 +13,7 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { useTranslation } from 'react-i18next';
 import { FileText, Download, QrCode } from 'lucide-react-native';
-import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified } from '../services/db';
+import { getDatabase, getGroupSummary, getLoansWithRemaining, isMemberStrictlyVerified, subscribeLocalDbMutations } from '../services/db';
 import { calculateGroupCreditScore, calculateMemberCreditScore } from '../services/score';
 import { calculatePanchasutraCompliance } from '../services/panchasutra';
 import { getMemberAccessContext } from '../services/memberIdentity';
@@ -204,7 +204,14 @@ export default function ReportsScreen() {
   useFocusEffect(useCallback(() => {
     loadData();
   }, [loadData]));
-  useEffect(() => subscribeMobileSyncChanges(loadData), [loadData]);
+  useEffect(() => {
+    const unsubSync = subscribeMobileSyncChanges(loadData);
+    const unsubLocal = subscribeLocalDbMutations(loadData);
+    return () => {
+      unsubSync();
+      unsubLocal();
+    };
+  }, [loadData]);
 
   // Normal members can only download their own statement; group-wide registers
   // stay with the President, Treasurer, and Sachiv.

@@ -24,7 +24,8 @@ import {
   UserCheck,
   FileText,
   Languages,
-  Check
+  Check,
+  LogOut
 } from 'lucide-react-native';
 
 import { colors } from '../theme/colors';
@@ -224,6 +225,33 @@ export default function RootNavigator() {
     };
   }, [access]);
 
+  const handleLogout = useCallback(async () => {
+    try {
+      await clearSharedGroupAuthorization();
+    } catch (error) {
+      console.warn('Logout error:', error);
+    } finally {
+      setAccess('join');
+    }
+  }, []);
+
+  const confirmLogout = useCallback(() => {
+    Alert.alert(
+      t('auth.logout_title', { defaultValue: 'Log out?' }),
+      t('auth.logout_confirm', {
+        defaultValue: 'You will stay signed in unless you log out. Log out of this SHG?'
+      }),
+      [
+        { text: t('common.cancel', { defaultValue: 'Cancel' }), style: 'cancel' },
+        {
+          text: t('auth.logout', { defaultValue: 'Logout' }),
+          style: 'destructive',
+          onPress: handleLogout
+        }
+      ]
+    );
+  }, [handleLogout, t]);
+
   if (access === 'checking') {
     return (
       <View style={styles.accessLoading}>
@@ -250,6 +278,15 @@ export default function RootNavigator() {
             <View style={styles.headerActions}>
               {access === 'demo' ? <Text style={styles.demoBadge}>LOCAL DEMO · OFFLINE</Text> : null}
               <LanguageMenu />
+              {!LOCAL_DEMO_BUILD && access === 'authorized' ? (
+                <TouchableOpacity
+                  accessibilityLabel={t('auth.logout', { defaultValue: 'Logout' })}
+                  onPress={confirmLogout}
+                  style={styles.logoutBtn}
+                >
+                  <LogOut size={16} color="#B91C1C" strokeWidth={2.4} />
+                </TouchableOpacity>
+              ) : null}
             </View>
           ),
           tabBarStyle: {
@@ -344,6 +381,17 @@ const styles = StyleSheet.create({
     maxWidth: 170
   },
   headerLangText: { fontSize: 12, fontWeight: '800', color: colors.primary, flexShrink: 1, maxWidth: 125 },
+  logoutBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginRight: 10
+  },
   modalBackdrop: {
     flex: 1,
     backgroundColor: 'rgba(15,23,42,0.45)',

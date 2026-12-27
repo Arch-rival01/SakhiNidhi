@@ -38,7 +38,8 @@ import {
   addMember,
   updateMemberCkyc,
   removeMember,
-  isMemberStrictlyVerified
+  isMemberStrictlyVerified,
+  subscribeLocalDbMutations
 } from '../services/db';
 import { getMemberAccessContext } from '../services/memberIdentity';
 import { requestCameraPermission, requestMediaLibraryPermission } from '../services/permissions';
@@ -165,8 +166,13 @@ const CkycMemberItem = React.memo(({ item, onEdit, t, mode = 'privileged', isSel
   // Normal members see every other person as a name only. Their own card can
   // show basic contact details, but never financial or document data.
   if (mode === 'member') {
+    const Wrapper = isSelf ? TouchableOpacity : View;
     return (
-      <View style={[styles.memberCard, isSelf && { borderColor: colors.primary }]}>
+      <Wrapper
+        activeOpacity={0.85}
+        onPress={isSelf ? () => onEdit(item) : undefined}
+        style={[styles.memberCard, isSelf && { borderColor: colors.primary }]}
+      >
         <View style={styles.cardTop}>
           <View style={styles.memberLeft}>
             <View style={[styles.avatar, { backgroundColor: item.avatar_color || '#165A3E' }]}>
@@ -188,14 +194,22 @@ const CkycMemberItem = React.memo(({ item, onEdit, t, mode = 'privileged', isSel
             </View>
           </View>
           {isSelf ? (
-            <View style={[styles.statusBadge, styles.verifiedBadge]}>
-              <Text style={[styles.statusBadgeText, { color: '#065F46' }]}>
-                {t('ckyc.you', { defaultValue: 'You' })}
+            <View style={[styles.statusBadge, verified ? styles.verifiedBadge : styles.pendingBadge]}>
+              <Text style={[styles.statusBadgeText, { color: verified ? '#065F46' : '#92400E' }]}>
+                {verified ? t('ckyc.verified') : t('ckyc.upload_my_ckyc', { defaultValue: 'Upload CKYC' })}
               </Text>
             </View>
           ) : null}
         </View>
-      </View>
+        {isSelf ? (
+          <View style={styles.docsRow}>
+            <DocBadge label={t('ckyc.photo')} ok={Boolean(item.photo_doc)} />
+            <DocBadge label={t('ckyc.aadhaar')} ok={Boolean(item.aadhaar_doc)} />
+            <DocBadge label={hasPan ? t('ckyc.pan_form60') : t('ckyc.pan')} ok={hasPan} />
+            <DocBadge label={t('ckyc.signature')} ok={Boolean(item.signature_doc)} />
+          </View>
+        ) : null}
+      </Wrapper>
     );
   }
 
@@ -463,7 +477,14 @@ export default function CkycScreen() {
   useFocusEffect(useCallback(() => {
     loadMembers();
   }, [loadMembers]));
-  useEffect(() => subscribeMobileSyncChanges(loadMembers), [loadMembers]);
+  useEffect(() => {
+    const unsubSync = subscribeMobileSyncChanges(loadMembers);
+    const unsubLocal = subscribeLocalDbMutations(loadMembers);
+    return () => {
+      unsubSync();
+      unsubLocal();
+    };
+  }, [loadMembers]);
 
   const openNew = useCallback(() => {
     if (!access.isPresident) {
@@ -537,6 +558,7 @@ export default function CkycScreen() {
       return;
     }
 
+    const allowVerify = Boolean(verify) && !access.isMember;
     const payload = {
       group_id: GROUP_ID,
       name,
@@ -558,8 +580,8 @@ export default function CkycScreen() {
       photo_doc: form.photo_doc || null,
       signature_doc: form.signature_doc || null,
       bank_passbook_doc: form.bank_passbook_doc || null,
-      is_sachiv_verified: verify ? 1 : 0,
-      verified_by: verify ? 'सचिव (Sachiv)' : null
+      is_sachiv_verified: allowVerify ? 1 : 0,
+      verified_by: allowVerify ? 'सचिव (Sachiv)' : null
     };
 
     const missingDocs = !payload.aadhaar_doc ||
@@ -567,7 +589,7 @@ export default function CkycScreen() {
       !payload.photo_doc ||
       !payload.signature_doc;
 
-    if (verify && missingDocs) {
+    if (allowVerify && missingDocs) {
       Alert.alert(t('ckyc.must_upload_all'));
       return;
     }
@@ -576,7 +598,7 @@ export default function CkycScreen() {
       Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
       return;
     }
-    if ((!editing?.id || form.memberPin) && !/^\d{6,12}$/.test(form.memberPin)) {
+    if (access.isPresident && (!editing?.id || form.memberPin) && !/^\d{6,12}$/.test(form.memberPin)) {
       Alert.alert(t('members.member_pin_required', {
         defaultValue: 'Set a personal PIN with 6–12 digits for this member.'
       }));
@@ -587,7 +609,7 @@ export default function CkycScreen() {
     try {
       if (editing?.id) {
         await updateMemberCkyc(editing.id, payload);
-        if (form.memberPin) await setMemberAccessPin(editing.id, form.memberPin);
+        if (access.isPresident && form.memberPin) await setMemberAccessPin(editing.id, form.memberPin);
       } else {
         const member = await addMember(payload);
         setEditing(member);
@@ -599,7 +621,7 @@ export default function CkycScreen() {
       setForm(emptyForm);
       await loadMembers();
       Alert.alert(
-        verify ? t('ckyc.verified_toast') : t('ckyc.pending_toast'),
+        allowVerify ? t('ckyc.verified_toast') : t('ckyc.pending_toast'),
         name
       );
     } catch (e) {
@@ -607,7 +629,7 @@ export default function CkycScreen() {
     } finally {
       setSaving(false);
     }
-  }, [access.isPresident, editing, form, loadMembers, t]);
+  }, [access.isMember, access.isPresident, editing, form, loadMembers, t]);
 
   const handleRemove = useCallback((member) => {
     if (!access.isPresident || !member?.id) return;
@@ -926,19 +948,25 @@ export default function CkycScreen() {
                 onPress={() => handleSave(false)}
                 disabled={saving}
               >
-                <Text style={styles.draftBtnText}>{t('ckyc.save_draft')}</Text>
+                <Text style={styles.draftBtnText}>
+                  {access.isMember
+                    ? t('ckyc.submit_my_ckyc', { defaultValue: 'Submit My CKYC' })
+                    : t('ckyc.save_draft')}
+                </Text>
               </TouchableOpacity>
-              <TouchableOpacity
-                style={[styles.verifyBtn, saving && { opacity: 0.6 }]}
-                onPress={() => handleSave(true)}
-                disabled={saving}
-              >
-                {saving ? (
-                  <ActivityIndicator color="#FFFFFF" />
-                ) : (
-                  <Text style={styles.verifyBtnText}>{t('ckyc.save_and_verify')}</Text>
-                )}
-              </TouchableOpacity>
+              {access.isMember ? null : (
+                <TouchableOpacity
+                  style={[styles.verifyBtn, saving && { opacity: 0.6 }]}
+                  onPress={() => handleSave(true)}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <ActivityIndicator color="#FFFFFF" />
+                  ) : (
+                    <Text style={styles.verifyBtnText}>{t('ckyc.save_and_verify')}</Text>
+                  )}
+                </TouchableOpacity>
+              )}
             </View>
           </ScrollView>
         </View>
