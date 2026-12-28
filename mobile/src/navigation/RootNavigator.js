@@ -34,7 +34,6 @@ import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i
 import { stopSpeaking } from '../services/permissions';
 import {
   clearSharedGroupAuthorization,
-  clearUnverifiedMemberCache,
   hasSharedGroupAuthorization,
   setMobileLocalDemoMode,
   startMobileRealtimeSync,
@@ -46,7 +45,6 @@ import MeetingScreen from '../screens/MeetingScreen';
 import LoansScreen from '../screens/LoansScreen';
 import CkycScreen from '../screens/CkycScreen';
 import ReportsScreen from '../screens/ReportsScreen';
-import { getMemberAccessContext } from '../services/memberIdentity';
 
 const Tab = createBottomTabNavigator();
 const LOCAL_DEMO_BUILD = (typeof __DEV__ !== 'undefined' && __DEV__)
@@ -184,14 +182,6 @@ export default function RootNavigator() {
           setAccess('join');
           return;
         }
-        const context = await getMemberAccessContext();
-        if (!active) return;
-        if (context.isMember && !context.selfMember) {
-          await clearUnverifiedMemberCache();
-          await clearSharedGroupAuthorization();
-          if (active) setAccess('join');
-          return;
-        }
         setAccess('authorized');
       })
       .catch((error) => {
@@ -205,23 +195,19 @@ export default function RootNavigator() {
 
   useEffect(() => {
     if (access !== 'authorized') return undefined;
-    let active = true;
     const sync = async () => {
       try {
-        const result = await syncMobileWithCloud();
-        if (active && result.unauthorized) setAccess('join');
+        await syncMobileWithCloud();
       } catch (error) {
         console.warn('Foreground sync failed.', error.message);
       }
     };
-    const stopRealtime = startMobileRealtimeSync(() => {
-      if (active) setAccess('join');
-    });
+    // Keep user logged in across app restarts/offline periods until explicit Logout.
+    const stopRealtime = startMobileRealtimeSync(() => {});
     const appStateSubscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') sync();
     });
     return () => {
-      active = false;
       stopRealtime();
       appStateSubscription.remove();
     };

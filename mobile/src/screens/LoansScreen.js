@@ -412,10 +412,12 @@ export default function LoansScreen() {
                 ) : (
                   <AlertCircle size={14} color="#DC2626" />
                 )}
-                <Text style={[styles.helperText, { color: amountValid ? '#059669' : '#DC2626' }]}>
+                <Text style={[styles.helperText, { color: amountValid ? '#059669' : '#DC2626', flex: 1, flexShrink: 1 }]}>
                   {t('loans.max_allowed')}: ₹{maxEligible.toLocaleString('en-IN')}
                   {'  •  '}
-                  {t('loans.savings_badge')}: ₹{Number(selectedMember.total_savings || 0).toLocaleString('en-IN')}
+                  {t('loans.savings_badge', {
+                    amount: Number(selectedMember.total_savings || 0).toLocaleString('en-IN')
+                  })}
                 </Text>
               </View>
             ) : null}
