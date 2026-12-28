@@ -31,6 +31,7 @@ import {
 import { colors } from '../theme/colors';
 import Text from '../components/LocalizedText';
 import { LANGUAGE_OPTIONS, changeAppLanguage, normalizeLanguageCode } from '../i18n';
+import { stopSpeaking } from '../services/permissions';
 import {
   clearSharedGroupAuthorization,
   clearUnverifiedMemberCache,
@@ -66,6 +67,7 @@ function LanguageMenu() {
 
     setIsChanging(true);
     try {
+      await stopSpeaking();
       await changeAppLanguage(code);
     } catch (error) {
       console.error('Unable to change the app language.', error);

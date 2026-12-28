@@ -242,14 +242,14 @@ export async function speakText(text, langOrOptions = {}, maybeOptions = {}) {
           );
           if (enIn) targetLanguage = enIn.language || 'en-IN';
           else if (anyEn) targetLanguage = anyEn.language || 'en-IN';
-          else targetLanguage = undefined;
+          else targetLanguage = 'en-IN';
         } else {
           const hasHindiVoice = voices.some((v) => {
             const l = String(v.language || '').toLowerCase();
             const id = String(v.identifier || '').toLowerCase();
             return l.startsWith('hi') || l.includes('hin') || id.includes('hin');
           });
-          targetLanguage = hasHindiVoice ? 'hi-IN' : undefined;
+          targetLanguage = hasHindiVoice ? 'hi-IN' : desiredLocale;
         }
       } else {
         targetLanguage = desiredLocale;
@@ -276,6 +276,7 @@ export async function speakText(text, langOrOptions = {}, maybeOptions = {}) {
         console.warn('[SakhiNidhi Audio] TTS error encountered, attempting raw fallback:', err);
         try {
           Speech.speak(cleanText, {
+            language: targetLanguage,
             pitch: 1.0,
             rate: 0.95,
             onDone: options.onDone
@@ -291,5 +292,5 @@ export async function speakText(text, langOrOptions = {}, maybeOptions = {}) {
 }
 
 export async function speakHindi(text, options = {}) {
-  return speakText(text, options?.lang || 'hi', options);
+  return speakText(text, options?.lang || i18n.language || 'hi', options);
 }

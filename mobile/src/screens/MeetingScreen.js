@@ -14,7 +14,7 @@ import {
 import * as Haptics from 'expo-haptics';
 import { useTranslation } from 'react-i18next';
 import { speakHindi } from '../services/permissions';
-import { subscribeMobileSyncChanges } from '../services/sync';
+import { subscribeMobileSyncChanges, syncMobileWithCloud } from '../services/sync';
 import {
   Lock,
   ArrowRight,
@@ -94,10 +94,10 @@ const LoanRepaymentCard = React.memo(({ item, isPaid, suggested, onRepay, labels
   </View>
 ));
 
-export default function MeetingScreen({ navigation, route }) {
+export default function MeetingScreen({ navigation }) {
   const { t, i18n } = useTranslation();
-  const initialStep = route.params?.initialStep || 1;
-  const [currentStep, setCurrentStep] = useState(initialStep);
+  const [currentStep, setCurrentStep] = useState(1);
+  const [maxUnlockedStep, setMaxUnlockedStep] = useState(1);
   const [members, setMembers] = useState([]);
   const [attendance, setAttendance] = useState({});
   const [savings, setSavings] = useState({});
@@ -165,6 +165,10 @@ export default function MeetingScreen({ navigation, route }) {
   }, []);
 
   useFocusEffect(useCallback(() => {
+    setCurrentStep(1);
+    setMaxUnlockedStep(1);
+    setPendingLockConfirmation(false);
+    setRepayments({});
     loadData().catch((e) => console.warn('Meeting init error:', e));
   }, [loadData]));
   useEffect(() => {
@@ -205,6 +209,21 @@ export default function MeetingScreen({ navigation, route }) {
   }, []);
 
   const handleNextStep = useCallback((targetStep) => {
+    if (targetStep < 1 || targetStep > 4) return;
+    if (targetStep <= currentStep) {
+      Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+      setCurrentStep(targetStep);
+      return;
+    }
+    if (targetStep > maxUnlockedStep && targetStep > currentStep + 1) {
+      Alert.alert(
+        t('meeting.step_locked_title', { defaultValue: 'Complete Previous Step' }),
+        t('meeting.step_locked_desc', {
+          defaultValue: 'Please complete the current step before moving ahead.'
+        })
+      );
+      return;
+    }
     if (targetStep > 1) {
       const hasPresent = Object.values(attendance).some((status) => status === 'present');
       if (!hasPresent || members.length === 0) {
@@ -235,8 +254,9 @@ export default function MeetingScreen({ navigation, route }) {
       }
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+    setMaxUnlockedStep((prev) => Math.max(prev, targetStep));
     setCurrentStep(targetStep);
-  }, [attendance, members, savings, t]);
+  }, [attendance, currentStep, maxUnlockedStep, members, savings, t]);
 
   const openPostMeetingReceipts = useCallback(async (committedSavingsMap) => {
     try {
@@ -286,8 +306,13 @@ export default function MeetingScreen({ navigation, route }) {
         repaymentsMap: repayments
       });
       setPendingLockConfirmation(false);
+      setCurrentStep(1);
+      setMaxUnlockedStep(1);
+      setRepayments({});
+      await loadData();
+      syncMobileWithCloud().catch(() => {});
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      speakHindi(t('meeting.meeting_completed'));
+      speakHindi(t('meeting.meeting_completed'), { lang: i18n.language });
       Alert.alert(
         t('common.done'),
         t('meeting.meeting_completed'),
@@ -314,7 +339,7 @@ export default function MeetingScreen({ navigation, route }) {
     } finally {
       lockInFlightRef.current = false;
     }
-  }, [attendance, loadData, navigation, openPostMeetingReceipts, repayments, savings, t]);
+  }, [attendance, i18n.language, loadData, navigation, openPostMeetingReceipts, repayments, savings, t]);
 
   const applyVoiceCommand = useCallback((command) => {
     if (!command || command.type === 'UNKNOWN') {
@@ -323,7 +348,7 @@ export default function MeetingScreen({ navigation, route }) {
     }
 
     if (command.spokenFeedback) {
-      speakHindi(command.spokenFeedback);
+      speakHindi(command.spokenFeedback, { lang: i18n.language });
     }
 
     switch (command.type) {
@@ -383,7 +408,7 @@ export default function MeetingScreen({ navigation, route }) {
       default:
         break;
     }
-  }, [commitMeeting, members, navigation, pendingLockConfirmation, t]);
+  }, [commitMeeting, i18n.language, members, navigation, pendingLockConfirmation, t]);
 
   const handleVoice = useCallback(async () => {
     if (listening) return;
@@ -578,17 +603,24 @@ export default function MeetingScreen({ navigation, route }) {
             { step: 2, label: t('meeting.step_savings') },
             { step: 3, label: t('meeting.step_repayments') },
             { step: 4, label: t('meeting.step_summary') }
-          ].map((item) => (
-            <TouchableOpacity
-              key={item.step}
-              onPress={() => handleNextStep(item.step)}
-              style={[styles.stepItem, currentStep === item.step && styles.stepItemActive]}
-            >
-              <Text style={[styles.stepText, currentStep === item.step && styles.stepTextActive]}>
-                {item.step}. {item.label}
-              </Text>
-            </TouchableOpacity>
-          ))}
+          ].map((item) => {
+            const isLocked = item.step > maxUnlockedStep && item.step > currentStep + 1;
+            return (
+              <TouchableOpacity
+                key={item.step}
+                onPress={() => handleNextStep(item.step)}
+                style={[
+                  styles.stepItem,
+                  currentStep === item.step && styles.stepItemActive,
+                  isLocked && { opacity: 0.45 }
+                ]}
+              >
+                <Text style={[styles.stepText, currentStep === item.step && styles.stepTextActive]}>
+                  {item.step}. {item.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
         </View>
       </View>
 

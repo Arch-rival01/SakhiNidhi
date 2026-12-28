@@ -42,7 +42,7 @@ import QrReceiptModal from '../components/QrReceiptModal';
 const GROUP_ID = 1;
 
 export default function HomeScreen({ navigation }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const [balance, setBalance] = useState({ fund: 0, savings: 0, loans: 0, members: 0 });
   const [panchasutraData, setPanchasutraData] = useState(null);
   const [groupName, setGroupName] = useState('सखीनिधि SHG');
@@ -177,7 +177,8 @@ export default function HomeScreen({ navigation }) {
         fundBalance: balance.fund,
         totalSavings: balance.savings,
         loansOutstanding: balance.loans
-      })
+      }),
+      { lang: i18n.language }
     );
   };
 
@@ -256,7 +257,9 @@ export default function HomeScreen({ navigation }) {
           <View style={styles.cardHeader}>
             <View style={styles.badgeRow}>
               <View style={styles.pulseDot} />
-              <Text style={styles.cardHeaderTitle}>{fundLabel.toUpperCase()}</Text>
+              <Text style={styles.cardHeaderTitle} numberOfLines={1} ellipsizeMode="tail">
+                {fundLabel.toUpperCase()}
+              </Text>
             </View>
             <View style={styles.listenPill}>
               <Volume2 size={14} color="#FBBF24" />
@@ -264,7 +267,9 @@ export default function HomeScreen({ navigation }) {
             </View>
           </View>
 
-          <Text style={styles.fundAmount}>₹{balance.fund.toLocaleString('en-IN')}</Text>
+          <Text style={styles.fundAmount} numberOfLines={1} adjustsFontSizeToFit>
+            ₹{balance.fund.toLocaleString('en-IN')}
+          </Text>
 
           <View style={styles.cardDivider} />
 
@@ -329,7 +334,7 @@ export default function HomeScreen({ navigation }) {
         <View style={styles.tileWrapper}>
           <TouchableOpacity
             activeOpacity={0.85}
-            onPress={() => handlePressTile('MeetingTab', { initialStep: 2 })}
+            onPress={() => handlePressTile('MeetingTab', { resetStep: Date.now() })}
             style={[styles.tileCard, { borderColor: 'rgba(232,137,43,0.2)' }]}
           >
             <View style={[styles.tileIconCircle, { backgroundColor: '#FFFBEB' }]}>
@@ -585,7 +590,9 @@ const styles = StyleSheet.create({
   },
   badgeRow: {
     flexDirection: 'row',
-    alignItems: 'center'
+    alignItems: 'center',
+    flex: 1,
+    marginRight: 8
   },
   pulseDot: {
     width: 8,
@@ -598,7 +605,8 @@ const styles = StyleSheet.create({
     fontSize: 11,
     fontWeight: '800',
     color: '#A7F3D0',
-    letterSpacing: 0.5
+    letterSpacing: 0.5,
+    flexShrink: 1
   },
   listenPill: {
     flexDirection: 'row',
@@ -627,12 +635,17 @@ const styles = StyleSheet.create({
   },
   statsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     justifyContent: 'space-between',
-    alignItems: 'center'
+    alignItems: 'flex-start',
+    gap: 10
   },
   statItem: {
     flexDirection: 'row',
-    alignItems: 'center'
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    flex: 1,
+    minWidth: '45%'
   },
   statDot: {
     width: 6,
@@ -643,7 +656,8 @@ const styles = StyleSheet.create({
   statLabel: {
     fontSize: 12,
     color: '#D1FAE5',
-    fontWeight: '600'
+    fontWeight: '600',
+    flexShrink: 1
   },
   statValue: {
     fontSize: 13,
