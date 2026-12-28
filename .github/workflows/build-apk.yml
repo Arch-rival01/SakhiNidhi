@@ -163,13 +163,28 @@ jobs:
         run: |
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-            git add -f public/downloads/sakhinidhi.apk
-            if git diff --cached --quiet; then
-              echo "APK is unchanged; no website asset commit is needed."
-            else
+            cp public/downloads/sakhinidhi.apk /tmp/sakhinidhi.apk
+            for attempt in 1 2 3; do
+              git fetch origin main
+              git reset --hard origin/main
+              mkdir -p public/downloads
+              cp /tmp/sakhinidhi.apk public/downloads/sakhinidhi.apk
+              git add -f public/downloads/sakhinidhi.apk
+              if git diff --cached --quiet; then
+                echo "APK is unchanged; no website asset commit is needed."
+                break
+              fi
               git commit -m "chore: publish Android APK for landing page"
-              git push origin HEAD:main
-            fi
+              if git push origin HEAD:main; then
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "Failed to push APK after 3 attempts."
+                exit 1
+              fi
+              echo "Push attempt $attempt failed; retrying against latest origin/main..."
+              sleep 2
+            done
 
       - name: Upload APK and AAB Artifacts
         uses: actions/upload-artifact@v4
