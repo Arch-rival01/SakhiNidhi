@@ -114,12 +114,15 @@ The app automatically seeds a realistic 3-month history for instant demonstratio
 Authenticated web builds (`npm run build:authenticated`) and Android release builds sync directly with Supabase using `@supabase/supabase-js`. Configure web with `VITE_SUPABASE_URL`/`VITE_SUPABASE_ANON_KEY` and mobile with `EXPO_PUBLIC_SUPABASE_URL`/`EXPO_PUBLIC_SUPABASE_ANON_KEY`. SHG ID/PIN verification is handled by the `join-group` Supabase Edge Function; all sync table access is restricted by authenticated, group-scoped RLS policies. Never expose a Supabase secret key through a `VITE_` or `EXPO_PUBLIC_` variable.
 
 1. Create a project at [Supabase](https://supabase.com/).
-2. In the Supabase SQL Editor, run `supabase_schema.sql`, then apply the migrations in order:
+2. In the Supabase SQL Editor, run `supabase_schema.sql`, then apply the migrations in strict date order:
    - `supabase_migrations/20261206_group_sync.sql`
    - `supabase_migrations/20261207_sync_realtime.sql`
    - `supabase_migrations/20261209_direct_supabase_access.sql`
    - `supabase_migrations/20261213_role_login_financial_encryption.sql`
    - `supabase_migrations/20261214_member_scoped_access.sql`
+   - `supabase_migrations/20261220_member_roster_role_and_realtime.sql`
+   - `supabase_migrations/20261227_member_self_ckyc_and_realtime.sql`
+   - `supabase_migrations/20261231_role_hierarchy_and_credentials.sql`
 3. Deploy the Edge Function using the Supabase CLI:
    ```bash
    supabase functions deploy join-group
@@ -132,7 +135,7 @@ Authenticated web builds (`npm run build:authenticated`) and Android release bui
 4. Copy `.env.example` to `.env.local` and set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`.
 5. For mobile development, set `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_ANON_KEY` in `mobile/.env`. The root `.env` is not uploaded to EAS/GitHub Actions, and unprefixed `SUPABASE_URL`/`SUPABASE_PUBLISHABLE_KEY` values are not automatically used by mobile builds. Add the public values to EAS `preview` and `production` environments, and as repository Actions **variables** with those exact `EXPO_PUBLIC_...` names; the GitHub APK workflow stops if either is missing.
 
-Only the anon/publishable key is shipped to clients. Supabase Auth sessions and RLS enforce group and member access; normal members receive their own financial records and a separate names-only roster, while President, Treasurer, and Sachiv retain group financial access. Only the President can add or remove members. Keep the service-role key server-side in Supabase's secret store. The group PIN, role passwords, and member PINs are stored only as salted SHA-256 hashes, and the financial key is issued only to privileged roles by the `join-group` function after verification.
+Only the anon/publishable key is shipped to clients. Supabase Auth sessions and RLS enforce group and member access; normal members receive their own financial records and a separate names-only roster (and may upload only their own unverified CKYC record), while President, Treasurer, and Sachiv retain group financial access. Role management follows a strict hierarchy: **President** can add/manage Treasurer, Sachiv, and Members (and set Treasurer/Sachiv login credentials + Member PINs); **Treasurer** can add/manage Sachiv and Members (and set Sachiv login credentials + Member PINs); **Sachiv** can add normal Members and set Member PINs. Keep the service-role key server-side in Supabase's secret store. The group PIN, role passwords, and member PINs are stored only as salted SHA-256 hashes, and the financial key is issued only to privileged roles by the `join-group` function after verification.
 
 ---
 

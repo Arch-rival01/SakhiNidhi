@@ -19,7 +19,12 @@ import Svg, { Path, SvgXml } from 'react-native-svg';
 import * as Haptics from 'expo-haptics';
 import * as ImagePicker from 'expo-image-picker';
 import { useTranslation } from 'react-i18next';
-import { setMemberAccessPin, subscribeMobileSyncChanges } from '../services/sync';
+import {
+  getRoleCredentialsSummary,
+  setMemberAccessPin,
+  setRoleCredentials,
+  subscribeMobileSyncChanges
+} from '../services/sync';
 import { normalizeIndianPhone, validateCkycForm } from '../services/ckycValidation';
 import {
   UserCheck,
@@ -31,7 +36,8 @@ import {
   Search,
   Image as ImageIcon,
   PenLine,
-  FileText
+  FileText,
+  KeyRound
 } from 'lucide-react-native';
 import {
   getDatabase,
@@ -452,10 +458,24 @@ export default function CkycScreen() {
   const [saving, setSaving] = useState(false);
   const [showSignaturePad, setShowSignaturePad] = useState(false);
   const [signaturePadVersion, setSignaturePadVersion] = useState(0);
+  const [showRoleCredModal, setShowRoleCredModal] = useState(false);
+  const [roleCredSaving, setRoleCredSaving] = useState(false);
+  const [roleCredForm, setRoleCredForm] = useState({
+    treasurerId: 'TREAS-1002',
+    treasurerPassword: '',
+    sachivId: 'SACHIV-1003',
+    sachivPassword: ''
+  });
   const [access, setAccess] = useState({
     isMember: false,
     isPresident: false,
+    isTreasurer: false,
+    isSachiv: false,
     isPrivileged: true,
+    canAddMember: true,
+    canSetMemberPin: true,
+    canManageSachivCredentials: false,
+    canManageTreasurerCredentials: false,
     selfMemberId: null
   });
 
@@ -487,15 +507,55 @@ export default function CkycScreen() {
   }, [loadMembers]);
 
   const openNew = useCallback(() => {
-    if (!access.isPresident) {
-      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+    if (!access.canAddMember) {
+      Alert.alert(t('members.privileged_only', {
+        defaultValue: 'Only President, Treasurer, or Sachiv can add members.'
+      }));
       return;
     }
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     setEditing(null);
     setForm(emptyForm);
     setShowForm(true);
-  }, [access.isPresident, t]);
+  }, [access.canAddMember, t]);
+
+  const openRoleCredModal = useCallback(async () => {
+    setShowRoleCredModal(true);
+    try {
+      const list = await getRoleCredentialsSummary();
+      const treas = list.find((c) => c.role === 'treasurer');
+      const sachiv = list.find((c) => c.role === 'sachiv');
+      setRoleCredForm((prev) => ({
+        ...prev,
+        treasurerId: treas?.loginId || prev.treasurerId,
+        sachivId: sachiv?.loginId || prev.sachivId,
+        treasurerPassword: '',
+        sachivPassword: ''
+      }));
+    } catch {
+      // Offline or unavailable: keep editable defaults
+    }
+  }, []);
+
+  const handleSaveRoleCredential = useCallback(async (targetRole, loginId, rolePassword) => {
+    setRoleCredSaving(true);
+    try {
+      await setRoleCredentials(targetRole, loginId, rolePassword);
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      Alert.alert(
+        t('common.done', { defaultValue: 'Done' }),
+        `${targetRole === 'treasurer' ? 'Treasurer' : 'Sachiv'} login updated (${loginId.trim()}).`
+      );
+      setRoleCredForm((prev) => ({
+        ...prev,
+        ...(targetRole === 'treasurer' ? { treasurerPassword: '' } : { sachivPassword: '' })
+      }));
+    } catch (err) {
+      Alert.alert(t('common.save_error', { defaultValue: 'Error' }), err.message);
+    } finally {
+      setRoleCredSaving(false);
+    }
+  }, [t]);
 
   const openEdit = useCallback((member) => {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
@@ -594,11 +654,13 @@ export default function CkycScreen() {
       return;
     }
 
-    if (!editing?.id && !access.isPresident) {
-      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+    if (!editing?.id && !access.canAddMember) {
+      Alert.alert(t('members.privileged_only', {
+        defaultValue: 'Only President, Treasurer, or Sachiv can add members.'
+      }));
       return;
     }
-    if (access.isPresident && (!editing?.id || form.memberPin) && !/^\d{6,12}$/.test(form.memberPin)) {
+    if (access.canSetMemberPin && (!editing?.id || form.memberPin) && !/^\d{6,12}$/.test(form.memberPin)) {
       Alert.alert(t('members.member_pin_required', {
         defaultValue: 'Set a personal PIN with 6–12 digits for this member.'
       }));
@@ -609,11 +671,15 @@ export default function CkycScreen() {
     try {
       if (editing?.id) {
         await updateMemberCkyc(editing.id, payload);
-        if (access.isPresident && form.memberPin) await setMemberAccessPin(editing.id, form.memberPin);
+        if (access.canSetMemberPin && form.memberPin) {
+          await setMemberAccessPin(editing.id, form.memberPin);
+        }
       } else {
         const member = await addMember(payload);
         setEditing(member);
-        await setMemberAccessPin(member.id, form.memberPin);
+        if (access.canSetMemberPin && form.memberPin) {
+          await setMemberAccessPin(member.id, form.memberPin);
+        }
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setShowForm(false);
@@ -629,7 +695,7 @@ export default function CkycScreen() {
     } finally {
       setSaving(false);
     }
-  }, [access.isMember, access.isPresident, editing, form, loadMembers, t]);
+  }, [access.canAddMember, access.canSetMemberPin, access.isMember, editing, form, loadMembers, t]);
 
   const handleRemove = useCallback((member) => {
     if (!access.isPresident || !member?.id) return;
@@ -724,11 +790,23 @@ export default function CkycScreen() {
               onSearchChange={setSearch}
               showMetrics={!access.isMember}
             />
-            {access.isPresident ? (
-              <TouchableOpacity style={styles.addMemberBtn} onPress={openNew}>
-                <Plus size={16} color="#FFFFFF" strokeWidth={3} />
-                <Text style={styles.addMemberBtnText}>{t('ckyc.add_member')}</Text>
-              </TouchableOpacity>
+            {access.canAddMember || access.canManageSachivCredentials ? (
+              <View style={styles.headerActionRow}>
+                {access.canAddMember ? (
+                  <TouchableOpacity style={[styles.addMemberBtn, { flex: 1 }]} onPress={openNew}>
+                    <Plus size={16} color="#FFFFFF" strokeWidth={3} />
+                    <Text style={styles.addMemberBtnText}>{t('ckyc.add_member')}</Text>
+                  </TouchableOpacity>
+                ) : null}
+                {access.canManageSachivCredentials ? (
+                  <TouchableOpacity style={styles.roleCredBtn} onPress={openRoleCredModal}>
+                    <KeyRound size={15} color="#165A3E" />
+                    <Text style={styles.roleCredBtnText}>
+                      {t('ckyc.role_logins', { defaultValue: 'Role Logins' })}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
             ) : null}
           </View>
         }
@@ -768,7 +846,7 @@ export default function CkycScreen() {
               placeholder={t('ckyc.name_placeholder')}
               maxLength={100}
             />
-            {access.isPresident ? (
+            {access.canSetMemberPin ? (
               <Field
                 label={t('members.member_pin', { defaultValue: 'Personal member PIN (6–12 digits)' })}
                 value={form.memberPin}
@@ -796,13 +874,39 @@ export default function CkycScreen() {
               keyboardType="phone-pad"
               maxLength={10}
             />
-            <Field
-              label={t('ckyc.role')}
-              value={form.role}
-              onChangeText={(v) => setField('role', v)}
-              placeholder={t('ckyc.role_member')}
-              maxLength={50}
-            />
+            {access.canAddMember ? (
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>{t('ckyc.role')}</Text>
+                <View style={styles.roleChipRow}>
+                  {[
+                    ...(access.isPresident ? [{ value: 'कोषाध्यक्ष', label: 'Treasurer (कोषाध्यक्ष)' }] : []),
+                    ...(access.isPresident || access.isTreasurer ? [{ value: 'सचिव', label: 'Sachiv (सचिव)' }] : []),
+                    { value: 'सदस्य', label: 'Member (सदस्य)' }
+                  ].map((opt) => {
+                    const active = form.role === opt.value;
+                    return (
+                      <TouchableOpacity
+                        key={opt.value}
+                        onPress={() => setField('role', opt.value)}
+                        style={[styles.roleSelectChip, active && styles.roleSelectChipActive]}
+                      >
+                        <Text style={[styles.roleSelectChipText, active && styles.roleSelectChipTextActive]}>
+                          {opt.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            ) : (
+              <Field
+                label={t('ckyc.role')}
+                value={form.role}
+                onChangeText={(v) => setField('role', v)}
+                placeholder={t('ckyc.role_member')}
+                maxLength={50}
+              />
+            )}
             <Field
               label={t('ckyc.dob')}
               value={form.dob}
@@ -978,6 +1082,85 @@ export default function CkycScreen() {
         onSave={(signature) => setField('signature_doc', signature)}
         t={t}
       />
+
+      <Modal
+        visible={showRoleCredModal}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setShowRoleCredModal(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <View style={styles.modalHeader}>
+            <Text style={styles.modalTitle} numberOfLines={1}>
+              {t('ckyc.role_logins', { defaultValue: 'Manage Role Logins' })}
+            </Text>
+            <TouchableOpacity onPress={() => setShowRoleCredModal(false)} hitSlop={8}>
+              <X size={22} color="#FFFFFF" />
+            </TouchableOpacity>
+          </View>
+          <ScrollView
+            style={styles.modalScroll}
+            contentContainerStyle={styles.modalSheet}
+            keyboardShouldPersistTaps="handled"
+          >
+            {access.canManageTreasurerCredentials ? (
+              <View style={styles.roleCredCard}>
+                <Text style={styles.roleCredCardTitle}>Treasurer (कोषाध्यक्ष)</Text>
+                <Field
+                  label="Treasurer Role ID"
+                  value={roleCredForm.treasurerId}
+                  onChangeText={(v) => setRoleCredForm((p) => ({ ...p, treasurerId: v }))}
+                  placeholder="TREAS-1002"
+                  maxLength={40}
+                />
+                <Field
+                  label="New Treasurer Password (min 6 chars)"
+                  value={roleCredForm.treasurerPassword}
+                  onChangeText={(v) => setRoleCredForm((p) => ({ ...p, treasurerPassword: v }))}
+                  placeholder="Enter new password"
+                  secureTextEntry
+                  maxLength={64}
+                />
+                <TouchableOpacity
+                  style={[styles.verifyBtn, roleCredSaving && { opacity: 0.6 }]}
+                  onPress={() => handleSaveRoleCredential('treasurer', roleCredForm.treasurerId, roleCredForm.treasurerPassword)}
+                  disabled={roleCredSaving}
+                >
+                  <Text style={styles.verifyBtnText}>Save Treasurer Login</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+
+            {access.canManageSachivCredentials ? (
+              <View style={styles.roleCredCard}>
+                <Text style={styles.roleCredCardTitle}>Sachiv (सचिव)</Text>
+                <Field
+                  label="Sachiv Role ID"
+                  value={roleCredForm.sachivId}
+                  onChangeText={(v) => setRoleCredForm((p) => ({ ...p, sachivId: v }))}
+                  placeholder="SACHIV-1003"
+                  maxLength={40}
+                />
+                <Field
+                  label="New Sachiv Password (min 6 chars)"
+                  value={roleCredForm.sachivPassword}
+                  onChangeText={(v) => setRoleCredForm((p) => ({ ...p, sachivPassword: v }))}
+                  placeholder="Enter new password"
+                  secureTextEntry
+                  maxLength={64}
+                />
+                <TouchableOpacity
+                  style={[styles.verifyBtn, roleCredSaving && { opacity: 0.6 }]}
+                  onPress={() => handleSaveRoleCredential('sachiv', roleCredForm.sachivId, roleCredForm.sachivPassword)}
+                  disabled={roleCredSaving}
+                >
+                  <Text style={styles.verifyBtnText}>Save Sachiv Login</Text>
+                </TouchableOpacity>
+              </View>
+            ) : null}
+          </ScrollView>
+        </View>
+      </Modal>
     </View>
   );
 }
@@ -1234,5 +1417,39 @@ const styles = StyleSheet.create({
   signatureSecondaryText: { fontSize: 11, fontWeight: '800', color: '#475569' },
   signatureSave: { paddingHorizontal: 16, paddingVertical: 9, borderRadius: 12, backgroundColor: colors.primary },
   signatureDisabled: { opacity: 0.45 },
-  signatureSaveText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' }
+  signatureSaveText: { fontSize: 11, fontWeight: '900', color: '#FFFFFF' },
+  headerActionRow: { flexDirection: 'row', gap: 10, alignItems: 'center', marginBottom: 12 },
+  roleCredBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: '#ECFDF5',
+    borderWidth: 1.5,
+    borderColor: '#A7F3D0',
+    borderRadius: 14,
+    paddingHorizontal: 14,
+    paddingVertical: 12
+  },
+  roleCredBtnText: { fontSize: 12, fontWeight: '800', color: '#165A3E' },
+  roleChipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 4 },
+  roleSelectChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    backgroundColor: '#F1F5F9',
+    borderWidth: 1,
+    borderColor: '#CBD5E1'
+  },
+  roleSelectChipActive: { backgroundColor: '#165A3E', borderColor: '#165A3E' },
+  roleSelectChipText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+  roleSelectChipTextActive: { color: '#FFFFFF' },
+  roleCredCard: {
+    backgroundColor: '#F8FAFC',
+    borderRadius: 16,
+    padding: 14,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    marginBottom: 14
+  },
+  roleCredCardTitle: { fontSize: 14, fontWeight: '900', color: '#0F172A', marginBottom: 10 }
 });

@@ -114,7 +114,7 @@ describe('Tier 1: Mobile five-language UI and voice workflows', () => {
       expect(ExpoSpeechRecognitionModule.requestPermissionsAsync).toHaveBeenCalledOnce();
       expect(ExpoSpeechRecognitionModule.start).toHaveBeenCalledWith({
         lang: 'en-IN',
-        interimResults: false,
+        interimResults: true,
         continuous: false,
         maxAlternatives: 1
       });

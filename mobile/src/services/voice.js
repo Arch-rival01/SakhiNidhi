@@ -323,6 +323,21 @@ export function parseMeetingVoiceCommand(spokenText, members = []) {
     };
   }
 
+  // 2b. "Set savings amount for ALL present members" across all 5 languages
+  const hasAllKeyword = /(\ball\b|\beveryone\b|\beverybody\b|\beach\b|sabko|sabhi|sab\b|सभी|सबको|सब\b|हर एक|प्रत्येक|जोटो|सोबेन|ᱡᱚᱛᱚ|ᱥᱟᱱᱟᱢ|ᱥᱚᱵᱮᱱ)/i.test(raw);
+  const hasAttendanceWord = /(उपस्थित|हाजिर|हाज़िर|अनुउपस्थित|अनुपस्थित|गैरहाजिर|\bpresent\b|\babsent\b|मेना|बानू|ᱦᱟᱡᱤᱨ|ᱵᱟᱹᱱᱩᱜ)/i.test(raw);
+  if (hasAllKeyword && !hasAttendanceWord) {
+    const allAmount = parseSpokenAmount(raw);
+    if (allAmount && allAmount > 0) {
+      return {
+        type: 'SET_ALL_SAVINGS',
+        amount: allAmount,
+        raw,
+        spokenFeedback: `सभी उपस्थित सदस्यों की बचत ${allAmount} रुपये दर्ज की गई।`
+      };
+    }
+  }
+
   // 3. Match member (prioritizing full name over first name)
   const { member: matchedMember, matchedTokens } = matchMemberInTranscript(raw, members);
 
@@ -413,6 +428,7 @@ export function parseAppVoiceCommand(spokenText, optionsOrMembers = {}) {
   const meetingCmd = parseMeetingVoiceCommand(spokenText, members);
   if (
     meetingCmd.type === 'ALL_PRESENT' ||
+    meetingCmd.type === 'SET_ALL_SAVINGS' ||
     meetingCmd.type === 'MEMBER_ATTENDANCE' ||
     meetingCmd.type === 'NEXT_STEP' ||
     meetingCmd.type === 'PREV_STEP' ||
@@ -653,12 +669,15 @@ export async function listenForVoiceCommand({
     return await new Promise((resolve) => {
       let settled = false;
       let timeoutId;
+      let endGraceTimer;
+      let latestTranscript = '';
       const subscriptions = [];
 
       const finish = (result) => {
         if (settled) return;
         settled = true;
         clearTimeout(timeoutId);
+        clearTimeout(endGraceTimer);
         subscriptions.forEach((subscription) => subscription.remove());
         resolve(result);
       };
@@ -674,16 +693,7 @@ export async function listenForVoiceCommand({
         onError?.(result);
       };
 
-      subscriptions.push(ExpoSpeechRecognitionModule.addListener('result', (event) => {
-        if (!event?.isFinal) return;
-        const heardText = event.results
-          ?.map((item) => item?.transcript)
-          .find((text) => typeof text === 'string' && text.trim());
-        if (!heardText) {
-          fail('empty_transcript');
-          return;
-        }
-
+      const emitTranscript = (heardText) => {
         const command = parseAppVoiceCommand(heardText, { members, context });
         const result = {
           ok: true,
@@ -693,25 +703,54 @@ export async function listenForVoiceCommand({
         };
         finish(result);
         onResult?.(result);
+      };
+
+      subscriptions.push(ExpoSpeechRecognitionModule.addListener('result', (event) => {
+        const heardText = event.results
+          ?.map((item) => item?.transcript)
+          .find((text) => typeof text === 'string' && text.trim());
+        if (heardText) latestTranscript = heardText.trim();
+        if (!event?.isFinal) return;
+        if (!latestTranscript) {
+          fail('empty_transcript');
+          return;
+        }
+        emitTranscript(latestTranscript);
       }));
 
       subscriptions.push(ExpoSpeechRecognitionModule.addListener('error', (event) => {
+        if (latestTranscript) {
+          emitTranscript(latestTranscript);
+          return;
+        }
         fail(event?.error || 'stt_error', event);
       }));
 
       subscriptions.push(ExpoSpeechRecognitionModule.addListener('end', () => {
-        if (!settled) fail('empty_transcript');
+        if (settled) return;
+        endGraceTimer = setTimeout(() => {
+          if (settled) return;
+          if (latestTranscript) {
+            emitTranscript(latestTranscript);
+          } else {
+            fail('empty_transcript');
+          }
+        }, 250);
       }));
 
       timeoutId = setTimeout(() => {
-        ExpoSpeechRecognitionModule.stop();
-        fail('recognition_timeout');
+        try { ExpoSpeechRecognitionModule.stop(); } catch {}
+        if (latestTranscript) {
+          emitTranscript(latestTranscript);
+        } else {
+          fail('recognition_timeout');
+        }
       }, 15000);
 
       try {
         ExpoSpeechRecognitionModule.start({
           lang: getTtsLocaleForLanguage(lang),
-          interimResults: false,
+          interimResults: true,
           continuous: false,
           maxAlternatives: 1
         });

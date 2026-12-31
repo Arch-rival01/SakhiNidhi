@@ -192,8 +192,10 @@ export default function HomeScreen({ navigation }) {
   };
 
   const handleSaveMember = async () => {
-    if (!access.isPresident) {
-      Alert.alert(t('members.president_only', { defaultValue: 'Only the President can add or remove members.' }));
+    if (!access.canAddMember) {
+      Alert.alert(t('members.privileged_only', {
+        defaultValue: 'Only President, Treasurer, or Sachiv can add members.'
+      }));
       return;
     }
     const name = memberForm.name.trim();
@@ -388,8 +390,8 @@ export default function HomeScreen({ navigation }) {
         </View>
       </View>
 
-      {/* 4. Add Member CTA — President only */}
-      {access.isPresident ? (
+      {/* 4. Add Member CTA — President, Treasurer & Sachiv */}
+      {access.canAddMember ? (
         <TouchableOpacity
           activeOpacity={0.9}
           onPress={() => {

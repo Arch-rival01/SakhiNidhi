@@ -90,6 +90,8 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
     role?: unknown;
     roleId?: unknown;
     rolePassword?: unknown;
+    targetRole?: unknown;
+    loginId?: unknown;
     memberName?: unknown;
     memberPin?: unknown;
     memberSyncId?: unknown;
@@ -160,8 +162,8 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
       console.error('Unable to verify member PIN administrator.', membershipLookupError.message);
       return jsonResponse(503, { error: 'Unable to verify President access right now.' });
     }
-    if (membership?.role !== 'president') {
-      return jsonResponse(403, { error: 'Only the President can set a member PIN.' });
+    if (!['president', 'treasurer', 'sachiv'].includes(String(membership?.role || ''))) {
+      return jsonResponse(403, { error: 'Only President, Treasurer, or Sachiv can set a member PIN.' });
     }
 
     const { data: memberRecord, error: memberError } = await admin
@@ -199,6 +201,104 @@ Deno.serve(withSupabase({ auth: 'none', cors: { headers: corsHeaders } }, async 
       return jsonResponse(503, { error: 'Unable to save this member PIN right now.' });
     }
     return jsonResponse(200, { success: true });
+  }
+
+  if (input.action === 'list_role_credentials') {
+    const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+    if (!bearer) return jsonResponse(401, { error: 'Authorization is required.' });
+    const { data: userData, error: userError } = await admin.auth.getUser(bearer);
+    if (userError || !userData.user) {
+      return jsonResponse(401, { error: 'Valid session is required.' });
+    }
+    const { data: membership, error: membershipLookupError } = await admin
+      .from('group_memberships')
+      .select('role')
+      .eq('user_id', userData.user.id)
+      .eq('group_id', groupId)
+      .maybeSingle();
+    if (membershipLookupError) {
+      return jsonResponse(503, { error: 'Unable to verify role permissions right now.' });
+    }
+    const callerRole = String(membership?.role || '');
+    if (callerRole !== 'president' && callerRole !== 'treasurer') {
+      return jsonResponse(403, { error: 'Only President or Treasurer can view role credentials.' });
+    }
+    const allowedTargets = callerRole === 'president' ? ['treasurer', 'sachiv'] : ['sachiv'];
+    const { data: rows, error: rowsError } = await admin
+      .from('group_role_credentials')
+      .select('role,login_id,active')
+      .eq('group_id', groupId)
+      .in('role', allowedTargets);
+    if (rowsError) {
+      return jsonResponse(503, { error: 'Unable to load role credentials right now.' });
+    }
+    return jsonResponse(200, {
+      credentials: (rows || []).map((row) => ({
+        role: row.role,
+        loginId: row.login_id,
+        active: Boolean(row.active)
+      }))
+    });
+  }
+
+  if (input.action === 'set_role_credentials') {
+    const bearer = request.headers.get('authorization')?.match(/^Bearer\s+(.+)$/i)?.[1];
+    const targetRole = normalizeRole(input.targetRole);
+    const loginId = typeof input.loginId === 'string' ? input.loginId.trim() : '';
+    const rolePassword = typeof input.rolePassword === 'string' ? input.rolePassword : '';
+    if (!bearer || (targetRole !== 'treasurer' && targetRole !== 'sachiv')) {
+      return jsonResponse(400, { error: 'Target role must be treasurer or sachiv.' });
+    }
+    if (loginId.length < 3 || rolePassword.length < 6) {
+      return jsonResponse(400, { error: 'Role ID (min 3 chars) and password (min 6 chars) are required.' });
+    }
+
+    const { data: userData, error: userError } = await admin.auth.getUser(bearer);
+    if (userError || !userData.user) {
+      return jsonResponse(401, { error: 'Authorization is required.' });
+    }
+    const { data: membership, error: membershipLookupError } = await admin
+      .from('group_memberships')
+      .select('role')
+      .eq('user_id', userData.user.id)
+      .eq('group_id', groupId)
+      .maybeSingle();
+    if (membershipLookupError) {
+      return jsonResponse(503, { error: 'Unable to verify role permissions right now.' });
+    }
+    const callerRole = String(membership?.role || '');
+    const canManage =
+      (callerRole === 'president' && (targetRole === 'treasurer' || targetRole === 'sachiv')) ||
+      (callerRole === 'treasurer' && targetRole === 'sachiv');
+    if (!canManage) {
+      return jsonResponse(403, {
+        error: callerRole === 'treasurer'
+          ? 'Treasurer can only manage Sachiv login credentials.'
+          : 'You do not have permission to manage this role.'
+      });
+    }
+
+    const saltBytes = crypto.getRandomValues(new Uint8Array(16));
+    const salt = Array.from(saltBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const passwordHash = await sha256Hex(`${salt}${rolePassword}`);
+    const { error: upsertError } = await admin
+      .from('group_role_credentials')
+      .upsert(
+        {
+          group_id: groupId,
+          role: targetRole,
+          login_id: loginId,
+          password_salt: salt,
+          password_hash: passwordHash,
+          active: true
+        },
+        { onConflict: 'group_id,role' }
+      );
+    if (upsertError) {
+      console.error('Unable to save role credentials.', upsertError.message);
+      return jsonResponse(503, { error: 'Unable to save role credentials. Ensure Role ID is unique.' });
+    }
+    return jsonResponse(200, { success: true, role: targetRole, loginId });
   }
 
   const pinSalt = typeof group.pin_salt === 'string' ? group.pin_salt : '';

@@ -77,9 +77,11 @@ const SavingsMemberCard = React.memo(({ item, isPresent, amount, onChangeAmount,
 // Memoized Loan Repayment Card (Step 3)
 const LoanRepaymentCard = React.memo(({ item, isPaid, suggested, onRepay, labels }) => (
   <View style={styles.loanCard}>
-    <View>
-      <Text style={styles.loanBorrower}>{item.borrower_name}</Text>
-      <Text style={styles.loanDetails}>
+    <View style={{ flex: 1, marginRight: 10 }}>
+      <Text style={styles.loanBorrower} numberOfLines={1} ellipsizeMode="tail">
+        {item.borrower_name}
+      </Text>
+      <Text style={styles.loanDetails} numberOfLines={2} ellipsizeMode="tail">
         {labels.principal}: ₹{Number(item.remaining_principal ?? item.principal).toLocaleString('en-IN')} • {labels.interest} {item.interest_rate || 2}%
       </Text>
     </View>
@@ -87,7 +89,7 @@ const LoanRepaymentCard = React.memo(({ item, isPaid, suggested, onRepay, labels
       style={styles.emiBtn}
       onPress={() => onRepay(item.id, isPaid ? 0 : suggested)}
     >
-      <Text style={styles.emiBtnText}>
+      <Text style={styles.emiBtnText} numberOfLines={1} adjustsFontSizeToFit>
         {isPaid ? `₹${suggested.toLocaleString('en-IN')} ✓` : `${labels.takeEmi} (₹${suggested.toLocaleString('en-IN')})`}
       </Text>
     </TouchableOpacity>
@@ -372,11 +374,28 @@ export default function MeetingScreen({ navigation }) {
         }
         break;
       }
+      case 'SET_ALL_SAVINGS': {
+        if (command.amount > 0) {
+          setSavings((prev) => {
+            const next = { ...prev };
+            members.forEach((m) => {
+              if (attendance[m.id] === 'present') {
+                next[m.id] = String(command.amount);
+              }
+            });
+            return next;
+          });
+          setMaxUnlockedStep((prev) => Math.max(prev, 2));
+          setCurrentStep(2);
+        }
+        break;
+      }
       case 'RECORD_SAVING':
       case 'ADD_MONEY': {
         const memberId = command.member?.id || lastSavingMemberRef.current;
         if (memberId && command.amount > 0) {
           setSavings((prev) => ({ ...prev, [memberId]: String(command.amount) }));
+          setMaxUnlockedStep((prev) => Math.max(prev, 2));
           setCurrentStep(2);
         } else if (command.amount > 0) {
           Alert.alert(t('meeting.voice_hint_savings'));
@@ -393,10 +412,10 @@ export default function MeetingScreen({ navigation }) {
         break;
       }
       case 'NEXT_STEP':
-        setCurrentStep((s) => Math.min(4, s + 1));
+        handleNextStep(Math.min(4, currentStep + 1));
         break;
       case 'PREV_STEP':
-        setCurrentStep((s) => Math.max(1, s - 1));
+        handleNextStep(Math.max(1, currentStep - 1));
         break;
       case 'LOCK_MEETING':
         setCurrentStep(4);
@@ -408,7 +427,7 @@ export default function MeetingScreen({ navigation }) {
       default:
         break;
     }
-  }, [commitMeeting, i18n.language, members, navigation, pendingLockConfirmation, t]);
+  }, [attendance, commitMeeting, currentStep, handleNextStep, i18n.language, members, navigation, pendingLockConfirmation, t]);
 
   const handleVoice = useCallback(async () => {
     if (listening) return;
@@ -1026,7 +1045,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primarySurface,
     borderRadius: 12,
     paddingHorizontal: 10,
-    paddingVertical: 7
+    paddingVertical: 7,
+    flexShrink: 0,
+    maxWidth: '48%',
+    alignItems: 'center'
   },
   emiBtnText: { fontSize: 11, fontWeight: '800', color: colors.primary },
   emptyCard: {

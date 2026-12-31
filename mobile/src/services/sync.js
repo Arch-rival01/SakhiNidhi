@@ -771,6 +771,62 @@ export async function setMemberAccessPin(memberId, memberPin) {
   }
 }
 
+export async function getRoleCredentialsSummary() {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.functions.invoke('join-group', {
+    body: { action: 'list_role_credentials' }
+  });
+  if (error) {
+    let message = error.message || 'Unable to load role credentials.';
+    const response = error.context;
+    if (response && typeof response.clone === 'function') {
+      try {
+        const body = await response.clone().json();
+        if (typeof body?.error === 'string') message = body.error;
+      } catch {}
+    }
+    throw new Error(message);
+  }
+  return data?.credentials || [];
+}
+
+export async function setRoleCredentials(targetRole, loginId, rolePassword) {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const cleanRole = normalizeRole(targetRole);
+  const cleanId = String(loginId || '').trim();
+  const cleanPassword = String(rolePassword || '');
+  if (cleanRole !== 'treasurer' && cleanRole !== 'sachiv') {
+    throw new Error('Target role must be treasurer or sachiv.');
+  }
+  if (cleanId.length < 3) {
+    throw new Error('Role ID must be at least 3 characters.');
+  }
+  if (cleanPassword.length < 6) {
+    throw new Error('Role password must be at least 6 characters.');
+  }
+
+  const { data, error } = await supabase.functions.invoke('join-group', {
+    body: {
+      action: 'set_role_credentials',
+      targetRole: cleanRole,
+      loginId: cleanId,
+      rolePassword: cleanPassword
+    }
+  });
+  if (error) {
+    let message = error.message || 'Unable to save role credentials.';
+    const response = error.context;
+    if (response && typeof response.clone === 'function') {
+      try {
+        const body = await response.clone().json();
+        if (typeof body?.error === 'string') message = body.error;
+      } catch {}
+    }
+    throw new Error(message);
+  }
+  return data;
+}
+
 export async function clearSharedGroupAuthorization() {
   setMobileLocalDemoMode(false);
   financialAccessCache = null;
@@ -1015,11 +1071,6 @@ async function performSync() {
         .select('updated_at');
       if (pushError) {
         if ([401, 403].includes(pushError.status)) {
-          try {
-            await clearSharedGroupAuthorization();
-          } catch (cleanupError) {
-            console.error('Unable to clear expired SHG authorization.', cleanupError);
-          }
           const error = new Error(pushError.message || 'Sync push failed.');
           error.unauthorized = true;
           throw error;

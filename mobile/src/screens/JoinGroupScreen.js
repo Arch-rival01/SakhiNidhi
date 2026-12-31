@@ -105,9 +105,9 @@ export default function JoinGroupScreen({ onJoined }) {
     try {
       group = group || await joinSharedGroup(shgCode, pin, {
         role,
-        roleId,
+        roleId: roleId.trim(),
         rolePassword,
-        memberName,
+        memberName: memberName.trim(),
         memberPin
       });
       authorizationEstablished = true;
@@ -358,6 +358,7 @@ export default function JoinGroupScreen({ onJoined }) {
                       value={rolePassword}
                       onChangeText={setRolePassword}
                       secureTextEntry
+                      autoCapitalize="none"
                       autoCorrect={false}
                       editable={!loading}
                       style={styles.pinInput}

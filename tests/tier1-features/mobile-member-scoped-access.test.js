@@ -278,4 +278,42 @@ describe('Tier 1: Mobile Member-Scoped Access & Per-Member PIN Security', () => 
     const afterLogout = await hasSharedGroupAuthorization();
     expect(afterLogout).toBe(false);
   });
+
+  it('enforces role hierarchy permissions for president, treasurer, sachiv, and member', async () => {
+    await setAppSetting('member_role', 'president');
+    const pres = await getMemberAccessContext(1);
+    expect(pres.canAddMember).toBe(true);
+    expect(pres.canSetMemberPin).toBe(true);
+    expect(pres.canManageTreasurerCredentials).toBe(true);
+    expect(pres.canManageSachivCredentials).toBe(true);
+
+    await setAppSetting('member_role', 'treasurer');
+    const treas = await getMemberAccessContext(1);
+    expect(treas.isTreasurer).toBe(true);
+    expect(treas.canAddMember).toBe(true);
+    expect(treas.canSetMemberPin).toBe(true);
+    expect(treas.canManageTreasurerCredentials).toBe(false);
+    expect(treas.canManageSachivCredentials).toBe(true);
+
+    await setAppSetting('member_role', 'sachiv');
+    const sachiv = await getMemberAccessContext(1);
+    expect(sachiv.isSachiv).toBe(true);
+    expect(sachiv.canAddMember).toBe(true);
+    expect(sachiv.canSetMemberPin).toBe(true);
+    expect(sachiv.canManageTreasurerCredentials).toBe(false);
+    expect(sachiv.canManageSachivCredentials).toBe(false);
+
+    await setAppSetting('member_role', 'member');
+    const mem = await getMemberAccessContext(1);
+    expect(mem.canAddMember).toBe(false);
+    expect(mem.canSetMemberPin).toBe(false);
+  });
+
+  it('parses SET_ALL_SAVINGS voice command across Hindi, English, and Santali', async () => {
+    const { parseMeetingVoiceCommand } = await import('../../mobile/src/services/voice.js');
+    expect(parseMeetingVoiceCommand('all 200', [])).toMatchObject({ type: 'SET_ALL_SAVINGS', amount: 200 });
+    expect(parseMeetingVoiceCommand('सभी को 150 रुपये', [])).toMatchObject({ type: 'SET_ALL_SAVINGS', amount: 150 });
+    expect(parseMeetingVoiceCommand('sabko 100', [])).toMatchObject({ type: 'SET_ALL_SAVINGS', amount: 100 });
+    expect(parseMeetingVoiceCommand('ᱡᱚᱛᱚ 250', [])).toMatchObject({ type: 'SET_ALL_SAVINGS', amount: 250 });
+  });
 });

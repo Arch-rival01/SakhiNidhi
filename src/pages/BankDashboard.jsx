@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { Landmark, ShieldCheck, ArrowLeft, TrendingUp } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Landmark, ShieldCheck, ArrowLeft, TrendingUp, Users, Search, CheckCircle2, AlertCircle, X, HandCoins } from 'lucide-react';
 import {
   Chart as ChartJS,
   CategoryScale,
@@ -13,9 +13,10 @@ import {
   ArcElement
 } from 'chart.js';
 import { Bar, Doughnut } from 'react-chartjs-2';
-import { db } from '../lib/db';
-import { calculateFundBalance } from '../lib/finance';
+import { db, subscribeDbChanges, logAudit } from '../lib/db';
+import { addMonthsToDate, calculateFundBalance, calculateLoanEligibility } from '../lib/finance';
 import { calculateGroupCreditScore } from '../lib/score';
+import { isSyncConfigured, restoreAuthorizedGroup, startAutoSync, stopAutoSync, syncNow } from '../lib/sync';
 
 // Register Chart.js modules
 ChartJS.register(
@@ -34,6 +35,7 @@ ChartJS.register(
 const AUDIT_DATE = new Date().toLocaleDateString('en-IN');
 
 export default function BankDashboard({ groupId = 1, onBack }) {
+  const gId = Number(groupId) || 1;
   const [group, setGroup] = useState(null);
   const [members, setMembers] = useState([]);
   const [meetings, setMeetings] = useState([]);
@@ -42,90 +44,125 @@ export default function BankDashboard({ groupId = 1, onBack }) {
   const [repayments, setRepayments] = useState([]);
   const [scoreData, setScoreData] = useState(null);
   const [fundData, setFundData] = useState(null);
+  const [memberSearch, setMemberSearch] = useState('');
+  const [selectedMember, setSelectedMember] = useState(null);
+  const [loanPrincipal, setLoanPrincipal] = useState('');
+  const [loanTenure, setLoanTenure] = useState('4');
+  const [loanPurpose, setLoanPurpose] = useState('farming');
+  const [loanStatusMsg, setLoanStatusMsg] = useState('');
+  const [issuingLoan, setIssuingLoan] = useState(false);
+
+  const loadBankData = useCallback(async () => {
+    try {
+      const [gList, mList, meetList, sList, lList, rList, fList, attList] = await Promise.all([
+        db.groups.toArray(),
+        db.members.where('groupId').equals(gId).toArray(),
+        db.meetings.where('groupId').equals(gId).toArray(),
+        db.savings.toArray(),
+        db.loans.where('groupId').equals(gId).toArray(),
+        db.repayments.toArray(),
+        db.fines.where('groupId').equals(gId).toArray(),
+        db.attendance.toArray()
+      ]);
+
+      const grp = gList.find((g) => g.id === gId) || gList[0] || null;
+      const activeMembers = mList.filter((m) => m.active !== false);
+      const memberIdSet = new Set(activeMembers.map((m) => m.id));
+      const loanIdSet = new Set(lList.map((l) => l.id));
+      const groupSavings = sList.filter((s) => !s.reversed && memberIdSet.has(s.memberId));
+      const groupRepayments = rList.filter((r) => !r.reversed && (loanIdSet.has(r.loanId) || memberIdSet.has(r.memberId)));
+      const groupAttendance = attList.filter((a) => memberIdSet.has(a.memberId));
+
+      setGroup(grp);
+      setMembers(activeMembers);
+      setMeetings(meetList);
+      setSavings(groupSavings);
+      setLoans(lList);
+      setRepayments(groupRepayments);
+
+      const fund = calculateFundBalance({
+        savings: groupSavings,
+        repayments: groupRepayments,
+        loans: lList,
+        fines: fList
+      });
+      setFundData(fund);
+
+      const score = calculateGroupCreditScore({
+        members: activeMembers,
+        meetings: meetList,
+        attendance: groupAttendance,
+        savings: groupSavings,
+        loans: lList,
+        repayments: groupRepayments
+      });
+      setScoreData(score);
+    } catch (err) {
+      console.error('Bank dashboard error:', err);
+    }
+  }, [gId]);
 
   useEffect(() => {
-    async function loadBankData() {
-      try {
-        const [gList, mList, meetList, sList, lList, rList, fList] = await Promise.all([
-          db.groups.toArray(),
-          db.members.toArray(),
-          db.meetings.toArray(),
-          db.savings.toArray(),
-          db.loans.toArray(),
-          db.repayments.toArray(),
-          db.fines.toArray()
-        ]);
-
-        const grp = gList.find(g => g.id === Number(groupId)) || gList[0] || {
-          name: 'सखी मंडल, जमशेदपुर',
-          village: 'सुंदरनगर, पूर्वी सिंहभूम, झारखंड'
-        };
-
-        setGroup(grp);
-        setMembers(mList);
-        setMeetings(meetList);
-        setSavings(sList);
-        setLoans(lList);
-        setRepayments(rList);
-
-        const fund = calculateFundBalance({
-          savings: sList,
-          repayments: rList,
-          loans: lList,
-          fines: fList
-        });
-        setFundData(fund);
-
-        const score = calculateGroupCreditScore({
-          members: mList,
-          meetings: meetList,
-          attendance: [],
-          savings: sList,
-          loans: lList,
-          repayments: rList
-        });
-        setScoreData(score);
-      } catch (err) {
-        console.error('Bank dashboard error:', err);
-      }
+    let active = true;
+    (async () => {
+      if (active) await loadBankData();
+    })();
+    const unsubDb = subscribeDbChanges(() => {
+      if (active) loadBankData();
+    });
+    let startedSync = false;
+    if (isSyncConfigured()) {
+      restoreAuthorizedGroup()
+        .then((authorized) => {
+          if (!active || !authorized) return;
+          startedSync = true;
+          startAutoSync();
+          syncNow().catch(() => {});
+        })
+        .catch(() => {});
     }
-    loadBankData();
-  }, [groupId]);
+    return () => {
+      active = false;
+      unsubDb();
+      if (startedSync) stopAutoSync();
+    };
+  }, [loadBankData]);
 
-  // Build weekly trend chart data
+  // Build weekly trend chart data strictly from real synced meetings (no dummy fallbacks)
   const sortedMeetings = [...meetings].sort((a, b) => new Date(a.meetingDate) - new Date(b.meetingDate)).slice(-8);
-  const meetingLabels = sortedMeetings.map(m => `बैठक #${m.meetingNumber}`);
+  const meetingLabels = sortedMeetings.map((m) => `बैठक #${m.meetingNumber}`);
 
   const trendData = {
-    labels: meetingLabels.length > 0 ? meetingLabels : ['W1', 'W2', 'W3', 'W4', 'W5', 'W6', 'W7', 'W8'],
+    labels: meetingLabels,
     datasets: [
       {
         label: 'साप्ताहिक बचत (Savings ₹)',
-        data: sortedMeetings.map(m => {
-          return savings
-            .filter(s => s.meetingId === m.id && !s.reversed)
-            .reduce((acc, s) => acc + (Number(s.amount) || 0), 0) || 1000;
-        }),
+        data: sortedMeetings.map((m) => (
+          savings
+            .filter((s) => s.meetingId === m.id && !s.reversed)
+            .reduce((acc, s) => acc + (Number(s.amount) || 0), 0)
+        )),
         backgroundColor: '#1B6B4A',
         borderRadius: 8
       },
       {
         label: 'किस्त वापसी (Repayments ₹)',
-        data: sortedMeetings.map(m => {
-          return repayments
-            .filter(r => r.meetingId === m.id)
-            .reduce((acc, r) => acc + (Number(r.amount) || 0), 0) || 800;
-        }),
+        data: sortedMeetings.map((m) => (
+          repayments
+            .filter((r) => r.meetingId === m.id)
+            .reduce((acc, r) => acc + (Number(r.amount) || 0), 0)
+        )),
         backgroundColor: '#E8892B',
         borderRadius: 8
       }
     ]
   };
 
-  // Purpose Donut Chart
+  // Purpose Donut Chart strictly from real loans
   const purposeMap = {};
-  loans.forEach(l => {
-    purposeMap[l.purpose || 'other'] = (purposeMap[l.purpose || 'other'] || 0) + Number(l.principal);
+  loans.forEach((l) => {
+    if (l.status === 'cancelled') return;
+    purposeMap[l.purpose || 'other'] = (purposeMap[l.purpose || 'other'] || 0) + (Number(l.principal) || 0);
   });
 
   const donutData = {
@@ -133,15 +170,80 @@ export default function BankDashboard({ groupId = 1, onBack }) {
     datasets: [
       {
         data: [
-          purposeMap.farming || 2500,
-          purposeMap.livestock || 4000,
-          purposeMap.shop || 2000,
-          purposeMap.tools || 3000
+          purposeMap.farming || 0,
+          purposeMap.livestock || 0,
+          purposeMap.shop || 0,
+          purposeMap.tools || 0
         ],
         backgroundColor: ['#10B981', '#E8892B', '#3B82F6', '#8B5CF6'],
         borderWidth: 2
       }
     ]
+  };
+
+  const memberSavingsMap = {};
+  savings.forEach((s) => {
+    memberSavingsMap[s.memberId] = (memberSavingsMap[s.memberId] || 0) + (Number(s.amount) || 0);
+  });
+
+  const filteredMembers = members.filter((m) => {
+    const q = memberSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [m.name, m.village, m.phone, m.role]
+      .filter(Boolean)
+      .some((v) => String(v).toLowerCase().includes(q));
+  });
+
+  const handleBankIssueLoan = async (e) => {
+    e.preventDefault();
+    if (!selectedMember) return;
+    const principal = Number(loanPrincipal);
+    if (!Number.isSafeInteger(principal) || principal <= 0) {
+      setLoanStatusMsg('कृपया सही ऋण राशि दर्ज करें। (Enter a valid whole-rupee amount.)');
+      return;
+    }
+    setIssuingLoan(true);
+    setLoanStatusMsg('');
+    try {
+      const totalSaved = memberSavingsMap[selectedMember.id] || 0;
+      const memberLoans = loans.filter((l) => l.memberId === selectedMember.id && l.status !== 'cancelled');
+      const hasOverdue = memberLoans.some((l) => l.status === 'overdue');
+      const elig = calculateLoanEligibility(totalSaved, group?.maxLoanMultiple || 3, hasOverdue);
+      const maxEligible = Number(elig?.maxAmount ?? elig) || 0;
+      const availableFund = Number(fundData?.fundBalance) || 0;
+      if (hasOverdue) {
+        throw new Error('सदस्य का पिछला ऋण बकाया (Overdue) है।');
+      }
+      if (principal > maxEligible) {
+        throw new Error(`राशि सदस्य सीमा ₹${maxEligible.toLocaleString('en-IN')} से अधिक है।`);
+      }
+      if (principal > availableFund) {
+        throw new Error(`समूह कोष में पर्याप्त राशि नहीं है (उपलब्ध: ₹${availableFund.toLocaleString('en-IN')})।`);
+      }
+      const tenureMonths = Number(loanTenure) || 4;
+      const issuedDate = new Date().toISOString().slice(0, 10);
+      const dueDate = addMonthsToDate(issuedDate, tenureMonths) || issuedDate;
+      const loanId = await db.loans.add({
+        groupId: gId,
+        memberId: selectedMember.id,
+        principal,
+        interestRate: Number(group?.interestRate) || 2,
+        tenureMonths,
+        purpose: loanPurpose,
+        status: 'active',
+        issuedDate,
+        dueDate,
+        synced: false
+      });
+      await logAudit(gId, 'LOAN_DISBURSED', 'loans', loanId, { principal, purpose: loanPurpose }, 'Bank Officer');
+      await loadBankData();
+      setLoanPrincipal('');
+      setLoanStatusMsg('ऋण सफलतापूर्वक स्वीकृत एवं दर्ज किया गया! (Loan disbursed)');
+    } catch (err) {
+      setLoanStatusMsg(err.message || 'ऋण दर्ज नहीं हो सका।');
+    } finally {
+      setIssuingLoan(false);
+    }
   };
 
   return (
@@ -223,10 +325,10 @@ export default function BankDashboard({ groupId = 1, onBack }) {
         <div className="bg-white rounded-3xl p-5 border-2 border-slate-200 shadow-sm">
           <span className="text-xs font-bold text-slate-500 uppercase">क्रेडिट स्कोर (Credit Score)</span>
           <div className="text-2xl sm:text-3xl font-black text-[#1B6B4A] mt-1">
-            {scoreData?.totalScore || 78} / 100
+            {scoreData?.totalScore ?? 0} / 100
           </div>
           <span className="text-xs font-bold text-emerald-800 bg-emerald-100 px-2 py-0.5 rounded-full inline-block mt-1">
-            {scoreData?.band || 'Good Standing'}
+            {scoreData?.band || 'Calculating...'}
           </span>
         </div>
       </div>
@@ -292,6 +394,162 @@ export default function BankDashboard({ groupId = 1, onBack }) {
           </div>
         </div>
       </div>
+
+      {/* Member Directory & Loan Eligibility */}
+      <div className="bg-white rounded-3xl p-6 border-2 border-slate-200 shadow-sm">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+          <h3 className="font-black text-xl text-slate-800 flex items-center gap-2">
+            <Users className="w-5 h-5 text-[#1B6B4A]" />
+            <span>सदस्य विवरण एवं ऋण पात्रता (Members & Loan Evaluation)</span>
+          </h3>
+          <div className="relative w-full sm:w-64">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={memberSearch}
+              onChange={(e) => setMemberSearch(e.target.value)}
+              placeholder="सदस्य खोजें (Search member)..."
+              className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-slate-300 bg-slate-50 focus:outline-none focus:border-[#1B6B4A]"
+            />
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {filteredMembers.map((m) => {
+            const totalSaved = memberSavingsMap[m.id] || 0;
+            const memberLoans = loans.filter((l) => l.memberId === m.id && l.status !== 'cancelled');
+            const hasOverdue = memberLoans.some((l) => l.status === 'overdue');
+            const elig = calculateLoanEligibility(totalSaved, group?.maxLoanMultiple || 3, hasOverdue);
+            const maxLoanAmt = Number(elig?.maxAmount ?? elig) || 0;
+            const verified = m.ckycStatus === 'verified' && Boolean(m.isSachivVerified);
+            return (
+              <div key={m.id} className="p-4 rounded-2xl border border-slate-200 bg-slate-50 flex flex-col justify-between gap-3">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="font-black text-slate-900 text-base">{m.name}</div>
+                      <div className="text-xs font-semibold text-slate-500">
+                        {m.role || 'सदस्य'} • {m.village || group?.village || '—'}
+                      </div>
+                    </div>
+                    <span className={`px-2 py-0.5 rounded-full text-[11px] font-black flex items-center gap-1 ${
+                      verified ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {verified ? <CheckCircle2 className="w-3 h-3" /> : <AlertCircle className="w-3 h-3" />}
+                      {verified ? 'CKYC Verified' : 'Pending'}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 mt-3 text-xs font-bold">
+                    <div className="bg-white p-2 rounded-xl border border-slate-200">
+                      <div className="text-slate-400">कुल बचत</div>
+                      <div className="text-slate-900 font-black">₹{totalSaved.toLocaleString('en-IN')}</div>
+                    </div>
+                    <div className="bg-white p-2 rounded-xl border border-slate-200">
+                      <div className="text-slate-400">अधिकतम ऋण</div>
+                      <div className="text-[#1B6B4A] font-black">₹{maxLoanAmt.toLocaleString('en-IN')}</div>
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedMember(m);
+                    setLoanPrincipal('');
+                    setLoanStatusMsg('');
+                  }}
+                  className="w-full py-2 px-3 rounded-xl bg-[#165A3E] text-white text-xs font-black hover:bg-[#124a32] flex items-center justify-center gap-1.5"
+                >
+                  <HandCoins className="w-4 h-4" />
+                  <span>विवरण देखें / ऋण दें (Details & Loan)</span>
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {selectedMember && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl max-w-lg w-full p-6 space-y-4 max-h-[90dvh] overflow-y-auto shadow-xl">
+            <div className="flex items-center justify-between border-b border-slate-200 pb-3">
+              <div>
+                <h4 className="font-black text-lg text-slate-900">{selectedMember.name}</h4>
+                <p className="text-xs font-semibold text-slate-500">
+                  {selectedMember.role || 'सदस्य'} • {selectedMember.phone || 'फोन दर्ज नहीं'}
+                </p>
+              </div>
+              <button type="button" onClick={() => setSelectedMember(null)} className="p-1.5 rounded-xl bg-slate-100">
+                <X className="w-5 h-5 text-slate-600" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded-2xl border border-slate-200">
+              <div><span className="text-slate-500">गांव:</span> <strong>{selectedMember.village || '—'}</strong></div>
+              <div><span className="text-slate-500">बैंक:</span> <strong>{selectedMember.bankName || '—'}</strong></div>
+              <div><span className="text-slate-500">खाता:</span> <strong>{selectedMember.accountNumber ? `••••${String(selectedMember.accountNumber).slice(-4)}` : '—'}</strong></div>
+              <div><span className="text-slate-500">IFSC:</span> <strong>{selectedMember.ifscCode || '—'}</strong></div>
+              <div><span className="text-slate-500">कुल बचत:</span> <strong>₹{(memberSavingsMap[selectedMember.id] || 0).toLocaleString('en-IN')}</strong></div>
+              <div><span className="text-slate-500">CKYC:</span> <strong>{selectedMember.ckycStatus || 'pending'}</strong></div>
+            </div>
+
+            <form onSubmit={handleBankIssueLoan} className="space-y-3 pt-2 border-t border-slate-200">
+              <div className="font-black text-sm text-slate-800">नया ऋण स्वीकृत करें (Disburse Loan)</div>
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="text-xs font-bold text-slate-600 block mb-1">राशि (₹)</label>
+                  <input
+                    type="number"
+                    min="1"
+                    value={loanPrincipal}
+                    onChange={(e) => setLoanPrincipal(e.target.value)}
+                    placeholder="2000"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-bold text-slate-600 block mb-1">अवधि (माह)</label>
+                  <select
+                    value={loanTenure}
+                    onChange={(e) => setLoanTenure(e.target.value)}
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white"
+                  >
+                    <option value="2">2 माह</option>
+                    <option value="4">4 माह</option>
+                    <option value="6">6 माह</option>
+                    <option value="12">12 माह</option>
+                  </select>
+                </div>
+              </div>
+              <div>
+                <label className="text-xs font-bold text-slate-600 block mb-1">उद्देश्य (Purpose)</label>
+                <select
+                  value={loanPurpose}
+                  onChange={(e) => setLoanPurpose(e.target.value)}
+                  className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold bg-white"
+                >
+                  <option value="farming">खेती (Farming)</option>
+                  <option value="livestock">पशुपालन (Livestock)</option>
+                  <option value="shop">दुकान (Shop)</option>
+                  <option value="tools">सिलाई/औजार (Tools)</option>
+                  <option value="other">अन्य (Other)</option>
+                </select>
+              </div>
+              {loanStatusMsg ? (
+                <div className="text-xs font-bold text-[#165A3E] bg-emerald-50 border border-emerald-200 p-2.5 rounded-xl">
+                  {loanStatusMsg}
+                </div>
+              ) : null}
+              <button
+                type="submit"
+                disabled={issuingLoan}
+                className="w-full py-2.5 rounded-xl bg-[#165A3E] text-white font-black text-sm hover:bg-[#124a32] disabled:opacity-50"
+              >
+                {issuingLoan ? 'प्रक्रिया जारी...' : 'ऋण जारी करें (Issue Loan)'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* Loan Register Table (Desktop Table / Mobile Stacked Cards) */}
       <div className="bg-white rounded-3xl p-6 border-2 border-slate-200 shadow-sm">
